@@ -21,7 +21,6 @@ use css::MediaViewerModal as styles;
 use state::messaging::media_proxy_utils::{build_static_gif_preview_url, snap_media_proxy_image_size};
 use state::messaging::message_commands;
 use state::slots::{self, FavoriteGifMedia, MessageForward, OpenChannel};
-use state::Message;
 use std::rc::Rc;
 use ui::state::{layer_manager, LayerType};
 use ui::utils::dimension_utils::MediaDimensions;
@@ -150,14 +149,6 @@ fn media_of(item: &MediaViewerItem, file_name: &Str) -> Node {
     }
 }
 
-fn delete_message(message: &Rc<Message>, bypass_confirm: bool) {
-    if bypass_confirm {
-        message_commands::remove(message.channel_id, message.id);
-    } else {
-        message_commands::show_delete_confirmation(message, None, true);
-    }
-}
-
 #[component]
 pub fn MediaViewerModal() -> Node {
     let (opened, at) = (media_viewer().opened(), media_viewer().current_index());
@@ -185,7 +176,7 @@ fn Opened(opened: OpenedMedia, at: usize) -> Node {
         attachment_id: item.attachment_id,
         embed_index: item.embed_index,
         content_hash: item.content_hash.clone(),
-        on_delete: message.clone().map(|message| Callback::new(move |bypass: bool| delete_message(&message, bypass))),
+        on_delete: message.clone().map(|message| Callback::new(move |bypass: bool| message_commands::request_delete_message(&message, bypass))),
         ..MediaPlace::default()
     };
     let name = rx::untracked(|| derive_default_name_from_message(&place, &item.original_src));

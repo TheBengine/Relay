@@ -51,13 +51,6 @@ fn is_visible() -> bool {
 }
 
 impl StatusPageStore {
-    pub fn incident(&self) -> Option<StatusPageIncident> {
-        self.incident.get()
-    }
-    pub fn scheduled_maintenance(&self) -> Option<StatusPageMaintenance> {
-        self.scheduled_maintenance.get()
-    }
-
     fn handle_status_page_url_change(&'static self) {
         rx::batch(|| {
             self.incident.set(None);
@@ -69,16 +62,6 @@ impl StatusPageStore {
         self.consecutive_failures.set(0);
         self.stop_active_polling();
         self.reconcile_polling();
-    }
-
-    pub fn start_polling(&'static self) {
-        self.polling_requested.set(true);
-        self.reconcile_polling();
-    }
-
-    pub fn stop_polling(&self) {
-        self.polling_requested.set(false);
-        self.stop_active_polling();
     }
 
     fn can_be_asked(&self, url: &Str) -> bool {
@@ -204,10 +187,6 @@ impl StatusPageStore {
                 Vec::new()
             }
         }
-    }
-
-    pub fn refresh_for_connection_issue(&'static self) {
-        self.refresh_if_stale();
     }
 
     async fn refresh_and_reschedule(&'static self) {

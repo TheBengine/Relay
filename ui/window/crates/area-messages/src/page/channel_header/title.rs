@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/channel/components/ChannelHeader.tsx: the icon, name and topic on its left
 
+use ui_base::utils::keyboard_utils::is_keyboard_activation_key;
 use super::use_channel_header_data::ChannelHeaderData;
 use crate::page::channel_header_components::ChannelFollowButton;
 use crate::page::channel_icon;
@@ -24,10 +25,6 @@ use view::prelude::*;
 
 /// `CHANNEL_HEADER_DM_AVATAR_SIZE_PX`
 const DM_AVATAR_SIZE: u32 = 32;
-
-pub(super) fn is_activation_key(key: &str) -> bool {
-    matches!(key, "Enter" | " " | "Space" | "Spacebar")
-}
 
 fn stop(event: &MouseEvent) {
     event.prevent_default();
@@ -94,14 +91,14 @@ fn group_title(channel: &Rc<Channel>, data: &ChannelHeaderData) -> Node {
                 onClick={edit}
                 onContextMenu={menu}
                 onKeyDown={move |e: KeyboardEvent| {
-                    if is_activation_key(&e.key()) {
+                    if is_keyboard_activation_key(&e.key()) {
                         e.prevent_default();
                         edit();
                     }
                 }}
                 data-flx="channel.channel-header.group-dm-header-trigger.open-edit-group">
                 <div className={styles::groupDmHeaderInner} data-flx="channel.channel-header.group-dm-header-inner">
-                    {slots::GROUP_DM_AVATAR.call(GroupAvatar { channel: channel.clone(), size: DM_AVATAR_SIZE })}
+                    {slots::GROUP_DM_AVATAR.call(GroupAvatar { channel: channel.clone(), size: DM_AVATAR_SIZE, hides_status: false })}
                     <div className={styles::dmNameWrapper} data-flx="channel.channel-header.dm-name-wrapper--3">
                         <Name name={&data.group_dm_name} className={styles::groupDmChannelName} dataFlx="channel.channel-header.channel-name--6" />
                     </div>
@@ -152,7 +149,7 @@ fn Topic(channel: Rc<Channel>, topic: Str) -> Node {
                     className={cx![markup_styles::markup, styles::topicButton, (is_overflowing.get(), styles::topicButtonOverflow)]}
                     onClick={open}
                     onKeyDown={move |e: KeyboardEvent| {
-                        if is_activation_key(&e.key()) {
+                        if is_keyboard_activation_key(&e.key()) {
                             e.prevent_default();
                             open();
                         }

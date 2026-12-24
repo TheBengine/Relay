@@ -12,13 +12,6 @@ pub fn int2hex(color: u32) -> Str {
     format!("#{:06x}", color & 0xff_ffff).into()
 }
 
-/// Without `alpha`, the topmost 8 bits of the colour are it.
-pub fn int2rgba(color: u32, alpha: Option<f64>) -> Str {
-    let [r, g, b] = parts(color);
-    let alpha = alpha.unwrap_or(f64::from(color >> 24) / 255.0);
-    format!("rgba({r}, {g}, {b}, {alpha})").into()
-}
-
 pub fn int2rgb(color: u32) -> Str {
     if color == 0 {
         return Str::Static("rgb(219, 222, 225)");

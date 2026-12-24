@@ -4,7 +4,7 @@
 //! What is selected: two points, and the format the next text gets.
 
 use super::caret::{At, Caret, CaretRange};
-use super::node::{format, Key, ROOT};
+use super::node::{Key, ROOT};
 use super::tree::Dir;
 use super::update::{self, Active};
 use super::wide::{Wide, WideBuf};
@@ -225,14 +225,6 @@ impl RangeSel {
     pub fn style(&self) -> Rc<str> {
         self.0.style.borrow().clone()
     }
-    pub fn set_format(&self, format: u32) {
-        self.0.format.set(format);
-        self.set_dirty(true);
-    }
-    pub fn set_style(&self, style: Rc<str>) {
-        *self.0.style.borrow_mut() = style;
-        self.set_dirty(true);
-    }
     pub(super) fn set_look(&self, format: u32, style: &Rc<str>) {
         self.0.format.set(format);
         *self.0.style.borrow_mut() = style.clone();
@@ -351,15 +343,5 @@ impl RangeSel {
             self.set_look(format, &style);
             self.set_dirty(true);
         }
-    }
-}
-
-/// `toggleTextFormatType`, for one flag of [`format`].
-pub fn toggle_format(now: u32, flag: u32) -> u32 {
-    let new = now ^ flag;
-    match flag {
-        format::SUBSCRIPT => new & !format::SUPERSCRIPT,
-        format::SUPERSCRIPT => new & !format::SUBSCRIPT,
-        _ => new,
     }
 }

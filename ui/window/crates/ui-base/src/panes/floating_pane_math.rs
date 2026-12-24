@@ -255,7 +255,6 @@ fn resize_axis(
     }
     (start, clamp(end + delta, max.min(start + min_size), max) - start)
 }
-
 /// A pane of any proportions.
 pub fn compute_free_resize(
     start: &FreeResizeStart,

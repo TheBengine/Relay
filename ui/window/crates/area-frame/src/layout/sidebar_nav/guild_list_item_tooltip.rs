@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/app/components/layout/sidebar_nav/GuildListItemTooltip.tsx, without stages.
 
-use crate::awaiting::rail_items::{voice_channel_icon, AvatarStack, GuildBadge, GuildCounts, SkeletonLine, FLX};
+use shared::skeleton::{line, Emphasis};
+use crate::stores::rail_items::{voice_channel_icon, AvatarStack, GuildBadge, GuildCounts, FLX};
 use crate::hooks::use_sidebar_voice_summary::{SidebarVoiceRow, SidebarVoiceRowKey};
 use base::constants::guild_constants::guild_features;
 use base::{tr, Id};
@@ -51,7 +52,7 @@ fn loading_count(width: &'static str, label: Str, part: &str) -> Node {
     let flx = |end: &str| format!("app.sidebar-nav.guild-list-item-tooltip.{part}.{end}");
     jsx! {
         <span className={styles::guildTooltipStatText} aria-hidden="true" data-flx={flx("guild-tooltip-stat-text")}>
-            <SkeletonLine width={width} height={COUNT_SKELETON_HEIGHT} />
+            {line(width, COUNT_SKELETON_HEIGHT, Emphasis::Default, "")}
             <span data-flx={flx("span")}>{label}</span>
         </span>
     }

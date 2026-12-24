@@ -21,7 +21,6 @@ use base::Id;
 use rx::Obs;
 use serde_json::{json, Value};
 use std::cell::{Cell, RefCell};
-use std::collections::BTreeMap;
 use std::rc::Rc;
 use view::Str;
 
@@ -113,11 +112,6 @@ impl Session {
     }
     pub fn current_account(&self) -> Option<Account> {
         self.account(&self.account_key()?)
-    }
-
-    /// The server no longer accepts the token: the person is signed out, and the sign-in screen should come.
-    pub fn on_invalidated(&'static self, run: impl Fn() + 'static) -> Subscription {
-        self.invalidated.add(move |()| run())
     }
 
     /// Another account took over, or nobody did: `ResettableStates.resetAll()`. The new account's settings are
@@ -264,45 +258,6 @@ impl Session {
         self.enter(account).await
     }
 
-    /// Goes to another account of the list, and connects.
-    pub async fn switch_account(&'static self, key: &str) -> Result<(), SwitchError> {
-        self.initialize().await;
-        let _turn = self.turns.take().await;
-        if self.account_key.get_untracked().as_deref() == Some(key) {
-            return Ok(());
-        }
-        let mut account = self.account(key).ok_or(SwitchError::UnknownAccount)?;
-        if !account.is_valid || account.token.is_empty() {
-            return Err(SwitchError::Expired);
-        }
-        self.validate(&account).await?;
-        account.last_active = now();
-        self.state.set(State::Switching);
-        let entered = self.enter(account).await;
-        if entered.is_err() {
-            self.state.set(if self.token.get_untracked().is_some() { State::Authenticated } else { State::Idle });
-        }
-        entered
-    }
-
-    async fn validate(&'static self, account: &Account) -> Result<(), SwitchError> {
-        let answer = http::get("/users/@me")
-            .without_auth()
-            .header("Authorization", &*account.token)
-            .timeout(VALIDATION_TIMEOUT)
-            .retries(0)
-            .send::<Value>()
-            .await;
-        match answer {
-            Ok(user) if user["id"].as_str().and_then(Id::parse) == Some(account.user_id) => Ok(()),
-            Err(error) if error.status != 401 => Err(SwitchError::Unavailable(error.to_string().into())),
-            _ => {
-                self.mark_invalid(&account.key).await;
-                Err(SwitchError::Expired)
-            }
-        }
-    }
-
     async fn enter(&'static self, account: Account) -> Result<(), SwitchError> {
         let left = self.current_account();
         let result = run_suspended(Transition::AccountSwitch, |_| async move {
@@ -409,15 +364,6 @@ impl Session {
         self.set_accounts(left);
     }
 
-    pub async fn remove_account(&'static self, key: &str) {
-        let _turn = self.turns.take().await;
-        if self.account_key.get_untracked().as_deref() == Some(key) {
-            self.forget_current(false).await;
-        } else if let Some(account) = self.account(key) {
-            self.delete(&account).await;
-        }
-    }
-
     /// The server gave the account that is signed in a new token.
     pub fn set_token(&'static self, token: Str) {
         let Some(mut account) = self.current_account() else { return };
@@ -442,19 +388,6 @@ impl Session {
         let change = json!({"userData": data});
         self.edit(&key, |account| account.user_data = Some(data));
         spawn(accounts::change(user_id, change));
-    }
-
-    /// The order in the account list.
-    pub fn reorder_accounts(&'static self, keys: &[Str]) {
-        let positions: BTreeMap<&Str, u32> = keys.iter().zip(0..).collect();
-        let mut accounts = self.accounts.get_untracked().to_vec();
-        for account in &mut accounts {
-            if let Some(position) = positions.get(&account.key) {
-                account.position = Some(*position);
-                spawn(accounts::change(account.user_id, json!({"switcherPosition": position})));
-            }
-        }
-        self.set_accounts(accounts);
     }
 
     async fn mark_invalid(&self, key: &str) {

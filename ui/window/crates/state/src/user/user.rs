@@ -5,8 +5,7 @@ use crate::app::limit_resolver_adapter::{resolve_limit, LimitContext};
 use crate::app::runtime_config::runtime_config;
 use base::constants::account_identity_constants::account_identity_modes;
 use base::constants::account_tier_constants::{account_tiers, account_verification_needs};
-use base::constants::admin_ac_ls::admin_ac_ls;
-use base::constants::user_constants::{public_user_flags, user_authenticator_types};
+use base::constants::user_constants::user_authenticator_types;
 use base::constants::user_trait_constants::user_traits;
 use base::wire::{self, Field, When};
 use base::{Id, Str};
@@ -159,22 +158,6 @@ impl User {
 
     pub fn has_trait(&self, name: &str) -> bool {
         self.traits.iter().any(|known| known == name)
-    }
-
-    pub fn has_premium_entitlement(&self) -> bool {
-        self.premium_type.or(0) > 0 || self.has_trait("premium")
-    }
-
-    pub fn is_premium(&self) -> bool {
-        self.has_premium_entitlement()
-    }
-
-    pub fn is_staff(&self) -> bool {
-        self.is_staff.or(self.flags & u64::from(public_user_flags::STAFF) != 0)
-    }
-
-    pub fn has_admin_acl(&self, acl: &str) -> bool {
-        self.acls.value().is_some_and(|acls| acls.iter().any(|known| known == acl || known == admin_ac_ls::WILDCARD))
     }
 
     pub fn is_claimed(&self) -> bool {

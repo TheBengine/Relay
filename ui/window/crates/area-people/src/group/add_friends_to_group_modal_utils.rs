@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/channel/utils/AddFriendsToGroupModalUtils.ts and channel/components/alerts/GroupDmRecipientErrorModalUtils.tsx
 
-use super::awaiting::{block_if_account_limited, create_invite, handle_account_limited_error, one_day, show_generic_error_modal};
+use super::group_requests::{block_if_account_limited, create_invite, handle_account_limited_error, one_day, show_generic_error_modal};
 use base::constants::api_error_codes::api_error_codes as codes;
 use base::{tr, Id};
 use host::http::Error;

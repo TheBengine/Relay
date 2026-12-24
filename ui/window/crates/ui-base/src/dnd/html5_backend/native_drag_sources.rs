@@ -43,9 +43,6 @@ pub struct NativeItem {
     files: RefCell<Vec<File>>,
 }
 impl NativeItem {
-    pub fn data_transfer(&self) -> Option<DataTransfer> {
-        self.transfer.borrow().clone()
-    }
     pub fn files(&self) -> Vec<File> {
         self.files.borrow().clone()
     }

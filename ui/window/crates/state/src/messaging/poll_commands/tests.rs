@@ -5,6 +5,7 @@ use crate::messaging::tasks::settle;
 use base::wire::{PollAnswerCount, PollResults};
 use host::http::Reply;
 use host::session::session;
+use std::rc::Rc;
 
 const CHANNEL: Id = Id(100);
 

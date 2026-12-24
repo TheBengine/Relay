@@ -2,7 +2,7 @@
 // From fluxer_app/src/features/moderation/commands/ReportFlowCommands.ts
 
 use crate::app::endpoints;
-use crate::channel::shared_work::LogError;
+use crate::log_error::LogError;
 use base::{Id, Str};
 use host::http::{self, Error};
 use host::log::Logger;

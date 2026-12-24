@@ -5,7 +5,7 @@
 
 use crate::app::active_instance_product_name::get_active_instance_product_name;
 use crate::app::endpoints;
-use crate::channel::shared_work::LogError;
+use crate::log_error::LogError;
 use crate::messaging::tasks::spawn;
 use crate::navigation::navigation::NavigationMode;
 use crate::navigation::navigation_commands::select_channel;
@@ -121,11 +121,6 @@ fn show_guild_invite_accept_failure(invite: Option<&Invite>, error: &Error) {
     }
 }
 
-pub async fn fetch(code: &str) -> Result<Invite, Error> {
-    LOGGER.debug(format!("Fetching invite with code {code}"));
-    http::get(endpoints::invite(code)).send().await.or_log(LOGGER, format!("Failed to fetch invite with code {code}"))
-}
-
 /// Asked once, however many want it.
 pub async fn fetch_with_coalescing(code: &str) -> Result<Rc<Invite>, Error> {
     invites().fetch_invite(code).await
@@ -210,12 +205,6 @@ pub async fn create(channel_id: Id, params: CreateInviteParams) -> Result<Invite
     LOGGER.debug(format!("Creating invite for channel {channel_id}"));
     let request = http::post(endpoints::channel_invites(channel_id)).json(&params);
     request.send().await.or_log(LOGGER, format!("Failed to create invite for channel {channel_id}"))
-}
-
-pub async fn list(channel_id: Id) -> Result<Vec<Invite>, Error> {
-    LOGGER.debug(format!("Listing invites for channel {channel_id}"));
-    let answer = http::get(endpoints::channel_invites(channel_id)).send().await;
-    answer.or_log(LOGGER, format!("Failed to list invites for channel {channel_id}"))
 }
 
 pub async fn remove(code: &str) -> Result<(), Error> {

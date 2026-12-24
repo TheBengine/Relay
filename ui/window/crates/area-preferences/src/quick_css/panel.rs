@@ -11,9 +11,10 @@ use base::tr;
 use css::QuickCssEditorPanel as styles;
 use std::cell::Cell;
 use std::rc::Rc;
-use ui::floating_pane::floating_pane_math::{compute_free_resize, FreeResizeBounds, FreeResizeStart};
-use ui::floating_pane::{Corner, FloatingPaneResizeHandles, Point, ResizeEdge};
 use ui_base::accessibility::accessibility;
+use ui_base::panes::{
+    compute_free_resize, Corner, FloatingPaneResizeHandles, FreeResizeBounds, FreeResizeStart, Point, ResizeEdge,
+};
 use ui_base::focus_ring::FocusRingScope;
 use ui_base::popout_window::{mount_mirrored_document, MirroredDocument, MirroredDocumentPortal, MirroredDocumentTarget};
 use ui_base::theme::is_user_stylesheet;
@@ -85,7 +86,11 @@ impl Interaction {
                     right: viewport.width - PANEL_EDGE_PADDING,
                     bottom: viewport.height - PANEL_EDGE_PADDING,
                 };
-                compute_free_resize(&FreeResizeStart { edge, pointer_start: self.start, rect }, point, &bounds, PANEL_MIN_SIZE)
+                {
+                    let Point { x: pointer_start_x, y: pointer_start_y } = self.start;
+                    let start = FreeResizeStart { edge, pointer_start_x, pointer_start_y, rect };
+                    compute_free_resize(&start, point.x, point.y, &bounds, PANEL_MIN_SIZE)
+                }
             }
             (Some(_), PanelMode::DockLeft) => PanelRect { x: 0.0, width: clamp_dock_width(rect.width + dx, viewport), ..rect },
             (Some(_), PanelMode::DockRight) => {

@@ -4,6 +4,7 @@
 //! Finds what a search is about, the best first.
 
 use crate::remove_accents::remove_accents;
+use crate::Str;
 use std::cmp::Ordering;
 
 /// `matchSorter.rankings`: how well something matches. Between `MATCHES` and one more: how close together the letters are.
@@ -30,14 +31,15 @@ fn composed(text: &str) -> String {
 fn composed(text: &str) -> String {
     text.to_owned()
 }
+/// `a.localeCompare(b)`
 #[cfg(target_arch = "wasm32")]
-fn locale_compare(a: &str, b: &str) -> Ordering {
+pub fn locale_compare(a: &str, b: &str) -> Ordering {
     let order = js_sys::JsString::from(a).locale_compare(b, &js_sys::Array::new(), &js_sys::Object::new());
     order.cmp(&0)
 }
 /// Near enough for tests: capitals after small letters.
 #[cfg(not(target_arch = "wasm32"))]
-fn locale_compare(a: &str, b: &str) -> Ordering {
+pub fn locale_compare(a: &str, b: &str) -> Ordering {
     let plain = |text: &str| remove_accents(text).to_lowercase();
     plain(a).cmp(&plain(b)).then_with(|| b.cmp(a))
 }
@@ -103,39 +105,48 @@ fn rank(text: &Prepared, wanted: &Prepared) -> f64 {
     closeness(text, wanted)
 }
 
-struct Ranked<'a, T> {
-    item: &'a T,
-    text: String,
+struct Ranked<T> {
+    item: T,
+    text: Str,
     rank: f64,
     /// Which key, and which of its values.
     place: (usize, usize),
 }
 
 /// `matchSorter(items, value, {keys, threshold})`. `keys` answers the values of each key; one that is missing has none.
-pub fn match_sorter<'a, T>(
-    items: impl IntoIterator<Item = &'a T>,
+pub fn match_sorter<T>(
+    items: impl IntoIterator<Item = T>,
     value: &str,
     threshold: f64,
-    keys: impl Fn(&T) -> Vec<Vec<String>>,
-) -> Vec<&'a T> {
+    keys: impl Fn(&T) -> Vec<Vec<Str>>,
+) -> Vec<T> {
     let wanted = Prepared::new(value);
     let mut found: Vec<Ranked<T>> = Vec::new();
     for item in items {
-        let mut best: Option<Ranked<T>> = None;
-        for (key, values) in keys(item).into_iter().enumerate() {
+        let mut best = None;
+        let mut best_rank = NO_MATCH;
+        for (key, values) in keys(&item).into_iter().enumerate() {
             for (index, text) in values.into_iter().enumerate() {
                 let rank = rank(&Prepared::new(&text), &wanted);
-                if rank > best.as_ref().map_or(NO_MATCH, |best| best.rank) {
-                    best = Some(Ranked { item, text, rank, place: (key, index) });
+                if rank > best_rank {
+                    best_rank = rank;
+                    best = Some((text, (key, index)));
                 }
             }
         }
-        found.extend(best.filter(|best| best.rank >= threshold));
+        if let Some((text, place)) = best.filter(|_| best_rank >= threshold) {
+            found.push(Ranked { item, text, rank: best_rank, place });
+        }
     }
     found.sort_by(|a, b| {
         b.rank.total_cmp(&a.rank).then_with(|| a.place.cmp(&b.place)).then_with(|| locale_compare(&a.text, &b.text))
     });
     found.into_iter().map(|ranked| ranked.item).collect()
+}
+
+/// [`match_sorter`] without a threshold, over keys of one value each.
+pub fn match_texts<T>(items: impl IntoIterator<Item = T>, value: &str, keys: impl Fn(&T) -> Vec<Str>) -> Vec<T> {
+    match_sorter(items, value, MATCHES, |item| keys(item).into_iter().map(|text| vec![text]).collect())
 }
 
 #[cfg(test)]
@@ -146,7 +157,7 @@ mod tests {
     fn as_the_package_does() {
         const ALL: [&str; 14] = ["Apple", "apple pie", "Pineapple", "grape", "Big Apple", "A Pretty Place", "app", "APP", "éclair", "Eclair au chocolat", "blue-green", "banana", "ape", "zappy pal"];
         for (value, expected) in ANSWERS {
-            let found = match_sorter(&ALL, value, MATCHES, |name| vec![vec![name.to_string(), format!("id{}", name.encode_utf16().count())]]);
+            let found = match_sorter(&ALL, value, MATCHES, |name| vec![vec![Str::Static(name), format!("id{}", name.encode_utf16().count()).into()]]);
             assert_eq!(found.into_iter().copied().collect::<Vec<_>>(), *expected, "{value}");
         }
     }
@@ -163,4 +174,13 @@ mod tests {
         ("a p", &["A Pretty Place", "zappy pal", "apple pie"]),
         ("pple", &["Apple", "apple pie", "Big Apple", "Pineapple", "A Pretty Place"]),
     ];
+
+    #[test]
+    fn any_name_and_query() {
+        let parts = ["general", "Ge", "gen-eral", "GE", "-", "_", "ﬁ", "é"];
+        crate::random_text::survives(4_000, &parts, 5, |text, random| {
+            let query = random.text(&["ge", "g", "ral", "é"], 2);
+            match_texts([text.to_owned(), query.clone()], &query, |name| vec![name.clone().into()]);
+        });
+    }
 }

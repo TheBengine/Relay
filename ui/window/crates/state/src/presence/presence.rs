@@ -3,7 +3,7 @@
 
 use crate::user::custom_status::{from_gateway_custom_status, CustomStatus};
 use crate::user::user_settings::normalize_status;
-use crate::{channels, guild_members, guilds, relationships, transient_presence, users};
+use crate::{channels, guilds, relationships, transient_presence, users};
 use base::constants::status_constants::status_types;
 use base::constants::user_constants::relationship_types;
 use base::wire;
@@ -80,19 +80,7 @@ fn current_user_id() -> Option<Id> {
     rx::untracked(|| users().current_user_id())
 }
 
-fn emit_presence_change_soon(user_id: Id) {
-    #[cfg(target_arch = "wasm32")]
-    view::queue_microtask(move || crate::user::custom_status_emitter::custom_status_emitter().emit_presence_change(user_id));
-    #[cfg(not(target_arch = "wasm32"))]
-    let _ = user_id;
-}
-
 impl PresenceStore {
-    /// Changes with every change of anybody's presence.
-    pub fn presence_version(&self) -> u32 {
-        self.presence_version.get()
-    }
-
     fn bump_presence_version(&self) {
         if !self.suppress_version_bump.get() {
             self.presence_version.set(self.presence_version.get_untracked().wrapping_add(1));
@@ -142,13 +130,6 @@ impl PresenceStore {
 
     pub fn get_custom_status(&self, user_id: Id) -> Option<CustomStatus> {
         self.custom_statuses.get(&user_id).flatten()
-    }
-
-    /// How many of a community are online, the own account among them.
-    pub fn get_presence_count(&self, guild_id: Id) -> usize {
-        let own = users().current_user_id().is_some_and(|own| guild_members().get_member(guild_id, own).is_some());
-        let own = own && !is_offline_status(&local::status());
-        usize::from(own) + self.remote_presence_counts_by_guild.get(&guild_id).unwrap_or(0)
     }
 
     /// Calls `listener` at once and with every news of this person.
@@ -268,7 +249,6 @@ impl PresenceStore {
         self.clear_all_presence_state();
         for user_id in previous {
             self.notify_status_listeners(user_id, &OFFLINE, false);
-            emit_presence_change_soon(user_id);
         }
     }
 
@@ -279,33 +259,6 @@ impl PresenceStore {
         });
     }
 
-    pub fn hydrate_from_snapshot(&self, presences: &[(Id, SnapshotPresenceRow)], self_user_id: Id) {
-        rx::batch(|| {
-            let (local_status, local_custom_status) = rx::untracked(|| (local::status(), local::custom_status()));
-            self.reset_presences_to_offline();
-            self.statuses.insert(self_user_id, local_status);
-            self.custom_statuses.insert(self_user_id, local_custom_status);
-            for (user_id, row) in presences.iter().filter(|(user_id, _)| *user_id != self_user_id) {
-                self.seed_snapshot_presence(*user_id, row);
-            }
-            self.bump_presence_version();
-            self.resync_external_status_listeners();
-        });
-    }
-
-    pub fn hydrate_snapshot_entry(&self, user_id: Id, row: &SnapshotPresenceRow) {
-        rx::batch(|| {
-            self.seed_snapshot_presence(user_id, row);
-            self.bump_presence_version();
-        });
-    }
-
-    fn seed_snapshot_presence(&self, user_id: Id, row: &SnapshotPresenceRow) {
-        let guild_ids = if row.guild_ids.is_empty() { vec![Id::ME] } else { row.guild_ids.clone() };
-        let presence = FlattenedPresence { status: normalize_status(Some(&row.status)), mobile: row.mobile, guild_ids };
-        self.put(user_id, presence, from_gateway_custom_status(row.custom_status.as_ref()));
-    }
-
     /// Takes a presence as new.
     fn put(&self, user_id: Id, presence: FlattenedPresence, custom_status: Option<CustomStatus>) {
         self.presences.borrow_mut().insert(user_id, presence.clone());
@@ -314,7 +267,6 @@ impl PresenceStore {
         }
         self.custom_statuses.insert(user_id, custom_status);
         self.update_status_from_presence(user_id, &presence);
-        emit_presence_change_soon(user_id);
     }
 
     pub fn handle_guild_create(&self, guild: &wire::GuildReady) {
@@ -395,7 +347,6 @@ impl PresenceStore {
             }
             self.update_status_from_presence(user_id, &updated);
             self.bump_presence_version();
-            emit_presence_change_soon(user_id);
         });
     }
 
@@ -425,7 +376,6 @@ impl PresenceStore {
             self.custom_statuses.insert(user_id, custom_status);
             self.bump_presence_version();
         });
-        emit_presence_change_soon(user_id);
     }
 
     /// Whom the server tells about without a community: friends, who asked to be one, and people of group conversations.

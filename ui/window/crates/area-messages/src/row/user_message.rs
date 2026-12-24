@@ -12,7 +12,7 @@ use super::message_username::MessageUsername;
 use super::message_view_context::{MessageViewContextValue, MESSAGE_VIEW_CONTEXT};
 use super::reply_preview::ReplyPreview;
 use super::role_icon::RoleIcon;
-use super::timestamp_with_tooltip::TimestampWithTooltip;
+use shared::timestamp_with_tooltip::TimestampWithTooltip;
 use base::constants::channel_constants::{message_flags, message_states, message_types};
 use base::{texts, tr, Id};
 use css::{Markup as markup, Message as styles};

@@ -281,6 +281,24 @@ impl Worker {
         self.restore_app_host(server, data, expected)
     }
 
+    /// Stops this PC's server because another one takes its place. Its sharing
+    /// ends with it, or the next server could not be shared.
+    pub(super) fn close_to_switch(&mut self) -> Result<(), String> {
+        let server_id = self.owned_local.as_ref().map(|owned| owned.identity.server_id.clone());
+        self.close_app_host()?;
+        if let Some(server_id) = server_id {
+            for ended in [
+                crate::iroh_route::unhost(&server_id),
+                crate::embedded_network::unhost(&server_id),
+            ] {
+                if let Err(error) = ended {
+                    log_line!("host", "the sharing of the server before was not ended: {error}");
+                }
+            }
+        }
+        Ok(())
+    }
+
     /// A fresh health identity plus the private runtime token authorizes stopping
     /// just this instance. No stored PID is used for killing a process.
     pub(super) fn close_app_host(&mut self) -> Result<(), String> {

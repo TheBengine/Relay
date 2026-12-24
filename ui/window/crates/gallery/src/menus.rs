@@ -3,12 +3,12 @@
 use crate::{log, Scene};
 use icons::{BellIcon, PencilIcon, TrashIcon};
 use ui::action_menu::items::{
-    build_search_provider_sheet_items, get_search_provider_menu_state, SearchProviderContextMenuItems,
+    get_search_provider_menu_state, SearchProviderContextMenuItems,
     SearchProviderMenuEngine,
 };
 use ui::action_menu::{
     menu_group, use_context_menu_trigger, CheckboxItem, ContextMenu, DataMenuRenderer, MenuEntry, MenuGroup,
-    MenuGroupLabel, MenuGroups, MenuItem, MenuItemPrimitive, MenuItemRadio, MenuItemSlider, SubMenu,
+    MenuGroupLabel, MenuItem, MenuItemPrimitive, MenuItemRadio, MenuItemSlider, SubMenu,
 };
 use ui::commands::context_menu_commands as commands;
 use ui::state::context_menu::ContextMenuConfig;
@@ -118,7 +118,6 @@ fn Ticks() -> Node {
             <CheckboxItem checked disabled onCheckedChange={|_: bool| log("off")}>"Fixed"</CheckboxItem>
             <CheckboxItem checked={false} closeOnChange onCheckedChange={|v: bool| log(format!("last {v}"))}>"Close after"</CheckboxItem>
         </MenuGroup>
-        <MenuGroups>
             <MenuGroup>
                 {["all", "mentions", "none"].map(|v| jsx! {
                     <MenuItemRadio key={v} selected={pick.get() == v} onSelect={move || { log(v); pick.set(v) }}>{v}</MenuItemRadio>
@@ -126,8 +125,6 @@ fn Ticks() -> Node {
                 <MenuItemRadio selected={false} disabled label="Not this" onSelect={|| log("off")} />
                 <MenuItemRadio selected={false} icon={jsx!(<BellIcon size={16} />)} closeOnSelect onSelect={|| log("bell")}>"Bell"</MenuItemRadio>
             </MenuGroup>
-            <p>"Left out"</p>
-        </MenuGroups>
     </> }
 }
 
@@ -166,22 +163,15 @@ fn long() -> Node {
 fn Commands() -> Node {
     start();
     let own = use_context_menu_trigger();
-    let point = || {
-        let pressed = Callback::new(|_: MouseEvent| { log("backdrop"); true });
-        commands::open_at_point(300.0, 300.0, plain, ContextMenuConfig { keep_focus: true, on_backdrop_mouse_down: Some(pressed), ..Default::default() });
-    };
     let centre = |e: MouseEvent| commands::open_for_element(&e.current::<HtmlElement>(), plain, None, closing("centre closed"));
     jsx! { <>
         <button id="own" type="button" className={if own.is_open() { "open" } else { "" }}
             onClick={move |e: MouseEvent| commands::open_from_event(&e, plain, own.with_tracking(Default::default()))}>"Own"</button>
         <div style={style! { "display" => "flex", "gap" => "100px", "margin" => "200px 250px 0px" }}>
             <button id="below" type="button" onClick={|e: MouseEvent| commands::open_from_element_bottom_right(&e, plain, Default::default())}>"Below"</button>
-            <button id="above-right" type="button" onClick={|e: MouseEvent| commands::open_above_element_bottom_right(&e, plain, None, Default::default())}>"Above"</button>
-            <button id="above-left" type="button" onClick={|e: MouseEvent| commands::open_above_element_bottom_left(&e, plain, Some(20.0), Default::default())}>"Above"</button>
             <button id="beside" type="button" onClick={|e: MouseEvent| commands::open_from_element_left_start(&e, plain, None, Default::default())}>"Beside"</button>
         </div>
         <button id="centre" type="button" onClick={centre}>"Centre"</button>
-        <button id="point" type="button" onClick={point}>"Point"</button>
         <button id="soon" type="button" onClick={|| view::set_timeout(700, commands::close)}>"Soon"</button>
         <ContextMenu />
     </> }
@@ -235,15 +225,12 @@ fn search() -> Node {
     let icon = || jsx!(<PencilIcon size={20} />);
     let usual = Callback::new(|()| log("default"));
     let with = Callback::new(|engine: SearchProviderMenuEngine| log(engine.id.to_string()));
-    let table = |state| build_search_provider_sheet_items(state, "Search the web".into(), icon(), usual.clone(), with.clone());
-    let table = vec![menu_group![table(&some), table(&none)]];
     let item = |state| jsx! {
         <SearchProviderContextMenuItems state={state} defaultLabel="Search the web" icon={icon()} onDefaultSearch={usual.clone()} onSearchWithEngine={with.clone()} />
     };
     jsx! { <>
         <MenuGroup>{item(some)}</MenuGroup>
         <MenuGroup>{item(none)}</MenuGroup>
-        <DataMenuRenderer groups={table} />
     </> }
 }
 

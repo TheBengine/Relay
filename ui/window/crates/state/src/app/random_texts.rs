@@ -2,8 +2,7 @@
 
 //! No address that is typed or sent may stop the window.
 
-use super::network_origin::{absolute_http_url, is_official_instance_host, normalize_instance_endpoint, InstanceEndpointKind};
-use super::runtime_config::describe_api_endpoint;
+use super::network_origin::{absolute_http_url, normalize_instance_endpoint, InstanceEndpointKind};
 use base::random_text::survives;
 
 #[test]
@@ -14,7 +13,5 @@ fn any_address() {
             normalize_instance_endpoint(text, kind);
         }
         absolute_http_url(text);
-        is_official_instance_host(text);
-        describe_api_endpoint(text);
     });
 }

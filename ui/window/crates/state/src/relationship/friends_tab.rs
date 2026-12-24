@@ -18,10 +18,6 @@ pub struct FriendsTabStore {
 }
 
 impl FriendsTabStore {
-    pub fn pending_tab(&self) -> Option<FriendsTab> {
-        self.pending_tab.get()
-    }
-
     pub fn set_tab(&self, tab: FriendsTab) {
         self.pending_tab.set(Some(tab));
     }

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/channel/components/ChannelMembers.tsx (without what the next start remembers of it)
 
-use super::awaiting::OutlineFrame;
+use super::parts::OutlineFrame;
 use super::lazy_member_list::LazyMemberList;
 use super::member_list_container::MemberListContainer;
 use super::member_list_group_header::MemberListGroupHeader;

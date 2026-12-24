@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/read_state/state/read_states/ReadStateAckJournal.ts
 
-use crate::read_state::read_states_shared::is_newer_message_id;
+//! What was read here in the last day. Only the present window reads it: its picture of the last visit is older than this when
+//! somebody goes back to it, and both use the same storage. The Rust window keeps no such picture of read states.
+
 use base::Id;
 use serde::{Deserialize, Serialize};
 use std::cell::RefCell;
@@ -76,17 +78,6 @@ pub fn record_read_state_ack(channel_id: Id, ack: Option<Id>, manual: bool) {
     persist_soon();
 }
 
-/// What was read here and the local copy of the account does not know yet.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct JournaledAck {
-    pub ack: Option<Id>,
-}
-
-pub fn journaled_ack_newer_than(channel_id: Id, snapshot_ack: Option<Id>) -> Option<JournaledAck> {
-    let entry = load(|entries| entries.get(&channel_id).copied())?;
-    (entry.manual || is_newer_message_id(entry.ack, snapshot_ack)).then_some(JournaledAck { ack: entry.ack })
-}
-
 pub fn start() {
     host::storage::app()
         .on_scope_change(|_| {
@@ -100,23 +91,23 @@ pub fn start() {
 mod tests {
     use super::*;
 
+    fn known(id: u64) -> Option<(Option<Id>, bool)> {
+        load(|entries| entries.get(&Id(id)).map(|entry| (entry.ack, entry.manual)))
+    }
+
     #[test]
     fn remembers_the_newest() {
         record_read_state_ack(Id(1), Some(Id(50)), false);
-        assert_eq!(journaled_ack_newer_than(Id(1), Some(Id(40))), Some(JournaledAck { ack: Some(Id(50)) }));
-        assert_eq!(journaled_ack_newer_than(Id(1), Some(Id(50))), None);
+        assert_eq!((known(1), known(2)), (Some((Some(Id(50)), false)), None));
         record_read_state_ack(Id(1), Some(Id(20)), true);
-        assert_eq!(journaled_ack_newer_than(Id(1), Some(Id(50))), Some(JournaledAck { ack: Some(Id(20)) }));
-        assert_eq!(journaled_ack_newer_than(Id(2), None), None);
         // Read again from the storage.
         host::timers::pass(250.0);
         JOURNAL.take();
-        assert_eq!(journaled_ack_newer_than(Id(1), Some(Id(50))), Some(JournaledAck { ack: Some(Id(20)) }));
+        assert_eq!(known(1), Some((Some(Id(20)), true)));
         for id in 100..300 {
             record_read_state_ack(Id(id), Some(Id(1)), false);
         }
-        assert_eq!(journaled_ack_newer_than(Id(1), None), None, "the oldest of more than 200 is gone");
-        assert!(journaled_ack_newer_than(Id(100), None).is_some());
+        assert!(known(1).is_none() && known(100).is_some(), "the oldest of more than 200 is gone");
     }
 
     #[test]
@@ -124,8 +115,6 @@ mod tests {
         let old = base::time::now() - JOURNAL_MAX_AGE_MS - 1000.0;
         let text = format!(r#"{{"5":{{"ack":"9","manual":false,"at":{old}}},"6":{{"at":"x"}},"7":{{"ack":null,"manual":true,"at":{}}}}}"#, old + 9000.0);
         host::storage::app().set(JOURNAL_STORAGE_KEY, text);
-        assert_eq!(journaled_ack_newer_than(Id(5), None), None);
-        assert_eq!(journaled_ack_newer_than(Id(6), None), None);
-        assert_eq!(journaled_ack_newer_than(Id(7), Some(Id(3))), Some(JournaledAck { ack: None }));
+        assert_eq!((known(5), known(6), known(7)), (None, None, Some((None, true))));
     }
 }

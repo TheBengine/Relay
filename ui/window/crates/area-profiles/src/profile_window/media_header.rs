@@ -8,7 +8,7 @@ use crate::menus::{get_user_menu_avatar_url, get_user_menu_banner_url, UserImage
 use base::constants::media_proxy_asset_sizes::{MEDIA_PROXY_AVATAR_SIZE_PROFILE, MEDIA_PROXY_PROFILE_BANNER_SIZE_MODAL};
 use base::tr;
 use css::UserProfileModal as styles;
-use shared::avatar::StatusAwareAvatar;
+use shared::avatars::StatusAwareAvatar;
 use shared::gif_indicator::GifIndicator;
 use shared::use_animated_image_url::use_animated_image_url;
 use shared::use_should_animate::ShouldAnimateKind;
@@ -22,7 +22,7 @@ const DEFAULT_SCALE: f64 = 1.0666667;
 
 fn is_keyboard_context_menu_trigger(event: &KeyboardEvent) -> bool {
     let key = event.key();
-    markdown::is_activation_key(&key) || key == "ContextMenu" || (event.shift_key() && key == "F10")
+    ui_base::utils::keyboard_utils::is_keyboard_activation_key(&key) || key == "ContextMenu" || (event.shift_key() && key == "F10")
 }
 
 /// The width in pixels: the picture of the person grows with the banner.

@@ -9,7 +9,7 @@ use base::constants::channel_constants::channel_types;
 use base::{texts, tr, Id};
 use css::GuildAuditLogTab as styles;
 use icons::*;
-use shared::avatar::Avatar;
+use shared::avatars::Avatar;
 use state::app::audit_log_constants::{get_translated_audit_log_actions, THREAD_AUDIT_LOG_ACTIONS};
 use state::guild::guild_commands::{self, GuildAuditLogEntryResponse};
 use state::threads::thread_commands::ingest_search_threads;

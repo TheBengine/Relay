@@ -10,9 +10,8 @@ use super::composer_offsets::*;
 use super::composer_serialization::{hydrate_composer_from_draft, project_composer, ComposerProjection};
 use super::composer_special_mention::COMPOSER_RESCAN_TAG;
 use super::slash_slot_autocomplete_query::SlashSlotAutocompleteContext;
-use super::slash_slots::{self, SlashOptionalContext, SlashSlotChoiceContext};
+use super::slash_slots::{self, SlashOptionalContext};
 use super::textarea_segment_manager::MentionSegment;
-use crate::core::dom;
 use crate::core::editor::Editor;
 use crate::core::update::{self, UpdateOptions};
 use crate::core::wide::Wide;
@@ -68,10 +67,6 @@ impl ComposerHandle {
         });
         self.editor().focus(None, false);
     }
-    pub fn is_focused(&self) -> bool {
-        let active = dom::active_element();
-        self.editor().root_element().is_some_and(|root| active.is_some_and(|it| root.is_same_node(Some(&it))))
-    }
     /// `getDisplayValue`, `getSegments` and `getWireValue` in one.
     pub fn projection(&self) -> ComposerProjection {
         self.editor().read(project_composer)
@@ -118,13 +113,6 @@ impl ComposerHandle {
     pub fn wrap_selection(&self, prefix: &'static str, suffix: &'static str) {
         self.editor().update(move || wrap_composer_selection(prefix, suffix));
     }
-    pub fn delete_selection(&self) {
-        self.editor().update(|| {
-            if let Some(selection) = update::selection() {
-                selection.insert_text("");
-            }
-        });
-    }
     pub fn clear(&self) {
         self.put(Wide::default(), Vec::new(), None);
     }
@@ -143,9 +131,6 @@ impl ComposerHandle {
     }
     pub fn active_slot_autocomplete_context(&self) -> Option<SlashSlotAutocompleteContext> {
         self.editor().read(slash_slots::get_active_slot_autocomplete_context)
-    }
-    pub fn active_slot_choice_context(&self) -> Option<SlashSlotChoiceContext> {
-        self.editor().read(slash_slots::get_active_slot_choice_context)
     }
     pub fn apply_slot_choice(&self, name: &str) {
         let name = Wide::from(name);

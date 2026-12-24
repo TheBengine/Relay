@@ -44,7 +44,6 @@ pub fn start_stores() {
     keys::start();
     crate::boot_state::start();
     crate::live::start();
-    crate::slots::NAVIGATE.fill(|path: Str| router_utils::transition_to(path));
     if cfg!(target_arch = "wasm32") {
         router::on_intercept(router_utils::try_intercept_channel_navigation_path);
     }

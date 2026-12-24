@@ -1,20 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/messaging/state/MessageQueueStateMachine.ts
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum MessageQueueSendExecutionDecision {
-    SimulateFailure,
-    RequestNetwork,
-}
-
-pub fn resolve_message_queue_send_execution_decision(force_failure: bool) -> MessageQueueSendExecutionDecision {
-    if force_failure {
-        MessageQueueSendExecutionDecision::SimulateFailure
-    } else {
-        MessageQueueSendExecutionDecision::RequestNetwork
-    }
-}
-
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct MessageLocalSendRateLimitState {
     pub window_started_at: Option<f64>,
@@ -48,16 +34,6 @@ impl MessageLocalSendRateLimitInput {
     fn should_block_new_attempt(&self) -> bool {
         self.max_sends == 0 || !self.is_window_expired() && self.state.sent_count >= self.max_sends
     }
-}
-
-pub fn get_message_local_send_wait_ms(input: MessageLocalSendRateLimitInput) -> f64 {
-    if let Some(left) = input.timed_block() {
-        return left;
-    }
-    if !input.should_block_new_attempt() {
-        return 0.0;
-    }
-    (input.state.window_started_at.unwrap_or(input.now) + input.window_ms - input.now).max(0.0)
 }
 
 pub fn resolve_message_local_send_rate_limit_decision(input: MessageLocalSendRateLimitInput) -> MessageLocalSendRateLimitDecision {
@@ -95,12 +71,10 @@ mod tests {
             state = next;
         }
         assert_eq!(state, State { window_started_at: Some(1000.0), sent_count: 5, blocked_until: None });
-        assert_eq!(get_message_local_send_wait_ms(input(state, 1500.0)), 1500.0);
         let Block { retry_after_ms, next } = resolve_message_local_send_rate_limit_decision(input(state, 1500.0)) else { panic!() };
         assert_eq!((retry_after_ms, next.blocked_until, next.sent_count), (3000.0, Some(4500.0), 0));
         // Trying again does not make it longer.
         assert_eq!(resolve_message_local_send_rate_limit_decision(input(next, 2500.0)), Block { retry_after_ms: 2000.0, next });
-        assert_eq!(get_message_local_send_wait_ms(input(next, 4500.0)), 0.0);
         let after = resolve_message_local_send_rate_limit_decision(input(next, 4500.0));
         assert_eq!(after, Allow { next: State { window_started_at: Some(4500.0), sent_count: 1, blocked_until: None } });
         // The old window has ended by itself.

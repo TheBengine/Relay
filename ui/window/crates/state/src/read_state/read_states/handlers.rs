@@ -5,7 +5,6 @@
 
 use super::*;
 use crate::read_state::quiet_stage_message::is_quiet_stage_message;
-use crate::read_state::read_state_ack_journal::journaled_ack_newer_than;
 use crate::read_state::read_state_incoming_message_machine::{
     resolve_read_state_incoming_message_decision, ReadStateIncomingMessageDecision, ReadStateIncomingMessageInput,
 };
@@ -88,34 +87,6 @@ impl ReadStatesStore {
             self.ack_queue.restore(&preserved_acks);
             self.notify_change(Changed::Everything);
         });
-    }
-
-    pub fn hydrate_from_snapshot(&'static self, read_states: &[(Id, SnapshotReadStateRow)]) {
-        self.suppress_version_bumps(|| {
-            let preserved_acks = self.ack_queue.capture();
-            self.reset();
-            for (channel_id, row) in read_states {
-                self.hydrate_snapshot_entry(*channel_id, row);
-            }
-            self.ack_queue.restore(&preserved_acks);
-            self.notify_change(Changed::Everything);
-        });
-    }
-
-    pub fn hydrate_snapshot_entry(&self, channel_id: Id, row: &SnapshotReadStateRow) {
-        let state = self.get(channel_id);
-        let journaled = journaled_ack_newer_than(channel_id, row.ack_message_id);
-        let covers_last_message = journaled.is_some_and(|journaled| row.last_message_id <= journaled.ack);
-        self.set_mention_count(&state, if covers_last_message { 0 } else { row.mention_count });
-        state.set_ack_message_id(journaled.and_then(|journaled| journaled.ack).or(row.ack_message_id));
-        state.acknowledged_pin_timestamp.set(row.ack_pin_timestamp);
-        state.server_version.replace(row.server_version.clone());
-        state.set_last_message_id(row.last_message_id);
-        state.stored_guild_id.set(row.guild_id);
-        let channel = channels().get_channel(channel_id);
-        state.last_pin_timestamp.set(channel.and_then(|channel| channel.last_pin_timestamp).unwrap_or(0.0));
-        self.clear_unread_state_if_read(&state);
-        self.notify_change(Changed::Channel(channel_id));
     }
 
     pub fn handle_guild_create(&self, guild: &wire::GuildReady) {

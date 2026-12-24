@@ -49,9 +49,6 @@ impl TrackRef {
     pub fn key(&self) -> Str {
         format!("{}-{}", self.participant.identity, self.source.name()).into()
     }
-    pub fn is(&self, other: &TrackRef) -> bool {
-        self.participant.identity == other.participant.identity && self.source == other.source
-    }
     fn member(&self) -> (Str, Id) {
         (format!("{}:{}", self.participant.user, self.participant.connection).into(), self.participant.user)
     }

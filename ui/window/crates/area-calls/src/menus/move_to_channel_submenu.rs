@@ -7,7 +7,7 @@ use base::wire::Field;
 use base::{tr, Id, Permissions};
 use host::log::Logger;
 use ::state::member::guild_member_commands::{self, show_voice_member_moderation_failed_modal, MemberUpdateParams};
-use ::state::notification::auto_ack_visibility::is_guild_voice_like_channel_type;
+use base::rules::guild::is_voice_like;
 use ::state::permissions::permission::On;
 use ::state::{channels, permission, users, voice_states};
 use ui::action_menu::{MenuGroup, MenuItem, SubMenu};
@@ -52,7 +52,7 @@ pub fn MoveToChannelSubmenu(user: Id, guild: Id, moved: Moved, label: Str, on_cl
     let needed = if is_self { Permissions::CONNECT } else { Permissions::MOVE_MEMBERS };
     let all = channels().get_guild_channels(guild);
     let targets = all.iter().filter(|channel| {
-        is_guild_voice_like_channel_type(channel.kind)
+        is_voice_like(channel.kind)
             && now_in != Some(channel.id)
             && permission().can(needed, On::either(Some(channel.id), Some(guild)))
     });

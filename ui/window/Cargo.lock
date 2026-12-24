@@ -154,6 +154,7 @@ dependencies = [
  "markdown_ast",
  "router",
  "rx",
+ "serde_json",
  "shared",
  "state",
  "ui",

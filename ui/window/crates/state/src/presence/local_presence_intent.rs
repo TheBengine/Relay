@@ -15,10 +15,6 @@ pub struct AccountPresenceIntent {
     pub captured_at: f64,
 }
 
-pub fn capture_local_presence_intent() -> Option<AccountPresenceIntent> {
-    local_presence().capture_intent()
-}
-
 pub fn restore_local_presence_intent(intent: Option<&AccountPresenceIntent>) {
     local_presence().restore_intent(intent);
 }

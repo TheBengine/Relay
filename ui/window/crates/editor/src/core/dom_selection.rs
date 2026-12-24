@@ -3,9 +3,9 @@
 
 //! From the browser's selection to the field's, and back.
 
+use ui_base::accessibility::focus_without_scrolling;
 use super::dom::{self, Points};
 use super::editor::{Editor, Tags};
-use super::events;
 use super::node::{Key, ROOT};
 use super::selection::{Point, PointKind, RangeSel};
 use super::update::tag;
@@ -255,7 +255,7 @@ pub(super) fn show(
         if !root.contains(active.as_deref()) {
             let other = active.as_ref().map_or(0, |active| dom::editor_near(active));
             if (other == 0 || other == editor.id()) && !tags.contains(tag::SKIP_SELECTION_FOCUS) {
-                events::focus_quietly(root);
+                focus_without_scrolling(root);
             }
         }
         if next.anchor.is_text() {

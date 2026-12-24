@@ -35,12 +35,6 @@ pub enum Repeat {
     Mirror,
 }
 
-#[derive(Clone, Copy, PartialEq, Debug)]
-pub(crate) enum Kind {
-    Tween,
-    Spring,
-}
-
 /// How to get there. Times are seconds, as in framer-motion. What is not said
 /// is chosen per value, as there: a spring for `x`, `scale` and the like, 0.3 s for the rest.
 ///
@@ -51,7 +45,7 @@ pub struct Transition(pub(crate) Rc<Parts>);
 
 #[derive(Clone, Default, PartialEq, Debug)]
 pub(crate) struct Parts {
-    pub kind: Option<Kind>,
+    pub is_spring: bool,
     pub duration: Option<f64>,
     pub delay: f64,
     /// One for the whole way, or one for each step between keyframes.
@@ -100,12 +94,7 @@ impl Transition {
     }
     /// `{type: 'spring'}` without more.
     pub fn any_spring(mut self) -> Self {
-        Rc::make_mut(&mut self.0).kind = Some(Kind::Spring);
-        self
-    }
-    /// `{type: 'tween'}` without more.
-    pub fn any_tween(mut self) -> Self {
-        Rc::make_mut(&mut self.0).kind = Some(Kind::Tween);
+        Rc::make_mut(&mut self.0).is_spring = true;
         self
     }
     setters! {

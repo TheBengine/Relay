@@ -48,7 +48,7 @@ fn several(icons: Named) -> Node {
 fn directional_icons() -> Node {
     use directional::*;
     const ALL: Named = named! { ArrowBendUpLeftIcon ArrowBendUpRightIcon ArrowLeftIcon ArrowRightIcon CaretLeftIcon CaretRightIcon };
-    jsx! { <>{several(ALL)}<ArrowLeftIcon mirrored />{get_collapsed_caret_angle()}</> }
+    jsx! { <>{several(ALL)}<ArrowLeftIcon mirrored /></> }
 }
 
 fn badges() -> Node {

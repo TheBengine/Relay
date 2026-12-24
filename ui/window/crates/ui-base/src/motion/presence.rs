@@ -290,19 +290,3 @@ pub fn AnimatePresence(
     )
 }
 
-/// False while the element stays only for its last movement.
-pub fn use_is_present() -> bool {
-    use_context(&PRESENCE).is_none_or(|presence| presence.is_present())
-}
-
-/// For something that leaves in its own way: whether it is still wanted, and what to call when it may go.
-pub fn use_presence() -> (bool, Callback) {
-    let presence = use_context(&PRESENCE);
-    let kept = use_ref(|| None::<Registered>);
-    use_effect((), with!((presence) move || {
-        kept.set(presence.map(|presence| presence.register(None)));
-        move || drop(kept.take())
-    }));
-    let done = use_callback((), move |()| kept.with(|kept| if let Some(kept) = kept { kept.done() }));
-    (presence.is_none_or(|presence| presence.is_present()), done)
-}

@@ -4,7 +4,7 @@
 use super::fluxer_button_badge_utils::{get_fluxer_button_badge_count, FluxerButtonBadgeCount};
 use super::fluxer_button_context_menu::FluxerButtonContextMenu;
 use super::guild_list_indicator::resolve_guild_list_indicator_bar_target;
-use crate::awaiting::rail_items::{
+use crate::stores::rail_items::{
     direct_messages_disabled, dm_channels, friends_disabled, has_unread,
     incoming_friend_request_count, inline_dms_collapsed, open_context_menu_from_event, personal_notes_enabled,
     selected_channel_id, show_collapsed_unread_dms_badge, show_incoming_friend_request_badge, use_hover,

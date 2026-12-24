@@ -11,14 +11,6 @@ const ANNOUNCEMENT_RESET_DELAY_MS: i32 = 100;
 rx::store!(fn native_active() -> Obs<bool> = Obs::new(false););
 rx::store!(fn message() -> Obs<Str> = Obs::new(Str::EMPTY););
 
-/// Whether the system says a screen reader runs. Only a program around the page can know; it calls [`set_native_screen_reader_active`].
-pub fn native_screen_reader_active() -> bool {
-    native_active().get()
-}
-pub fn set_native_screen_reader_active(active: bool) {
-    native_active().set(active);
-}
-
 /// Has a screen reader say this. Empty first, so that the same text twice is heard twice.
 pub fn announce(text: impl Into<Str>) {
     thread_local! {

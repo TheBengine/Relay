@@ -245,12 +245,6 @@ impl ThemeLibrary {
     pub fn is_hydrated(&self) -> bool {
         self.hydrated.get()
     }
-    pub fn load_failed(&self) -> bool {
-        self.load_failed.get()
-    }
-    pub fn is_busy(&self) -> bool {
-        self.busy.get()
-    }
     pub fn revision(&self) -> u32 {
         self.revision.get()
     }

@@ -19,12 +19,11 @@ pub use accessibility_settings::{
     AccessibilityPatch, AccessibilitySettings, ChannelTypingIndicatorMode, DmMessagePreviewMode, HdrDisplayMode,
 };
 pub use accessibility_storage::{
-    normalize_custom_theme_css, read_custom_theme_css, CUSTOM_THEME_KEY, CUSTOM_THEME_SYNC_KEY, ZOOM_LEVEL_MARKERS,
-    ZOOM_LEVEL_MAX, ZOOM_LEVEL_MIN,
+    normalize_custom_theme_css, read_custom_theme_css, CUSTOM_THEME_KEY, CUSTOM_THEME_SYNC_KEY, ZOOM_LEVEL_MAX, ZOOM_LEVEL_MIN,
 };
 pub use accessibility_store::{accessibility, Accessibility};
 pub use focusable_elements::{
-    find_tabbable_outside, is_focusable, is_hidden_from_user, is_tabbable, tabbable_elements, FOCUSABLE_SELECTOR,
+    find_tabbable_outside, focus_without_scrolling, is_focusable, is_hidden_from_user, is_tabbable, tabbable_elements, FOCUSABLE_SELECTOR,
 };
 pub use jump_sections::*;
 pub use keyboard_context_menu::open_context_menu_for_focused_element;

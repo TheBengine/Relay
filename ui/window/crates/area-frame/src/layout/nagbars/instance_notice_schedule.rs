@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/app/components/layout/app_layout/nagbars/InstanceNoticeSchedule.ts
 
-use crate::awaiting::user_area::InstanceNotice;
+use crate::stores::user_area::InstanceNotice;
 use base::wire::When;
 
 pub fn is_instance_notice_live(notice: &InstanceNotice, now: f64) -> bool {

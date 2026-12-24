@@ -2,7 +2,7 @@
 // From fluxer_app/src/features/expressions/commands/GuildStickerCommands.ts
 
 use crate::app::endpoints;
-use crate::channel::shared_work::LogError;
+use crate::log_error::LogError;
 use crate::expressions::guild_emoji_commands::sanitize_expression_name;
 use base::wire::Sticker;
 use base::{Id, Str};

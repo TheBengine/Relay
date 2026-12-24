@@ -30,7 +30,6 @@ pub mod system_message;
 pub mod system_message_utils;
 pub mod system_messages;
 pub mod thread_system_messages;
-pub mod timestamp_with_tooltip;
 pub mod unknown_message;
 pub mod unread_divider_slot;
 pub mod user_message;
@@ -40,13 +39,9 @@ use view::prelude::*;
 pub use blocked_message_groups::{BlockedMessageGroups, CollapsedVariant};
 pub use channel_divider::ChannelDivider;
 pub use channel_message::{ChannelMessage, MessageBehaviorOverrides};
-pub use message_group::{MessageGroup, MessageGroupRenderWrapper};
+pub use message_group::MessageGroup;
 pub use message_grouping_utils::*;
 pub use message_view_context::*;
-pub use role_icon::RoleIcon;
-pub use system_message::{SystemMessage, SystemMessageUsername};
-pub use timestamp_with_tooltip::TimestampWithTooltip;
-pub use unread_divider_slot::UnreadDividerSlot;
 
 pub fn register() {
     state::slots::MESSAGE_PREVIEW.fill(message_preview);

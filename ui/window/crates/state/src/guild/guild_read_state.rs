@@ -19,7 +19,7 @@ use host::gateway::event;
 use indexmap::{IndexMap, IndexSet};
 use rx::{Obs, ObsMap, ObsSet};
 use std::cell::RefCell;
-use std::collections::{BTreeMap, HashSet};
+use std::collections::HashSet;
 use std::rc::Rc;
 
 const PRIVATE_CHANNEL_SENTINEL: Id = Id::ME;
@@ -42,15 +42,6 @@ impl PartialEq for GuildReadStateEntry {
     fn eq(&self, other: &Self) -> bool {
         std::ptr::eq(self, other)
     }
-}
-
-/// What a window that is put back shows until the real read states are known.
-#[derive(Clone, Copy, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct BootStateGuildReadState {
-    pub unread: bool,
-    pub mention_count: u32,
-    pub first_unread_channel_id: Option<Id>,
 }
 
 fn is_channel_muted_for_unread(channel: &Channel) -> bool {
@@ -110,10 +101,6 @@ pub struct GuildReadStateStore {
 rx::store!(pub fn guild_read_state() -> GuildReadStateStore = GuildReadStateStore::default(););
 
 impl GuildReadStateStore {
-    pub fn version(&self) -> u32 {
-        self.update_counter.get()
-    }
-
     fn get_or_create(&self, id: Id) -> Rc<GuildReadStateEntry> {
         self.guild_states.get(&id).unwrap_or_else(|| {
             let state = Rc::new(GuildReadStateEntry::default());
@@ -284,43 +271,6 @@ impl GuildReadStateStore {
                 .any(|id| thread_memberships().is_member(*id) && read_states().is_unread_or_mentioned(*id))
     }
 
-    /// By community; `Id::ME` for direct messages.
-    pub fn capture_boot_state(&self) -> BTreeMap<Id, BootStateGuildReadState> {
-        let ids = self.guild_states.keys();
-        let capture = |id: Id| {
-            let summary = self.guild_states.get(&id)?.summary.get();
-            let Summary { unread, first_unread_channel_id, mention_count } = summary;
-            Some((id, BootStateGuildReadState { unread, mention_count, first_unread_channel_id }))
-        };
-        ids.into_iter().filter_map(capture).collect()
-    }
-
-    pub fn restore_boot_state(&self, summaries: &BTreeMap<Id, BootStateGuildReadState>) {
-        rx::batch(|| {
-            self.guild_states.clear();
-            self.unread_guild_ids.clear();
-            self.restored_guilds.take();
-            for (id, summary) in summaries {
-                let BootStateGuildReadState { unread, mention_count, first_unread_channel_id } = *summary;
-                self.get_or_create(*id).summary.set(Summary { unread, first_unread_channel_id, mention_count });
-                if *id != PRIVATE_CHANNEL_SENTINEL && unread {
-                    self.unread_guild_ids.insert(*id);
-                }
-                self.restored_guilds.borrow_mut().insert(*id);
-            }
-        });
-    }
-
-    pub fn complete_boot_state_guild(&self, guild_id: Option<Id>) {
-        read_states().consume_pending_changes();
-        self.restored_guilds.borrow_mut().remove(&guild_id.unwrap_or(PRIVATE_CHANNEL_SENTINEL));
-        self.recompute_all(guild_id, false);
-    }
-
-    pub fn discard_boot_state(&self) {
-        self.restored_guilds.take();
-    }
-
     pub fn handle_gateway_ready(&self) {
         rx::batch(|| {
             let present: HashSet<Id> = guilds().get_guild_ids().into_iter().chain([PRIVATE_CHANNEL_SENTINEL]).collect();
@@ -370,14 +320,6 @@ impl GuildReadStateStore {
 
     pub fn handle_user_guild_settings_update(&self) {
         self.process_user_guild_settings_updates();
-    }
-
-    /// Calls at once and then after every change.
-    pub fn subscribe(&'static self, callback: impl Fn() + 'static) -> rx::Disposer {
-        rx::autorun(move || {
-            self.version();
-            rx::untracked(&callback);
-        })
     }
 
     /// What changed in the read states since the last time.

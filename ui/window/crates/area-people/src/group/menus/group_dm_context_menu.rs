@@ -3,7 +3,7 @@
 
 use super::dm_menu_data::{has_active_direct_call_with_user, use_dm_menu_data};
 use super::dm_menu_items::MuteDMMenuItem;
-use crate::group::awaiting::{show_error_modal_with, toast_success};
+use crate::group::group_requests::{show_error_modal_with, toast_success};
 use crate::group::change_group_dm_nickname_modal::open_change_group_dm_nickname;
 use base::constants::user_constants::relationship_types;
 use base::{tr, Id};

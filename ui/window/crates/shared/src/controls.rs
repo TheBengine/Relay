@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-pub use crate::{avatar::StatusAwareAvatar, mention_badge::MentionBadgeAnimated};
+pub use crate::{avatars::StatusAwareAvatar, mention_badge::MentionBadgeAnimated};
 use state::guild::guild_count::GuildCounts;
-pub use crate::avatar_stack::AvatarStack;
+pub use crate::avatars::AvatarStack;
 use base::constants::channel_constants::channel_types;
 use state::{slots, Channel};
 use std::rc::Rc;
@@ -24,63 +24,11 @@ pub fn SmallMentionBadge(mention_count: u32) -> Node {
     jsx! { <crate::mention_badge::MentionBadge mentionCount={mention_count} size="small" /> }
 }
 
-/// area-community: features/guild/components/GuildAcronym.tsx; state: GuildAcronymUtils.ts (without measuring wide letters)
-#[component]
-pub fn GuildAcronym(name: Str, #[rest] rest: Attrs) -> Node {
-    use css::GuildAcronym as styles;
-    let acronym = use_memo(name.clone(), || guild_acronym(&name));
-    let font_sizes = [18.0, 18.0, 16.0, 14.0, 12.0, 10.0];
-    let font_size = font_sizes[acronym.chars().count().clamp(1, font_sizes.len()) - 1];
-    let flx = rest.text("data-flx").unwrap_or("guild.guild-acronym.acronym".into());
-    jsx! {
-        <span className={styles::acronym} style={style! { "--guild-acronym-font-scale" => format!("{:.4}", font_size / 48.0) }}
-            data-flx={flx}>
-            <span className={styles::text} data-flx="guild.guild-acronym.text">{acronym}</span>
-        </span>
-    }
-}
-/// The first letter of each word, and all signs: `Tom's Diner & Co` is `TD&C`.
-pub fn guild_acronym(name: &str) -> Str {
-    let mut short = String::new();
-    let mut in_word = false;
-    let mut rest = name.chars().peekable();
-    while let Some(letter) = rest.next() {
-        if matches!(letter, '\'' | '’') {
-            let mut after = rest.clone();
-            if after.next() == Some('s') && after.next().is_some_and(char::is_whitespace) {
-                rest.next();
-                continue;
-            }
-        }
-        let is_word = letter.is_alphanumeric() || letter == '_';
-        if !letter.is_whitespace() && !(is_word && in_word) {
-            short.push(letter);
-        }
-        in_word = is_word;
-    }
-    if short.is_empty() {
-        "?".into()
-    } else {
-        short.into()
-    }
-}
-
 /// area-community: features/guild/components/GuildBadge.tsx; an ordinary community has none.
 #[component]
 pub fn GuildBadge(features: Rc<[Str]>, #[default(Rc::default())] badge_ids: Rc<[Str]>, #[default(0)] visible_custom_badges: u32, on_light_surface: bool) -> Node {
     let _ = (features, badge_ids, visible_custom_badges, on_light_surface);
     Node::Empty
-}
-
-/// ui: features/app/components/skeleton/SkeletonLine.tsx
-#[component]
-pub fn SkeletonLine(width: Option<&'static str>, height: Option<&'static str>) -> Node {
-    use css::Skeleton as styles;
-    jsx! {
-        <flx-skeleton-line className={cx![FLX, styles::skeleton, styles::radiusPill]}
-            style={style! { "--skeleton-width" => width, "--skeleton-height" => height }}
-            data-flx="app.skeleton.skeleton-line.flx-skeleton-line" />
-    }
 }
 
 /// `<ChannelIcon channel={{type: ChannelTypes.GUILD_VOICE}} />`
@@ -96,31 +44,24 @@ pub fn voice_channel_icon(class_name: &'static str, data_flx: &'static str) -> N
         size: None,
     })
 }
-/// `GroupDMAvatar`; the slot takes neither `disableStatusIndicator` nor `data-flx`.
+/// `GroupDMAvatar`; the slot does not take `data-flx`.
 pub fn group_dm_avatar(channel: &Rc<Channel>, size: u32) -> Node {
+    group_avatar(channel, size, false)
+}
+/// `GroupDMAvatar` with `disableStatusIndicator`
+pub fn group_dm_avatar_without_status(channel: &Rc<Channel>, size: u32) -> Node {
+    group_avatar(channel, size, true)
+}
+fn group_avatar(channel: &Rc<Channel>, size: u32, hides_status: bool) -> Node {
     if !slots::GROUP_DM_AVATAR.is_filled() {
         return Node::Empty;
     }
-    slots::GROUP_DM_AVATAR.call(slots::GroupAvatar { channel: channel.clone(), size })
+    slots::GROUP_DM_AVATAR.call(slots::GroupAvatar { channel: channel.clone(), size, hides_status })
 }
 
 /// `withLiveOnlineCount`: the member list may know of more people.
 pub fn with_live_online_count(counts: GuildCounts, live: Option<u32>) -> GuildCounts {
     GuildCounts { online_count: counts.online_count.max(live.unwrap_or(0)), ..counts }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn acronyms() {
-        for (name, short) in
-            [("The Commons", "TC"), ("Tom's Diner & Co", "TD&C"), ("  ", "?"), ("a-b c_d", "a-bc"), ("Tom's", "T's")]
-        {
-            assert_eq!(guild_acronym(name), short, "{name}");
-        }
-    }
 }
 
 /// `AvatarStack` with `children` in place of users: any small round pictures, half over each other.

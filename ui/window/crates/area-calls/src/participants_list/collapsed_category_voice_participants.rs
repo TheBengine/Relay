@@ -4,7 +4,7 @@
 use super::StackUserAvatar;
 use base::Id;
 use css::CollapsedCategoryVoiceParticipants as styles;
-use shared::avatar_stack::AvatarStack;
+use shared::avatars::AvatarStack;
 use shared::controls::voice_channel_icon;
 use std::rc::Rc;
 use ::state::voice::voice_participant_sort_utils::{sort_voice_participant_items_with_snapshot, VoiceParticipantSortSnapshot};

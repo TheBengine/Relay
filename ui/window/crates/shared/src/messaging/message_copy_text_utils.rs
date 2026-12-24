@@ -44,7 +44,7 @@ impl CopyContext {
 }
 
 /// Addresses that stand in the message already.
-type OmittedUrls = HashSet<String>;
+pub type OmittedUrls = HashSet<String>;
 
 /// Parts with an empty line between them, each one once.
 #[derive(Default)]
@@ -176,7 +176,13 @@ fn should_omit_embed(embed: &Embed, omitted: &OmittedUrls) -> bool {
     text(&embed.url).and_then(normalise_url_for_comparison).is_some_and(|url| omitted.contains(&url))
 }
 
-fn build_message_embed_copy_text(embed: &Embed, context: &CopyContext, omitted: &OmittedUrls) -> String {
+/// `embedAllowsMarkdown` of channel/components/embeds/EmbedRenderUtils.ts
+pub fn embed_allows_markdown(embed: &Embed) -> bool {
+    [message_embed_types::RICH, message_embed_types::BLUESKY].contains(&&*embed.r#type)
+}
+
+/// `omitted`: addresses that are said already.
+pub fn build_message_embed_copy_text(embed: &Embed, context: &CopyContext, omitted: &OmittedUrls) -> String {
     let mut blocks = Blocks::default();
     let media = media_of(embed);
     let url = text(&embed.url);
@@ -191,7 +197,7 @@ fn build_message_embed_copy_text(embed: &Embed, context: &CopyContext, omitted: 
     let long = |text| context.markdown(text, MarkdownContext::RestrictedEmbedDescription);
     blocks.add_field(embed.provider.value().map(|provider| &*provider.name));
     blocks.add(&inline(embed.author.value().map(|author| &*author.name)));
-    if *embed.r#type == *message_embed_types::RICH || *embed.r#type == *message_embed_types::BLUESKY {
+    if embed_allows_markdown(embed) {
         blocks.add(&inline(text(&embed.title)));
         blocks.add(&long(text(&embed.description)));
     } else {
@@ -216,11 +222,6 @@ fn build_message_embed_copy_text(embed: &Embed, context: &CopyContext, omitted: 
         blocks.add(&build_message_embed_copy_text(child, context, omitted));
     }
     blocks.join()
-}
-
-/// An embed on its own, for its menu.
-pub fn build_embed_copy_text(embed: &Embed, context: &CopyContext) -> String {
-    build_message_embed_copy_text(embed, context, &OmittedUrls::new())
 }
 
 fn add_embeds(blocks: &mut Blocks, content: &str, embeds: &[Embed], context: &CopyContext) {

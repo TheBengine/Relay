@@ -7,7 +7,7 @@ use crate::said;
 use base::{texts, tr, Id};
 use css::MemberListStyles as styles;
 use icons::{MagnifyingGlassIcon, ProhibitIcon, Weight};
-use shared::match_sorter::match_sorter;
+use base::match_sorter::match_texts;
 use state::guild::guild_commands::{self, GuildBan};
 use state::user::{avatar_utils, nickname_utils};
 use ui::action_menu::context_menu_icons::{RevokeBanIcon, ViewDetailsIcon};
@@ -48,7 +48,7 @@ fn matching(bans: &[GuildBan], query: &str) -> Vec<GuildBan> {
     if query.is_empty() {
         return bans.to_vec();
     }
-    match_sorter(bans.to_vec(), query, |ban| {
+    match_texts(bans.to_vec(), query, |ban| {
         vec![untruncated_name(ban), ban.user.username.clone(), untruncated_tag(ban), if ban.user.id.to_string() == query { query.to_owned().into() } else { Str::EMPTY }, ban.reason.clone().unwrap_or_default()]
     })
 }

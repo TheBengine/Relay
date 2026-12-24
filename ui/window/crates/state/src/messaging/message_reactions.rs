@@ -5,7 +5,6 @@ use super::counted_set_manager::{CountedEntry, CountedItem, CountedRecord, Count
 use crate::User;
 use base::wire::{Field, Reaction, ReactionEmoji};
 use base::{Id, Str};
-use rx::Disposer;
 use std::ops::Deref;
 use std::rc::Rc;
 
@@ -76,14 +75,6 @@ impl MessageReactionsStore {
     pub fn get_reactions(&self, message_id: Id, emoji: &ReactionEmoji) -> Rc<[Rc<User>]> {
         self.get_users(message_id, emoji)
     }
-
-    pub fn get_reaction_version(&self, message_id: Id, emoji: &ReactionEmoji) -> u32 {
-        self.get_users_version(message_id, emoji)
-    }
-
-    pub fn subscribe_reaction(&'static self, message_id: Id, emoji: &ReactionEmoji, listener: impl Fn() + 'static) -> Disposer {
-        self.subscribe_item(message_id, emoji, listener)
-    }
 }
 
 rx::store!(pub fn message_reactions() -> MessageReactionsStore = MessageReactionsStore::default(););
@@ -97,12 +88,9 @@ mod tests {
         let store = message_reactions();
         let (message, emoji) = (Id(10), ReactionEmoji { name: "x".into(), ..Default::default() });
         store.hydrate_message_reactions(message, &[Reaction { emoji: emoji.clone(), count: 2, ..Default::default() }]);
-        let told = Rc::new(std::cell::Cell::new(0));
-        let count = told.clone();
-        let _told = store.subscribe_message(message, move || count.set(count.get() + 1));
         let first = store.handle_fetch_pending(message, &emoji);
         store.handle_reaction_remove_emoji(message, &emoji);
-        assert_eq!((store.get_items(message).len(), told.get()), (0, 1));
+        assert!(store.get_items(message).is_empty());
         let second = store.handle_fetch_pending(message, &emoji);
         assert!(second > first, "a retired request keeps its number");
         let people = [base::wire::User { id: Id(5), ..Default::default() }];

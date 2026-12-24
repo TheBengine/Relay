@@ -49,7 +49,6 @@ pub(super) mod op {
     pub const HELLO: u64 = 10;
     pub const HEARTBEAT_ACK: u64 = 11;
     pub const GATEWAY_ERROR: u64 = 12;
-    pub const VOICE_SIGNAL: u64 = 13;
     pub const LAZY_REQUEST: u64 = 14;
     pub const REQUEST_GUILD_COUNTS: u64 = 15;
     pub const REQUEST_CHANNEL_MEMBER_COUNTS: u64 = 16;

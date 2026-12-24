@@ -3,41 +3,70 @@
 `compare/rig/up.sh <web folder>` then `node compare/measure.js --base http://127.0.0.1:53101`.
 Headless Chromium in a 4-core cloud container, software drawing, server and
 window program on the same machine. Good for comparing the two, not for what a PC with
-WebView2 shows: nothing here was measured on Windows. Medians of 5 rounds; two
-runs of each window on 23 December, with nothing else running.
-The Rust window is the release build (`scripts/window.sh --release`) of all parts joined.
+WebView2 shows; for that see "In the real Relay on Windows" below. Middle of five runs of each window in turn, 3 rounds
+each, 23 and 24 December, with the lowest and highest run in brackets.
+The Rust window is the release build (`scripts/window.sh --release`).
 
-| | Present window (2.1.0) | Rust window |
+The newest of both, 24 December: main at 72c25c2c (Relay 2.1.3) with its own window, and the Rust window of 58ef0e87. 2 rounds a run.
+
+| | Present window | Rust window |
 | --- | --- | --- |
-| To a channel with a long history: shown | 121, 140 ms | 104, 102 ms |
-| the same, processor time | 125, 160 | 113, 109 |
-| To a channel with a short one: shown | 82, 102 ms | 63, 66 ms |
-| the same, processor time | 105, 115 | 80, 82 |
-| To the friends page: shown | 31, 33 ms | 27, 31 ms |
-| the same, processor time | 61, 64 | 48, 52 |
-| Back to the community: shown | 100, 104 ms | 72, 74 ms |
-| the same, processor time | 136, 153 | 115, 120 |
-| Typing, processor time per key | 3.7, 4.5 | 2.9, 2.6 |
-| Start, nothing cached: something seen | 187, 236 | **240, 263** |
-| Start, nothing cached: usable | 821, 930 | 446, 472 |
-| Start, second time: something seen | 161, 189 | **218, 227** |
-| Start, second time: usable | 806, 920 | 424, 434 |
-| Start, third time: something seen | 156, 161 | **197, 207** |
-| Start, third time: usable | 634, 713 | 437, 490 |
-| Opened anew: something seen | 184, 185 | 167, 180 |
-| Opened anew: usable | 1197, 1204 | 612, 621 |
-| Processor time of the third start | 805, 926 | 509, 515 |
-| Memory of the page's process | 198, 199 MB | 164, 161 MB |
-| of it script objects + buffers | 56 + 14 MB | 6 + 0.7 MB (the program's own memory is not in it) |
-| Elements in the page | 3634 | 3496 |
-| Read during a start: program | 13.1 MB | **24.0 MB** |
-| the same, styles and fonts | 2.1 MB | 2.3 MB |
+| To a channel not loaded yet: shown, ms | 193 (179-204) | 107 (96-128) |
+| To a channel with a long history: shown | 209 (185-266) | 137 (125-147) |
+| the same, processor time | 217 (197-278) | 143 (131-159) |
+| To a channel with a short one: shown | 97 (95-115) | 63 (53-71) |
+| the same, processor time | 125 (120-142) | 80 (68-89) |
+| To the friends page: shown | 34 (30-42) | 23 (22-30) |
+| Back to the community: shown | 108 (100-153) | 63 (58-89) |
+| Typing, processor time per key | 4.3 (3.6-4.5) | 2.9 (2.5-3.7) |
+| Start, nothing cached: something seen | 262 (219-279) | 258 (206-269) |
+| Start, nothing cached: usable | 1229 (1138-1335) | 514 (425-555) |
+| Start, second time: something seen | 168 (161-194) | **218 (189-254)** |
+| Start, second time: usable | 774 (730-855) | 486 (424-565) |
+| Start, third time: something seen | 154 (142-219) | **190 (159-266)** |
+| Start, third time: usable | 739 (581-808) | 417 (378-547) |
+| Opened anew: something seen | 183 (164-195) | 181 (158-192) |
+| Opened anew: usable | 1141 (1033-1227) | 596 (538-659) |
+| Memory of the page's process, MB | 189 (186-191) | 154 (154-155) |
+| Elements | 3634 | **4259** |
+| Read during a start: program | 13.1 MB | **21.2 MB** |
 
-Bold is where the Rust window is worse. Runs of the same window differ by up to
-15-40 %, so a difference of a few milliseconds says nothing: channel changes are
-quicker, but far from the 38-52 ms of the early trials.
+Bold is where the Rust window is worse. Its elements were 3496 before the changes to channel switching, which free the rows of a
+channel that was left only when the browser is idle.
 
-- **The program is larger**: one file of 23.7 MB, and relay-web sends it as it is,
+### Before and after Relay passed answers on at once
+
+3 rounds a run, the Rust window of 21:50 UTC on 23 December, before the changes under "Where the time of a channel change goes"
+and "Size and start". "Before" is Relay as in 2.1.0, "after" is main with PR 102 (answers of the server are passed on at once, not at the next look
+every 100 ms) and the repair of the busy loop that PR 102 uncovered (see below).
+
+| | Present, before | Rust, before | Present, after | Rust, after |
+| --- | --- | --- | --- | --- |
+| To a channel not loaded yet: shown, ms | 244 (158-333) | 228 (221-250) | 176 (146-243) | 142 (125-150) |
+| To a channel with a long history: shown | 178 (146-212) | 123 (111-148) | 164 (151-186) | 112 (110-125) |
+| the same, processor time | 189 (153-312) | 140 (120-170) | 172 (157-249) | 132 (123-136) |
+| To a channel with a short one: shown | 110 (95-132) | 81 (71-104) | 112 (102-119) | 73 (65-87) |
+| To the friends page: shown | 42 (36-49) | 34 (29-41) | 39 (33-46) | 26 (26-31) |
+| Back to the community: shown | 128 (116-154) | 93 (73-109) | 130 (114-133) | 78 (70-94) |
+| Typing, processor time per key | 5.6 (4.2-8.1) | 4.0 (3.2-5.0) | 5.0 (3.8-5.2) | 3.3 (2.7-4.3) |
+| Start, nothing cached: usable | 956 (837-1128) | 591 (522-705) | 779 (675-1089) | 545 (469-616) |
+| Start, third time: usable | 791 (611-1029) | 548 (478-634) | 578 (516-902) | 508 (435-598) |
+| Opened anew: usable | 1306 (1084-1467) | 752 (735-837) | 1139 (994-1408) | 672 (636-818) |
+| Opened anew: something seen | 219 (193-1229) | 214 (204-248) | 993 (217-1139) | 194 (176-223) |
+| Memory of the page's process, MB | 194 (192-196) | 163 (161-165) | 194 (192-194) | 163 (161-163) |
+
+The present, before, has ten runs and the Rust window, before, nine. Other numbers, from the evening of 23 December: script
+objects and buffers 56 + 14 MB against 6 + 0.7 MB (the program's own memory is not in it); elements 3634 against 3496; read
+during a start 13.1 MB of program against 24.0.
+
+In "something seen" the present window either shows its kept picture after about 0.2 s or only the finished window after
+about 1 s, in both columns; the middle falls on one side by chance. The script now changes channel shortly before each
+start, and then that window seems not to have a picture of the new one yet. The Rust window had one every time.
+
+Runs of the same window differ by up to 15-40 %, so a difference of a few milliseconds says nothing.
+The early trials with a small page had 38-52 ms for a channel change.
+
+- **The program is larger**: one file of 20.9 MB, and relay-web sends it as it is,
   not packed. The present window reads 13.1 MB in many files at a start, out of 50.9 MB of
   scripts. `opt-level = "s"` with full link-time optimisation made the same source 35.1 -> 20.9 MB
   and no slower (measured one after the other). About 4 MB of the 35 were
@@ -53,9 +82,11 @@ quicker, but far from the 38-52 ms of the early trials.
 - **"Start" is a reload** of the page, "opened anew" a new page, as when Relay is started. After a reload the
   Rust window shows its first picture 40 to 65 ms later. About 20 ms of that is taking the old page down;
   the rest was not found. Opened anew it is not later, so nothing was changed for it.
-- In the rig relay-server answers the messages of a channel with a picture in 107 ms,
-  every time, and one without in 2-3 ms. Both windows wait for that; it is
-  in Relay itself, not in a window.
+- **Relay's own 0.1 s**: the answer to a channel's messages took 107-112 ms, because Relay passed it on only when it looked, every
+  100 ms. With PR 102 it takes 24 ms here.
+- **The busy loop**: with PR 102 alone Relay kept a processor core at 100 % for the first 30 s after a start. The update check asks on every
+  pass to be woken at its next time, a little sooner each time, and each such request woke the loop at once
+  (`fluxer_bridge/mod.rs`, PR 110). With the repair it is 0.7 %.
 
 Until 23 December the script waited for a start with Playwright's own waiting, which looks only
 about every half second. It now looks in the page at every frame, so older
@@ -63,6 +94,23 @@ numbers of a start (such as "usable after 1034 ms") are too high and are left ou
 
 `node compare/start-picture.js --base …` tries the kept picture: that it shows, that it equals the
 window that replaces it (0 pixels off), and that what is written, sent and clicked meanwhile is not lost.
+
+## In the real Relay on Windows
+
+`.github/workflows/rust-window-speed.yml`, with what to measure in `scripts/speed-run.json`: five of GitHub's standard Windows machines, each
+with every combination in another order, `scripts/measure-window.py` (works on Linux too). relay.exe with its WebView2, seven channels of 40
+messages, no graphics card. Middle of the five machines, lowest and highest in brackets, milliseconds. The Rust window is the one of 21:50 UTC.
+
+| 23 December, run 51452577281 | Present, 2.1.1 | Rust, 2.1.1 | Present, main | Rust, main |
+| --- | --- | --- | --- | --- |
+| Relay started until usable | 2162 (1686-2338) | 1585 (1226-1651) | 2377 (1884-3050) | 1847 (1368-1879) |
+| Channel, first time | 246 (215-270) | 217 (193-226) | 182 (143-255) | 166 (114-172) |
+| Channel, again | 114 (90-127) | 107 (83-116) | 131 (105-175) | 142 (92-153) |
+| the same, processor time | 127 (108-138) | 112 (93-124) | 142 (118-190) | 148 (105-163) |
+| Typing, processor time per key | 5.5 (3.9-5.9) | 3.6 (3.2-4.7) | 6.3 (4.7-10.7) | 4.6 (3.0-6.0) |
+| Memory of the page's process, MB | 417 (406-418) | 223 (220-234) | 420 (392-445) | 223 (214-228) |
+
+"main" is 2500c9b6, with PR 102 but with the busy loop (above), which is why everything but the first visit is slower there.
 
 ## Calls
 

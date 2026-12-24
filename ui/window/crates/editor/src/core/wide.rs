@@ -87,10 +87,6 @@ impl Wide {
     pub fn split(&self, separator: char) -> Vec<Wide> {
         self.0.split(|unit| u32::from(*unit) == separator as u32).map(Wide::from_units).collect()
     }
-    /// `text.replace(from, to)` for every place.
-    pub fn replace_all(&self, from: &str, to: &str) -> Wide {
-        Wide::from(self.to_string().replace(from, to))
-    }
     /// `trimStart()`.
     pub fn trim_start(&self) -> Wide {
         self.tail(self.0.iter().take_while(|unit| is_space(**unit)).count() as i32)

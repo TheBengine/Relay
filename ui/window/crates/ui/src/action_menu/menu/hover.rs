@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // After @base-ui/react/floating-ui-react/{safePolygon,hooks/useHover*}
 
+use ui_base::utils::js::now;
 use super::placing::Rect;
 use super::state::MenuRef;
 use std::cell::{Cell, RefCell};
@@ -236,10 +237,6 @@ struct Way {
     last: Cell<Option<(f64, f64)>>,
     last_time: Cell<f64>,
     gives_up: RefCell<Option<Timer>>,
-}
-
-fn now() -> f64 {
-    dom::window().performance().map_or(0.0, |performance| performance.now())
 }
 
 impl Way {

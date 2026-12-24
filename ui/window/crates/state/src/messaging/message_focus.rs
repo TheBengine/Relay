@@ -25,9 +25,6 @@ impl MessageFocusStore {
     pub fn focused_message_id(&self) -> Option<Id> {
         self.focused_message_id.get()
     }
-    pub fn retain_focus(&self) -> bool {
-        self.retain_focus.get()
-    }
 
     fn is_focused(&self, channel_id: Id, message_id: Id) -> bool {
         self.focused_channel_id.get_untracked() == Some(channel_id) && self.focused_message_id.get_untracked() == Some(message_id)

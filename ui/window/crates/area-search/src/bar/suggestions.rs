@@ -8,7 +8,7 @@ use crate::rules::search_query_parser::{get_searchable_guild_channels, resolve_s
 use crate::rules::search_utils::Scope;
 use base::{Id, Permissions, Str};
 use rustc_hash::{FxHashMap, FxHashSet};
-use shared::match_sorter::match_sorter;
+use base::match_sorter::match_texts;
 use state::channel::channel_utils::get_dm_display_name;
 use state::{channels, guild_members, guilds, permission, selected_channel, streamer_mode, users, Channel, User};
 use std::rc::Rc;
@@ -94,7 +94,7 @@ pub fn suggest_people_here(channel: &Channel, term: &str, limit: usize) -> Vec<R
             known.push(user);
         }
     }
-    let mut found = match_sorter(known, term, |user| vec![user.username.clone(), user.tag()]);
+    let mut found = match_texts(known, term, |user| vec![user.username.clone(), user.tag()]);
     found.truncate(limit);
     found
 }
@@ -135,7 +135,7 @@ pub fn suggest_channels(channel: &Rc<Channel>, scope: Scope, term: &str, limit: 
         visited.entry(visit.channel_id).or_insert(index + 1);
     }
     let by_name = |one: &Rc<Channel>| vec![resolve_channel_suggestion_display_name(one)];
-    let mut found = match_sorter(channel_candidates(channel, scope), term, by_name);
+    let mut found = match_texts(channel_candidates(channel, scope), term, by_name);
     found.sort_by_key(|one| if one.id == channel.id { 0 } else { visited.get(&one.id).copied().unwrap_or(usize::MAX) });
     found.truncate(limit);
     found
@@ -162,7 +162,7 @@ pub fn suggest_values(filter: &SearchFilterOption, term: &str) -> Vec<SearchValu
         let value = Str::from(option.value);
         [value.clone(), value].into_iter().chain(option.description.clone()).collect()
     };
-    let found: Vec<&str> = match_sorter(&filter.values, term, keys).iter().map(|option| option.value).collect();
+    let found: Vec<&str> = match_texts(&filter.values, term, keys).iter().map(|option| option.value).collect();
     filter.values.iter().filter(|option| found.contains(&option.value)).cloned().collect()
 }
 

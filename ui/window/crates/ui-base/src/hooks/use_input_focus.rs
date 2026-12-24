@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/app/hooks/useSearchInputAutofocus.ts and useCursorAtEnd.ts
 
+use crate::accessibility::focus_without_scrolling;
 use crate::utils::input_focus::{is_blocked, is_text_input_key_event};
 use view::prelude::*;
 use view::web::{Element, Event, HtmlInputElement};
@@ -12,9 +13,7 @@ fn is_text_entry_element(element: &Element) -> bool {
 
 fn focus(element: Option<Element>) {
     if let Some(element) = element {
-        let options = web::FocusOptions::new();
-        options.set_prevent_scroll(true);
-        let _ = element.unchecked_ref::<HtmlElement>().focus_with_options(&options);
+        focus_without_scrolling(&element.unchecked_ref::<HtmlElement>());
     }
 }
 

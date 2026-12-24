@@ -57,12 +57,6 @@ impl StreamerModeStore {
     pub fn auto_enable(&self) -> bool {
         self.auto_enable.get()
     }
-    pub fn auto_detected_capture_app(&self) -> bool {
-        self.auto_detected_capture_app.get()
-    }
-    pub fn nagbar_dismissed(&self) -> bool {
-        self.nagbar_dismissed.get()
-    }
 
     pub fn enabled(&self) -> bool {
         self.manual_enabled.get() || (self.auto_enable.get() && self.auto_detected_capture_app.get())

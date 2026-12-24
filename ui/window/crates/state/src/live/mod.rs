@@ -22,7 +22,6 @@ pub use connection::restore_presence_of_account;
 pub use news::{on_news, News};
 pub(crate) use ready::all_channels;
 
-#[allow(unused_imports)] // a store's own method goes first
 use crate::*;
 use host::gateway::{on_event, Event};
 use news::tell;
@@ -91,7 +90,8 @@ fn route(event: &Event) {
         Event::ThreadListSync(data) => thread::handle_thread_list_sync(data),
         Event::ThreadMemberUpdate(data) => thread::handle_thread_member_update(data),
         Event::ThreadMembersUpdate(data) => thread::handle_thread_members_update(data),
-        Event::ThreadMemberListUpdate(data) => thread::handle_thread_member_list_update(data),
+        // Its panel belongs to the thread options, which Relay does not offer.
+        Event::ThreadMemberListUpdate(_) => {}
         Event::ForumUnreads(data) => thread::handle_forum_unreads(data),
 
         Event::MessageCreate(data) => message::handle_message_create(data),

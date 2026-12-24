@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 mod active_now_sidebar;
-mod awaiting;
+mod parts;
 mod channel_members;
 /// A status in one line, as the lists show it.
 pub mod compact_member_custom_status;
@@ -22,7 +22,7 @@ mod use_member_list_presence;
 mod use_member_list_subscription;
 /// Whether the members beside a channel are shown.
 
-pub(crate) use awaiting::{is_member_list_typing, use_document_title};
+pub(crate) use parts::{is_member_list_typing, use_document_title};
 pub use active_now_sidebar::ActiveNowSidebar;
 pub use channel_members::ChannelMembers;
 

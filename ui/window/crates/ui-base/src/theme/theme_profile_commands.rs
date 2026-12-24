@@ -25,9 +25,6 @@ pub fn set_theme_preference(theme: ThemeType) {
         None => account_theme().set_theme(theme),
     }
 }
-pub fn set_signed_out_theme_preference(theme: ThemeType) {
-    account_theme().set_theme(theme);
-}
 pub fn set_sync_across_devices(sync: bool) {
     account_theme().set_sync_across_devices(sync);
 }

@@ -6,7 +6,7 @@ const {chromium} = createRequire(process.env.NODE_PATH ? process.env.NODE_PATH +
 const [dir, only] = [path.resolve(process.env.PAGE), process.env.ONLY], home = process.env.RW_HOME ?? '/tmp/rw/kit';
 const types = {js: 'text/javascript', mjs: 'text/javascript', wasm: 'application/wasm', html: 'text/html', css: 'text/css', svg: 'image/svg+xml', woff2: 'font/woff2'};
 const libs = {'@floating-ui/core': 'dist/floating-ui.core.mjs', '@floating-ui/dom': 'dist/floating-ui.dom.mjs', '@floating-ui/utils': 'dist/floating-ui.utils.mjs', '@floating-ui/utils/dom': 'dist/floating-ui.utils.dom.mjs',
-	animejs: 'dist/modules/index.js', 'motion-dom': 'dist/es/index.mjs', 'motion-utils': 'dist/es/index.mjs', '@tanstack/virtual-core': 'dist/esm/index.js'};
+	animejs: 'dist/modules/index.js', 'motion-dom': 'dist/es/index.mjs', 'motion-utils': 'dist/es/index.mjs'};
 const imports = Object.fromEntries(Object.entries(libs).map(([name, file]) => [name, '/libs/' + (name.endsWith('/dom') && name.includes('utils') ? '@floating-ui/utils' : name) + '/' + file]));
 const html = `<!doctype html><html><head><meta charset="utf-8"><script>window.process = {env: {NODE_ENV: 'production'}}</script><script type="importmap">${JSON.stringify({imports})}</script></head><body><main></main></body></html>`;
 const server = http.createServer((q, r) => {

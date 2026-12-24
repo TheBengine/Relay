@@ -154,9 +154,6 @@ impl Editor {
     pub fn read_latest<R>(&self, f: impl FnOnce() -> R) -> R {
         self.state().read(Some(self), f)
     }
-    pub fn read_pending<R>(&self, f: impl FnOnce() -> R) -> R {
-        self.pending().unwrap_or_else(|| self.state()).read(Some(self), f)
-    }
     pub fn update(&self, f: impl FnOnce() + 'static) {
         self.update_with(UpdateOptions::default(), f);
     }

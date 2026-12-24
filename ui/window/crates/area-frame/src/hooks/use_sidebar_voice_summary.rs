@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/app/hooks/useSidebarVoiceSummary.ts, without stages.
 
-use crate::awaiting::rail_items::{can_in_channel, sort_voice_participants, ParticipantSortSnapshot, VoiceStates};
+use crate::stores::rail_items::{can_in_channel, sort_voice_participants, ParticipantSortSnapshot, VoiceStates};
 use crate::layout::sidebar_nav::voice_badge::VoiceBadgeActivity;
 use base::perm::Permissions;
 use base::wire::VoiceState;

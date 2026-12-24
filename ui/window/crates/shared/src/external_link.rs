@@ -1,19 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/app/components/shared/ExternalLink.tsx and the web part of ui/utils/NativeUtils.ts
 
+pub use markdown::open_external_url;
 use css::ExternalLink as styles;
 use ui_base::focus_ring::FocusRing;
 use view::prelude::*;
-
-/// `openExternalUrl`, without what signed attachments add.
-pub fn open_external_url(url: &str) {
-    const BLOCKED: [&str; 8] =
-        ["file:", "javascript:", "vbscript:", "data:", "about:", "chrome:", "ms-cxh:", "ms-cxh-full:"];
-    let Ok(url) = web::Url::new(url.trim()) else { return };
-    if !BLOCKED.contains(&url.protocol().as_str()) {
-        let _ = dom::window().open_with_url_and_target_and_features(&url.href(), "_blank", "noopener,noreferrer");
-    }
-}
 
 #[component]
 pub fn ExternalLink(href: Str, children: Node, class_name: Option<Str>, #[rest] rest: Attrs) -> Node {

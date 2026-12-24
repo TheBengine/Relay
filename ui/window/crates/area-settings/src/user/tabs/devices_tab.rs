@@ -18,7 +18,7 @@ use ui::components::spinner::Spinner;
 use ui::dialogs::shared::{SettingsTabContainer, SettingsTabContent, SettingsTabSection, StatusAction, StatusSlate};
 use ui::dialogs::{modal, ModalSize};
 use ui::utils::keyboard_utils::is_keyboard_activation_key;
-use ui::utils::use_element_overflow::{use_element_overflow, OverflowAxis};
+use ui_base::hooks::{use_element_overflow, OverflowAxis};
 use ui::{Button, ButtonVariant, Tooltip, TooltipMaxWidth};
 use view::prelude::*;
 

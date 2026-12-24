@@ -6,7 +6,7 @@ use super::message_timeout_indicator::MessageTimeoutIndicator;
 use super::message_username::MessageUsername;
 use super::message_view_context::MessagePreviewOverrides;
 use super::role_icon::RoleIcon;
-use super::timestamp_with_tooltip::TimestampWithTooltip;
+use shared::timestamp_with_tooltip::TimestampWithTooltip;
 use base::Id;
 use css::Message as styles;
 use shared::user_tag::{UserTag, UserTagVariant};

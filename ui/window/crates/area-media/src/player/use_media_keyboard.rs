@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/voice/components/media_player/hooks/useMediaKeyboard.ts
 
+use ui_base::accessibility::focus_without_scrolling;
 use ui_base::utils::editable_element::is_editable_element;
 use view::prelude::*;
 
@@ -72,9 +73,7 @@ fn stop(event: &web::KeyboardEvent) {
 }
 
 fn focus(element: &HtmlElement) {
-    let how = web::FocusOptions::new();
-    how.set_prevent_scroll(true);
-    let _ = element.focus_with_options(&how);
+    focus_without_scrolling(&element);
 }
 
 /// Tab goes round inside what fills the screen.

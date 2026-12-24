@@ -28,5 +28,5 @@ pub use add_guild_button::AddGuildButton;
 pub use favorites_button::FavoritesButton;
 pub use fluxer_button::FluxerButton;
 pub use guild_folder_item::GuildFolderItem;
-pub use guild_list_dm_item::{resolve_dm_list_item_unread_state, GuildListDMItem};
+pub use guild_list_dm_item::GuildListDMItem;
 pub use guild_list_item::GuildListItem;

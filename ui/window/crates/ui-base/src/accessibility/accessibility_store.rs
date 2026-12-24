@@ -70,14 +70,6 @@ impl Accessibility {
     pub fn message_group_spacing_value(&self, message_display_compact: bool) -> f64 {
         if message_display_compact { self.compact_message_group_spacing() } else { self.message_group_spacing() }
     }
-    /// `Accessibility.subscribe`: runs now and when the space between messages changes.
-    pub fn on_message_group_spacing(&self, run: impl Fn() + 'static) -> rx::Disposer {
-        rx::autorun(move || {
-            accessibility().message_group_spacing();
-            accessibility().compact_message_group_spacing();
-            rx::untracked(&run);
-        })
-    }
 
     /// Checks, sets and keeps what `patch` has.
     pub fn update_settings(&self, mut patch: AccessibilityPatch) {

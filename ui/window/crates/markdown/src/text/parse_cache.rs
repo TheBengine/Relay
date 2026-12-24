@@ -52,18 +52,12 @@ pub fn parse_markdown_content(content: &str, context: MarkdownContext) -> Rc<Vec
     nodes
 }
 
-/// When the person signs out.
-pub fn clear() {
-    CACHE.with(|cache| *cache.borrow_mut() = ParseCache::default());
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
     fn keeps_within_its_limits() {
-        clear();
         let first = parse_markdown_content("**a**", MarkdownContext::StandardWithJumbo);
         assert!(Rc::ptr_eq(&first, &parse_markdown_content("**a**", MarkdownContext::StandardWithJumbo)));
         assert!(!Rc::ptr_eq(&first, &parse_markdown_content("**a**", MarkdownContext::RestrictedInlineReply)));
@@ -75,6 +69,5 @@ mod tests {
             assert_eq!(cache.parsed.len(), CAPACITY);
             assert_eq!(cache.characters, (0..CAPACITY).map(|n| format!("{n}").len() + KEY_EXTRA).sum::<usize>());
         });
-        clear();
     }
 }

@@ -4,7 +4,7 @@
 
 use super::{draw_all, Drawing};
 use crate::lookup::lookup;
-use crate::pending::is_activation_key;
+use ui_base::utils::keyboard_utils::is_keyboard_activation_key;
 use crate::text::normalise_url_for_comparison;
 use base::constants::user_constants::render_spoilers;
 use base::{tr, Id};
@@ -95,7 +95,7 @@ pub(super) fn Spoiler(nodes: Rc<Vec<Ast>>, is_block: bool, drawing: Rc<Drawing>)
         Attrs::new()
             .on("click", move || click.run())
             .on("keydown", move |e: KeyboardEvent| {
-                if is_activation_key(&e.key()) {
+                if is_keyboard_activation_key(&e.key()) {
                     e.prevent_default();
                     key.run();
                 }

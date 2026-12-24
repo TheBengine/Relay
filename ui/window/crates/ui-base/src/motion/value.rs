@@ -159,13 +159,6 @@ impl MotionValue {
         self.0.told.borrow_mut().push((id, Rc::new(told)));
         Following(Rc::downgrade(&self.0), id)
     }
-    /// `useTransform(value, [0, 200], [1, 0])`: stays at the ends outside the range.
-    pub fn map_range(&self, from: [f64; 2], to: [f64; 2]) -> MotionValue {
-        self.map(move |value| {
-            let part = if from[0] == from[1] { 1.0 } else { (value - from[0]) / (from[1] - from[0]) };
-            to[0] + (to[1] - to[0]) * part.clamp(0.0, 1.0)
-        })
-    }
     /// One that follows this one: `useTransform(value, f)`.
     pub fn map<T: Into<Val>>(&self, f: impl Fn(f64) -> T + 'static) -> MotionValue {
         let made = MotionValue::new(f(self.get()));
@@ -195,15 +188,6 @@ pub fn use_motion_value(start: impl Into<Val>) -> MotionValue {
 /// `useTransform(value, f)`. `f` is that of the first render.
 pub fn use_transform<T: Into<Val>>(value: &MotionValue, f: impl Fn(f64) -> T + 'static) -> MotionValue {
     use_memo(value.clone(), || value.map(f))
-}
-
-/// `useMotionValueEvent(value, 'change', told)`: the closure of the last render is called.
-pub fn use_motion_value_event(value: &MotionValue, told: impl Fn(&Val) + 'static) {
-    let told = use_latest(move |value: Val| told(&value));
-    use_insertion_effect(value.clone(), {
-        let value = value.clone();
-        move || value.on_change(move |value| told.call(value.clone()))
-    });
 }
 
 /// `animate(value, to, options)`. It goes on when this is dropped; `stop` ends it.
@@ -266,9 +250,6 @@ impl Playing {
         if own.is_some() {
             self.value.stop();
         }
-    }
-    pub fn is_done(&self) -> bool {
-        self.told.done.get()
     }
 }
 

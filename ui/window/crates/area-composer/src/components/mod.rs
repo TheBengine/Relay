@@ -14,7 +14,6 @@ pub mod channel_stickers_area;
 pub mod comment_input;
 pub mod channel_textarea;
 pub mod channel_textarea_parts;
-pub mod channel_typing;
 pub mod composer_status_rail;
 pub mod editing_message_input;
 pub mod lexical_channel_textarea_content;

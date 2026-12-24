@@ -5,6 +5,7 @@
 //! Every store is a function: `users().get_user(id)`. The records in them never
 //! change; an update puts a new one in their place.
 
+mod log_error;
 pub mod accessibility;
 pub mod app;
 pub mod auth;
@@ -48,7 +49,6 @@ pub use messaging::messaging_message::Message;
 pub use start::{start, start_stores};
 pub use user::user::User;
 
-pub use app::downloads_store::downloads_store;
 pub use app::geo_ip::geo_ip;
 pub use app::initialization::initialization;
 pub use app::instance_snapshot_store::instance_snapshot_store;
@@ -78,7 +78,6 @@ pub use forum::forum_posts::forum_posts;
 pub use forum::forum_read_state::forum_read_state;
 pub use guild::channel_member_count::channel_member_count;
 pub use guild::guild_availability::guild_availability;
-pub use guild::guild_badge_definitions::guild_badge_definitions;
 pub use guild::guild_bans::guild_bans;
 pub use guild::guild_count::guild_count;
 pub use guild::guild_list::guild_list;
@@ -88,10 +87,8 @@ pub use guild::guild_read_state::guild_read_state;
 pub use guild::guild_settings_modal::guild_settings_modal;
 pub use guild::guild_verification::guild_verification;
 pub use guild::guild_visits::guild_visits;
-pub use guild::guild_visits_rollout::guild_visits_rollout;
 pub use guild::guilds::guilds;
 pub use guild::hidden_guild_list_buttons::hidden_guild_list_buttons;
-pub use guild::self_assignable_role_editor::self_assignable_role_editor;
 pub use guild::self_assignable_roles_rollout::self_assignable_roles_rollout;
 pub use guild::webhooks::webhooks;
 pub use input::account_keybinds::account_keybinds;
@@ -104,7 +101,6 @@ pub use member::member_pending_edits::member_pending_edits;
 pub use member::member_search::member_search;
 pub use member::member_sidebar::member_sidebar;
 pub use keybindings::keybind_manager::keybind_manager;
-pub use messaging::active_iframe_embed::active_iframe_embed;
 pub use messaging::chat_input_settings::chat_input_settings;
 pub use messaging::favorites::favorites;
 pub use messaging::message_edit::message_edit;
@@ -149,14 +145,12 @@ pub use threads::channel_threads::channel_threads;
 pub use threads::thread_guilds::thread_guilds;
 pub use threads::thread_memberships::thread_memberships;
 pub use threads::thread_panel::thread_panel;
-pub use threads::thread_roster::thread_roster;
 pub use threads::thread_subscriptions::thread_subscriptions;
 pub use trusted_domain::trusted_domain::trusted_domain;
 pub use typing::rolling_typing_store::rolling_typing;
 pub use user::advanced_settings::advanced_settings;
 pub use user::own_profile_badges::own_profile_badges;
 pub use user::privacy_preferences::privacy_preferences;
-pub use user::recovery_kit_status::recovery_kit_status;
 pub use user::status_expiry::status_expiry;
 pub use user::status_page::status_page;
 pub use user::user_guild_settings::user_guild_settings;

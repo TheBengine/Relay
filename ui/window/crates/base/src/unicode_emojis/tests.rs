@@ -28,11 +28,8 @@ fn flags_are_pairs() {
 fn names_shortcuts_and_shortcodes() {
     let emojis = unicode_emojis();
     assert_eq!(emojis.find_by_shortcode_name("cheery"), None);
-    assert_eq!(emojis.find_by_name("cheery").map(|e| e.unique_name), Some("grinning"));
     assert_eq!(emojis.find_with_skin_tone("wave", "🏿").map(|e| e.surrogates), Some("👋🏿"));
     assert_eq!(emojis.display_name("👋🏿").as_deref(), Some("waving hand: dark skin tone"));
-    assert_eq!(emojis.surrogate_text_to_shortcodes("hi 👋🏿!"), "hi :waving_hand::skin-tone-5:!");
-    assert_eq!(emojis.shortcode_text_to_surrogates(":wave::skin-tone-5: you"), "👋🏿 you");
     assert_eq!(shortcode_prefix(":a::skin-tone-1"), Some("a"));
     assert_eq!(shortcode_prefix(": a:"), None);
     assert_eq!(to_code_points("👋🏻"), "1f44b-1f3fb");
@@ -70,7 +67,6 @@ fn dump() {
             byte = m.end;
             out.push(format!("match {start} {unit} {}", m.name.unwrap_or("-")));
         }
-        out.push(emojis.surrogate_text_to_shortcodes(&text));
     }
     std::fs::write(std::env::var("EMOJI_DUMP").unwrap(), out.join("\n") + "\n").unwrap();
 }

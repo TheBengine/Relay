@@ -9,29 +9,6 @@ use crate::user::user::User;
 use base::{Id, Permissions};
 use std::rc::Rc;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum MemberModerationActionKey {
-    Timeout,
-    RemoveTimeout,
-    Kick,
-    Ban,
-}
-
-pub fn resolve_guild_scoped_moderation_action_keys(
-    has_member: bool,
-    can_timeout: bool,
-    is_timed_out: bool,
-    can_kick: bool,
-    can_ban: bool,
-) -> Vec<MemberModerationActionKey> {
-    use MemberModerationActionKey::*;
-    let timeout = if is_timed_out { RemoveTimeout } else { Timeout };
-    [(has_member && can_timeout, timeout), (has_member && can_kick, Kick), (can_ban, Ban)]
-        .into_iter()
-        .filter_map(|(can, key)| can.then_some(key))
-        .collect()
-}
-
 #[derive(Clone)]
 pub struct GuildMemberModerationCapabilities {
     pub can_kick: bool,

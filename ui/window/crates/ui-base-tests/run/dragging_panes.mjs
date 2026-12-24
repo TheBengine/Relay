@@ -3,7 +3,6 @@ import {test, is, page, oracle} from './harness.mjs';
 import {both, press} from './compare.mjs';
 
 const css = `body { margin: 0; } [data-resizable-pane-edge], [data-floating-pane-resize-edge] { position: absolute; width: 10px; height: 10px; padding: 0; border: 0; left: 45%; top: 45%; }
-	[data-flx=test\\.side] { position: absolute; left: 0; width: 6px; height: 300px; } [role=separator][tabindex] { position: absolute; right: -3px; width: 6px; height: 300px; }
 	${['left', 'right', 'top', 'bottom'].map(side => ['resizable-pane', 'floating-pane-resize'].map(kind => `[data-${kind}-edge*=${side}] { ${side}: 0; ${{right: 'left', bottom: 'top'}[side] ?? 'x'}: auto; }`).join(' ')).join(' ')}`;
 let hand;
 const down = (what, options) => ['down on ' + what, async () => { const at = await page.locator(what).boundingBox(); hand = [at.x + 3, at.y + 3]; await page.mouse.move(...hand); await page.mouse.down(options); }];
@@ -24,12 +23,6 @@ for (const [name, value] of Object.entries({order: '{"height":180,"width":251}',
 await both('pane_larger_text', [run('larger', () => { document.documentElement.style.fontSize = '20px'; window.dispatchEvent(new Event('resize')); }), ...pull(edge('top-left'), [-50, -30])], {shown: 'pane', css});
 const grip = '[data-flx$=grip]', floating = name => `[data-floating-pane-resize-edge=${name}]`;
 await both('pane_floats', [...pull(floating('left'), [5, 5]), double(floating('right')), focus(grip), press('ArrowLeft'), double(grip), press('a'), ...pull(floating('bottom-right'), [1, 1])], {css, has: ['start left', 'double', 'key ArrowLeft']});
-await both('pane_side', [...pull('[data-flx=test\\.side]', [-40, 0], [-300, 0]), by(5, 5), ...pull('[data-flx=test\\.side]', [100, 0]), down('[data-flx=test\\.side]'), by(3, 3)], {css, has: ['side 340']});
-const line = '[role=separator]';
-await both('pane_sidebar', [...pull(line, [40, 0], [900, 0]), ...pull(line, [-60.5, 0]), double(line), focus(line), ...keys, press('Shift+ArrowRight'), press('End'), press('Home'), down(line), by(70, 0), run('blur', () => window.dispatchEvent(new Event('blur'))), by(90, 0), up,
-	run('from right to left', () => { document.documentElement.dir = 'rtl'; }), press('ArrowRight'), run('back', () => { document.documentElement.dir = ''; }),
-	['another window', () => page.evaluate(async () => { const other = document.createElement('iframe'); document.body.append(other); other.contentWindow.localStorage.setItem('fluxer:ui:sidebar-width', ' 0x100 '); await new Promise(r => setTimeout(r, 50)); other.remove(); })], down(line), by(20, 0)],
-	{css, has: ['sidebar-resizing', '30rem', '16rem']});
 
 await test('pane_numbers', async () => { await oracle('dragging'); const [want, got] = await page.evaluate(() => { let seed = 7; const random = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
 	const all = Array.from({length: 3000}, () => Array.from({length: 16}, random)); return [all.map(n => o.numbers(n)), all.map(n => [...t.numbers(n)])]; });

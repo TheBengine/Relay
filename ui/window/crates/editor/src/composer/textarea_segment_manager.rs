@@ -41,7 +41,6 @@ impl TextareaSegmentManager {
     pub fn segments(&self) -> &[MentionSegment] {
         &self.segments
     }
-
     pub fn segments_copy(&self) -> Vec<MentionSegment> {
         self.segments.clone()
     }

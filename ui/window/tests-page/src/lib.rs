@@ -106,7 +106,9 @@ fn Portals() -> Node {
 }
 
 #[component]
-fn Bare() -> Node { jsx! { <b id="bare">"x"</b> } }
+fn Bare() -> Node {
+    jsx! { <b id="bare">"x"</b> }
+}
 /// What a component draws through a portal belongs to the portal's place, not to the element around it.
 #[component]
 fn Inside() -> Node {

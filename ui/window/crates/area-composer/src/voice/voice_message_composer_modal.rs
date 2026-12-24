@@ -2,6 +2,7 @@
 // From fluxer_app/src/features/voice/components/VoiceMessageComposerModal.tsx
 // Only the way through Relay's core: the page never has a microphone here.
 
+use ui_base::utils::js::now;
 use super::live_recording_waveform::LiveRecordingWaveform;
 use base::constants::voice_message_constants::VOICE_MESSAGE_MIN_SEND_DURATION_MS;
 use base::{time, tr, Id};
@@ -53,10 +54,6 @@ impl Drop for Playback {
         let _ = self.node.stop();
         let _ = self.node.disconnect();
     }
-}
-
-fn now() -> f64 {
-    dom::window().performance().map_or(0.0, |clock| clock.now())
 }
 
 fn format_elapsed_ms(value: f64) -> String {

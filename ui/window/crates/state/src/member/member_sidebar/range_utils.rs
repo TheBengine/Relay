@@ -29,8 +29,8 @@ pub fn build_initial_member_list_render_window(viewport_height: f64, minimum_row
     normalize_member_list_ranges(&[(0, if is_known { end as u32 } else { 64 })])
 }
 
-/// `findRowForOffset` of `PickerRowLayout.ts`: the row at a height in pixels.
-fn find_row_for_offset(row_offsets: &[f64], pixel: f64) -> usize {
+/// `findRowForOffset` of `PickerRowLayout.ts`: the row at a height in pixels. `row_offsets` ends with the height of them all.
+pub fn find_row_for_offset(row_offsets: &[f64], pixel: f64) -> usize {
     let Some(last_row) = row_offsets.len().checked_sub(2) else { return 0 };
     if pixel <= 0.0 {
         return 0;

@@ -559,10 +559,6 @@ impl InputKeybindStore {
         self.set_primary_custom_keybind_combo(action, KeyCombo { global: Some(global), ..combo });
     }
 
-    pub fn transmit_mode(&self) -> TransmitMode {
-        self.transmit_mode.get()
-    }
-
     pub fn set_transmit_mode(&self, mode: TransmitMode) {
         self.transmit_mode.set(mode);
     }
@@ -605,10 +601,6 @@ impl InputKeybindStore {
         self.is_push_to_talk_required() || (self.is_push_to_talk_enabled() && self.has_push_to_talk_keybind())
     }
 
-    pub fn push_to_talk_release_delay(&self) -> f64 {
-        self.release_delay.get()
-    }
-
     pub fn set_push_to_talk_release_delay(&self, delay_ms: f64) {
         self.release_delay.set(clamp_release_delay(delay_ms));
     }
@@ -621,16 +613,6 @@ impl InputKeybindStore {
 
     pub fn release_hold_source(&self, action: HoldAction, source: &Str, released: impl FnOnce() + 'static) {
         self.hold_sources.release(action, source, self.release_delay.get_untracked(), released);
-        self.priority_speaker_held.set(self.hold_sources.priority_speaker_held());
-    }
-
-    pub fn priority_speaker_held(&self) -> bool {
-        self.priority_speaker_held.get()
-    }
-
-    pub fn reset_push_to_talk_state(&self) {
-        self.hold_sources.reset_push_to_talk();
-        self.push_to_talk_held.set(false);
         self.priority_speaker_held.set(self.hold_sources.priority_speaker_held());
     }
 
@@ -649,12 +631,6 @@ impl InputKeybindStore {
 
     pub fn is_push_to_mute_effective(&self) -> bool {
         !self.is_push_to_talk_effective() && self.has_push_to_mute_keybind()
-    }
-
-    pub fn reset_push_to_mute_state(&self) {
-        self.hold_sources.reset_push_to_mute();
-        self.push_to_mute_held.set(false);
-        self.priority_speaker_held.set(self.hold_sources.priority_speaker_held());
     }
 
     pub fn mute_actions(&self, actions: impl IntoIterator<Item = KeybindCommand>) {

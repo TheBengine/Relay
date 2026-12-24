@@ -2,7 +2,8 @@
 // From fluxer_app/src/features/app/hooks/useAnimatedMediaPlayback.ts
 
 use std::cell::{Cell, RefCell};
-use ui_base::utils::window_focus_interaction_guard::{is_unfocused_fully_interactive, on_window_hover_controls_change};
+use ui_base::utils::window_focus_interaction_guard::on_window_hover_controls_change;
+pub use ui_base::utils::window_focus_interaction_guard::get_animated_media_playback_allowed;
 use view::prelude::*;
 use wasm_bindgen::closure::Closure;
 use view::MutationWatch;
@@ -18,12 +19,6 @@ thread_local! {
     static LAST_ALLOWED: Cell<bool> = const { Cell::new(true) };
     static NEXT: Cell<u32> = const { Cell::new(0) };
     static IGNORE: Closure<dyn FnMut(JsValue)> = Closure::new(|_| ());
-}
-
-/// Moving pictures stand still while the window is hidden or not in front.
-pub fn get_animated_media_playback_allowed() -> bool {
-    let document = dom::document();
-    !document.hidden() && (document.has_focus().unwrap_or(true) || is_unfocused_fully_interactive())
 }
 
 fn notify_if_playback_changed() {

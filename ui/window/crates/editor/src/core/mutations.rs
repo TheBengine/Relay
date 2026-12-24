@@ -3,6 +3,7 @@
 
 //! Watches for changes of the page that the field did not make itself: takes over typed text, undoes the rest.
 
+use ui_base::utils::js::now;
 use super::dom::{self, Points};
 use super::editor::Editor;
 use super::node::Key;
@@ -39,10 +40,6 @@ impl Observer {
         what.set_subtree(true);
         let _ = self.inner.observe_with_options(root, &what);
     }
-}
-
-fn now() -> f64 {
-    view::dom::window().performance().map_or(0.0, |performance| performance.now())
 }
 
 /// Makes the observer; it starts when the next state is shown.

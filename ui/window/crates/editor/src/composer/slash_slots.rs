@@ -3,7 +3,7 @@
 
 //! A command of the composer: its name and a slot for each of its arguments.
 
-use super::command_option::{CommandChoice, CommandOption};
+use super::command_option::CommandOption;
 use super::composer_insert_payload::ComposerInsertPayload;
 use super::composer_offsets::{create_composer_insert_node, replace_composer_text};
 use super::nodes::composer_command_node::{
@@ -218,12 +218,6 @@ pub(super) fn empty_slot_beside_caret() -> Option<Key> {
     beside(true).filter(is_empty_slot).or_else(|| beside(false).filter(is_empty_slot))
 }
 
-#[derive(Clone, Debug, PartialEq)]
-pub struct SlashSlotChoiceContext {
-    pub choices: Rc<[CommandChoice]>,
-    pub query: Wide,
-}
-
 pub fn get_active_slot_autocomplete_context() -> Option<SlashSlotAutocompleteContext> {
     let node = active_slot()?;
     let slot = slash_slot(node)?;
@@ -243,11 +237,6 @@ pub fn get_active_slot_autocomplete_context() -> Option<SlashSlotAutocompleteCon
         choices: slot.choices,
         query,
     })
-}
-
-pub fn get_active_slot_choice_context() -> Option<SlashSlotChoiceContext> {
-    let context = get_active_slot_autocomplete_context().filter(|it| it.option_type == SlashSlotType::Choice)?;
-    (!context.choices.is_empty()).then_some(SlashSlotChoiceContext { choices: context.choices, query: context.query })
 }
 
 fn fill_slot(slot: Key, value: Option<Key>, resolved: Option<(Wide, Wide)>) {

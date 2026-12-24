@@ -38,7 +38,7 @@ import {scene} from '../scene';
 
 const TAKING = {LockedMediaChannelIcon, LockedStageChannelIcon, MatureForumChannelIcon, MatureMediaChannelIcon, MatureStageChannelIcon, MediaChannelIcon, PrivateThreadChannelIcon, StageChannelIcon, ThreadChannelIcon, AnnouncementChannelIcon, EncryptedVoiceChannelIcon, FluxerStaffIcon, ForumChannelIcon, InboxIcon, LinkChannelIcon, LockedAnnouncementChannelIcon, LockedForumChannelIcon, LockedLinkChannelIcon, LockedTextChannelIcon, LockedVoiceChannelIcon, MatureAnnouncementChannelIcon, MatureLinkChannelIcon, MatureTextChannelIcon, MatureVoiceChannelIcon, SlashCommandIcon, TextChannelIcon, VoiceChannelIcon};
 const SMALL = {BlueskyIcon, DiscoverableBadgeIcon, PartneredBadgeIcon, UnverifiedConnectionIcon, VerifiedBadgeIcon, VerifiedConnectionIcon};
-const {getCollapsedCaretAngle, ...DIRECTIONAL} = Directional;
+const {getCollapsedCaretAngle: _angle, ...DIRECTIONAL} = Directional;
 const Several = ({icons}: {icons: Record<string, React.ElementType>}) => (
 	<>
 		{Object.entries(icons).map(([name, Icon]) => (
@@ -59,7 +59,6 @@ scene('icons/directional', () => (
 	<>
 		<Several icons={DIRECTIONAL} />
 		<Directional.ArrowLeftIcon mirrored />
-		{getCollapsedCaretAngle()}
 	</>
 ));
 scene('icons/badges', () => (

@@ -6,7 +6,7 @@
 use host::storage::{app, keys};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use ui::floating_pane::floating_pane_math::{FreeResizeRect, Size};
+use ui_base::panes::{FreeResizeRect, PaneSize};
 use view::prelude::*;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
@@ -37,8 +37,8 @@ pub struct PanelViewport {
 }
 
 pub const PANEL_EDGE_PADDING: f64 = 16.0;
-pub const PANEL_MIN_SIZE: Size = Size { width: 420.0, height: 360.0 };
-const PANEL_DEFAULT_SIZE: Size = Size { width: 600.0, height: 640.0 };
+pub const PANEL_MIN_SIZE: PaneSize = PaneSize { width: 420.0, height: 360.0 };
+const PANEL_DEFAULT_SIZE: PaneSize = PaneSize { width: 600.0, height: 640.0 };
 const DOCK_DEFAULT_WIDTH: f64 = 480.0;
 const DOCK_MIN_WIDTH: f64 = 360.0;
 const DOCK_MAX_VIEWPORT_RATIO: f64 = 0.6;
@@ -64,7 +64,7 @@ pub fn clamp_floating_rect(rect: PanelRect, viewport: PanelViewport) -> PanelRec
     }
 }
 fn default_floating_rect(viewport: PanelViewport) -> PanelRect {
-    let Size { width, height } = PANEL_DEFAULT_SIZE;
+    let PaneSize { width, height } = PANEL_DEFAULT_SIZE;
     let (x, y) = (viewport.width - width - PANEL_EDGE_PADDING, viewport.height - height - PANEL_EDGE_PADDING);
     clamp_floating_rect(PanelRect { x, y, width, height }, viewport)
 }

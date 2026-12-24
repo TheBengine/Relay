@@ -17,12 +17,9 @@
 //! jsx! { <main>{MESSAGES.call(props)}</main> }
 //! ```
 
-
-
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::thread::LocalKey;
-
 
 pub type Filled<P, R> = RefCell<Option<Rc<dyn Fn(P) -> R>>>;
 
@@ -89,14 +86,10 @@ mod app;
 /// What areas offer each other.
 mod areas;
 mod channel;
-mod emoji;
-mod guild;
 mod keys;
-mod member;
 mod messages;
 mod read;
 mod sending;
 mod synced;
 mod user;
-#[allow(unused_imports)] // a part may have none
-pub use {app::*, areas::*, channel::*, emoji::*, guild::*, keys::*, member::*, messages::*, read::*, sending::*, synced::*, user::*};
+pub use {app::*, areas::*, channel::*, keys::*, messages::*, read::*, sending::*, synced::*, user::*};

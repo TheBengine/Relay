@@ -34,7 +34,6 @@ thread_local! {
 pub fn refresh_attachment_urls_with<F: Future<Output = Str> + 'static>(refresh: impl Fn(Str) -> F + 'static) {
     REFRESH.set(Some(Rc::new(move |url| Box::pin(refresh(url)))));
 }
-
 /// Whether this is a style element of the user or the instance, which copies of the page's styles leave out.
 pub fn is_user_stylesheet(element: &web::Element) -> bool {
     [CUSTOM_THEME_STYLE_ID, INSTANCE_CUSTOM_CSS_ID].contains(&element.id().as_str())

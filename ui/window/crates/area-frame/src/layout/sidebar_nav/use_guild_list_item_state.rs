@@ -3,7 +3,7 @@
 
 use super::guild_list_item_props::GuildListItemProps;
 use super::voice_badge::VoiceBadgeActivity;
-use crate::awaiting::rail_items::{
+use crate::stores::rail_items::{
     can_in_guild, combo_of_action, formatted_date_time, guild_counts, guild_is_unread, guild_mute,
     live_online_count, mention_count_for_guild, voice_states_in_guild, with_live_online_count, GuildCounts,
 };

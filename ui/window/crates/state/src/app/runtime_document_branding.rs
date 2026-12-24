@@ -138,16 +138,6 @@ fn remove_meta(name: &str) {
     }
 }
 
-/// The frame of the browser takes the colour of the page.
-pub fn sync_theme_color_meta() {
-    let Some(meta) = head_first("meta[name=\"theme-color\"]:not([data-fluxer-branding])") else { return };
-    let root = dom::document().document_element();
-    let style = root.and_then(|root| dom::window().get_computed_style(&root).ok().flatten());
-    if let Some(color) = style.and_then(|style| style.get_property_value("background-color").ok()) {
-        set(&meta, "content", &color);
-    }
-}
-
 pub fn get_document_favicons(app_public: Option<&InstanceAppPublic>) -> DocumentFavicons {
     let Some(branding) = app_public.map(|app_public| &app_public.branding) else { return DocumentFavicons::default() };
     DocumentFavicons {

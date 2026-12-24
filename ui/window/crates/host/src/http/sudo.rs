@@ -32,22 +32,6 @@ thread_local! {
     static CAPTCHA: RefCell<Option<Solver>> = const { RefCell::new(None) };
 }
 
-/// The proof does not count any longer, as after a change of password.
-pub fn forget_sudo() {
-    if let Some(sudo) = sudo() {
-        sudo.set_token(None);
-    }
-}
-
-pub fn install_sudo(sudo: Rc<dyn Sudo>) {
-    SUDO.replace(Some(sudo));
-}
-
-/// `solve` answers `None` when the reply is no challenge, otherwise the token that solves it (or `None` if it cannot).
-pub fn install_captcha(solve: impl Fn(&Reply) -> Option<Later<Option<String>>> + 'static) {
-    CAPTCHA.replace(Some(Rc::new(solve)));
-}
-
 pub(crate) fn sudo() -> Option<Rc<dyn Sudo>> {
     SUDO.with_borrow(Clone::clone)
 }

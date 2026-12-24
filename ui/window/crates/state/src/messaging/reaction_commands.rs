@@ -10,7 +10,6 @@ use super::counted_set_users_fetch::{
 use super::interaction_request_utils::{handle_interaction_access_error, retry_with_exponential_backoff, with_session_query};
 use super::tasks::spawn;
 use crate::app::endpoints;
-#[allow(unused_imports)] // the store's own method goes first
 use crate::slots::{self, ErrorDialog};
 use crate::user::account_limit_utils::block_if_account_limited;
 use crate::{forum_posts, message_reactions, messaging_messages, users};
@@ -165,12 +164,6 @@ pub fn remove_reaction(channel_id: Id, message_id: Id, emoji: &ReactionEmoji, us
     LOGGER.debug(format!("Removing reaction {} from message {message_id}", emoji.name));
     let request = with_session_query(http::delete(own_url(channel_id, message_id, emoji, user_id)));
     perform_reaction_action(ReactionOptimisticType::Remove, request, channel_id, message_id, emoji, user_id);
-}
-
-/// Not shown before the server says so.
-pub fn remove_all_reactions(channel_id: Id, message_id: Id) {
-    LOGGER.debug(format!("Removing all reactions from message {message_id} in channel {channel_id}"));
-    perform_removal(http::delete(endpoints::channel_message_reactions(channel_id, message_id)));
 }
 
 /// Shown at once and, as in the source, not taken back when it fails.

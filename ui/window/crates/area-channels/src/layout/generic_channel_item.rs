@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/app/components/layout/GenericChannelItem.tsx, without what no caller gives it (its own name, icon and badges)
 
+use ui_base::dnd::RelativePosition;
 use super::channel_reorder_state_machine::ChannelReorderIndicator;
-use super::drop_indicator::DropIndicator;
+use shared::drop_indicator::DropIndicator;
 use css::ChannelItemSurface as surface;
 use shared::controls::LongPressable;
 use state::input::keyboard_utils::is_keyboard_activation_key;
@@ -45,7 +46,7 @@ pub fn GenericChannelItem(
         <div className={container_class_name} style={style! { "position" => "relative" }.merge(style)} ref={outer_ref}
             data-flx="app.generic-channel-item.div">
             {extra_content}
-            {drop_indicator.filter(|_| is_over).map(|indicator| jsx! { <DropIndicator indicator={indicator} /> })}
+            {drop_indicator.filter(|_| is_over).map(|indicator| jsx! { <DropIndicator bottom={indicator.position == RelativePosition::After} isValid={indicator.is_valid} /> })}
             <LongPressable ref={inner_ref} disabled={disabled}
                 className={cx![surface::channelItemSurface, (is_selected, surface::channelItemSurfaceSelected), class_name]}
                 onClick={on_click.map(|on_click| move || on_click.run())}

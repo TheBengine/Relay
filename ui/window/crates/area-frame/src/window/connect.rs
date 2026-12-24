@@ -53,14 +53,11 @@ pub fn register() {
 pub fn connect() {
     above::set_context_menu_open(|document| context_menu().in_document(document).is_some());
     above::set_close_all_modals(|| modals().pop_all());
-    ui_base::hooks::set_context_menu_target(|| {
-        context_menu().current().and_then(|menu| menu.target).map(Into::into)
-    });
     connect_focus_blockers(FocusBlockers {
         has_modal_open: Rc::new(modal_commands::has_modal_open),
-        has_popouts_open: Rc::new(crate::awaiting::user_area::has_popouts_open),
-        is_media_viewer_open: Rc::new(crate::awaiting::user_area::media_viewer_open),
-        is_quick_switcher_open: Rc::new(crate::awaiting::user_area::quick_switcher_open),
+        has_popouts_open: Rc::new(crate::stores::user_area::has_popouts_open),
+        is_media_viewer_open: Rc::new(crate::stores::user_area::media_viewer_open),
+        is_quick_switcher_open: Rc::new(crate::stores::user_area::quick_switcher_open),
     });
     keyboard_mode().on_show_intro(|| {
         let is_free = !modal_commands::has_modal_open();

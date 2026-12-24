@@ -201,14 +201,6 @@ pub fn resolve_guild_limit(key: &'static str, fallback: f64, context: &LimitCont
     resolved.floor()
 }
 
-pub fn resolve_stock(key: &'static str, fallback: f64) -> f64 {
-    resolve_limit(key, fallback, &limit_context::stock())
-}
-
-pub fn resolve_restricted(key: &'static str, fallback: f64) -> f64 {
-    resolve_limit(key, fallback, &limit_context::restricted())
-}
-
 /// `DEFAULT_STOCK_LIMITS`
 pub fn stock_limit(key: &'static str) -> f64 {
     of(DEFAULT_STOCK_LIMITS, key).unwrap_or(0.0)

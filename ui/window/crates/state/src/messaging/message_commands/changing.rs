@@ -1,17 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/messaging/commands/MessageCommands.tsx
 
-use super::dialogs::{show_crosspost_failure, show_delete_failure_modal, show_edit_failure_modal, show_published_edit_limit_modal};
+use super::dialogs::{show_delete_failure_modal, show_edit_failure_modal};
 use super::LOGGER;
 use crate::app::endpoints;
 use crate::messaging::message_request_utils::{build_message_edit_request, ApiMessageEditAttachmentMetadata, MessageEditPayload};
 use crate::messaging::tasks::Shared;
 use crate::messaging_messages;
-use crate::slots::{self, Toast};
-use crate::user::account_limit_utils::{block_if_account_limited, handle_account_limited_error};
-use base::constants::channel_constants::message_flags;
 use base::wire::{self, AllowedMentions};
-use base::{tr, Id, Str};
+use base::{Id, Str};
 use host::http::{self, Error};
 use serde::Deserialize;
 use serde_json::json;
@@ -80,41 +77,6 @@ pub fn remove(channel_id: Id, message_id: Id) -> Shared<Result<(), Error>> {
     promise
 }
 
-/// Publishes a message of an announcement channel to the channels that follow it.
-pub async fn crosspost(channel_id: Id, message_id: Id) -> bool {
-    LOGGER.debug(format!("Publishing message {message_id} in channel {channel_id}"));
-    if block_if_account_limited() {
-        return false;
-    }
-    match http::post(endpoints::channel_message_crosspost(channel_id, message_id)).without_blocked_modal().done().await {
-        Ok(()) => {
-            slots::TOAST.call(Toast { kind: "success", text: tr!("Message published") });
-            true
-        }
-        Err(error) => {
-            LOGGER.error(format!("Failed to publish message {message_id} in channel {channel_id}: {error}"));
-            show_crosspost_failure(&error);
-            false
-        }
-    }
-}
-
-pub async fn toggle_suppress_embeds(channel_id: Id, message_id: Id, current_flags: u32) -> Result<(), Error> {
-    let is_suppressed = current_flags & message_flags::SUPPRESS_EMBEDS == message_flags::SUPPRESS_EMBEDS;
-    let doing = if is_suppressed { "unsuppress" } else { "suppress" };
-    let flags = current_flags ^ message_flags::SUPPRESS_EMBEDS;
-    match http::patch(endpoints::channel_message(channel_id, message_id)).json(&json!({ "flags": flags })).done().await {
-        Ok(()) => LOGGER.debug(format!("Successfully {doing}ed embeds for message {message_id}")),
-        Err(error) => {
-            LOGGER.error(format!("Failed to toggle suppress embeds: {error}"));
-            if !handle_account_limited_error(&error) && !show_published_edit_limit_modal(&error) {
-                return Err(error);
-            }
-        }
-    }
-    Ok(())
-}
-
 /// How many there were.
 pub async fn purge_personal_notes(channel_id: Id) -> Result<u32, Error> {
     #[derive(Default, Deserialize)]
@@ -127,16 +89,4 @@ pub async fn purge_personal_notes(channel_id: Id) -> Result<u32, Error> {
     let answer = answer.inspect_err(|error| LOGGER.error(format!("Failed to purge personal notes channel {channel_id}: {error}")))?;
     LOGGER.debug(format!("Purged {} messages from personal notes {channel_id}", answer.deleted_count));
     Ok(answer.deleted_count)
-}
-
-/// False: the limit for edits of published messages; the person has been told.
-pub async fn delete_attachment(channel_id: Id, message_id: Id, attachment_id: Id) -> Result<bool, Error> {
-    LOGGER.debug(format!("Deleting attachment {attachment_id} from message {message_id}"));
-    match http::delete(endpoints::channel_message_attachment(channel_id, message_id, attachment_id)).done().await {
-        Ok(()) => Ok(true),
-        Err(error) => {
-            LOGGER.error(format!("Failed to delete attachment: {error}"));
-            if show_published_edit_limit_modal(&error) { Ok(false) } else { Err(error) }
-        }
-    }
 }

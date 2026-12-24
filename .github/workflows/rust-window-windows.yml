@@ -12,7 +12,7 @@ on:
 
 concurrency:
   group: rust-window-windows
-  cancel-in-progress: true
+  cancel-in-progress: false  # Another branch waits its turn.
 
 permissions:
   contents: read
@@ -118,6 +118,14 @@ jobs:
           7z x $package "-o$env:RUNNER_TEMP\published" | Out-Null
           7z x "$env:RUNNER_TEMP\published\Relay\dist\web.zip" "-o$env:RUNNER_TEMP\present" | Out-Null
           python ui/window/scripts/page.py "$env:RUNNER_TEMP\present" ui/window/dist/app "$env:RUNNER_TEMP\window" app
+      - name: A larger screen
+        if: ${{ !cancelled() && steps.relay.outcome == 'success' }}
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force
+          Add-Type -AssemblyName System.Windows.Forms
+          [Windows.Forms.Screen]::PrimaryScreen.Bounds.Size
       - name: This window
         if: ${{ !cancelled() && steps.relay.outcome == 'success' }}
         shell: pwsh
@@ -132,14 +140,6 @@ jobs:
         run: >
           python ui/window/scripts/try-window.py --client "$env:RUNNER_TEMP\present"
           --programs "$env:RUNNER_TEMP\published\Relay\dist" --out "$env:RUNNER_TEMP\shots\100-present"
-      - name: A larger screen
-        if: ${{ !cancelled() && steps.relay.outcome == 'success' }}
-        continue-on-error: true
-        shell: pwsh
-        run: |
-          Set-DisplayResolution -Width 1920 -Height 1080 -Force
-          Add-Type -AssemblyName System.Windows.Forms
-          [Windows.Forms.Screen]::PrimaryScreen.Bounds.Size
       - name: This window at 125 %
         if: ${{ !cancelled() && steps.relay.outcome == 'success' }}
         shell: pwsh

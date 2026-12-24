@@ -36,9 +36,6 @@ fn update(status: Str, resets_at: Option<f64>, resets_to: Option<Str>, failed: &
 }
 
 impl StatusExpiryStore {
-    pub fn active_user_id(&self) -> Option<Id> {
-        self.active_user_id.get()
-    }
     pub fn active_expires_at(&self) -> Option<f64> {
         user_settings().status_resets_at()
     }

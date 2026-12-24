@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/navigation/state/SelectedChannel.ts
 
-#[allow(unused_imports)]
 use crate::navigation::navigation::{navigation, NavigationMode};
 use crate::navigation::router_utils;
 use crate::{channels, favorites};
@@ -27,7 +26,6 @@ pub struct ChannelHistoryEntry {
 }
 
 const MAX_RECENTLY_VISITED_CHANNELS: usize = 20;
-const RECENT_CHANNEL_HISTORY_LIMIT: usize = 12;
 const VIEWED_CHANNEL_HISTORY_LIMIT: usize = 50;
 
 #[derive(Default)]
@@ -55,9 +53,6 @@ impl SelectedChannelStore {
     pub fn selected_channel_ids(&self) -> &ObsMap<Id, Id> {
         &self.selected_channel_ids
     }
-    pub fn recently_visited_channels(&self) -> Vec<ChannelVisit> {
-        self.recently_visited_channels.get()
-    }
 
     pub fn current_channel_id(&self) -> Option<Id> {
         let guild_id = navigation().guild_id()?;
@@ -71,11 +66,6 @@ impl SelectedChannelStore {
         let mut sorted = self.recently_visited_channels.get();
         sorted.sort_by(|a, b| b.timestamp.total_cmp(&a.timestamp));
         sorted
-    }
-
-    pub fn recent_channel_visits(&self) -> Vec<ChannelHistoryEntry> {
-        let entry = |visit: ChannelVisit| ChannelHistoryEntry { channel_id: visit.channel_id, guild_id: visit.guild_id };
-        self.sorted_recent_visits().into_iter().take(RECENT_CHANNEL_HISTORY_LIMIT).map(entry).collect()
     }
 
     pub fn select_channel(&self, guild_id: Option<Id>, channel_id: Option<Id>) {
@@ -246,6 +236,5 @@ mod tests {
         for id in 0..25 {
             store.update_recent_visit(Id(9), Id(id));
         }
-        assert_eq!((store.recently_visited_channels().len(), store.recent_channel_visits().len()), (20, 12));
     }
 }

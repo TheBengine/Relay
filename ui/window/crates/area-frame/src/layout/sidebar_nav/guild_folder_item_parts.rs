@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/app/components/layout/sidebar_nav/GuildFolderItem.tsx: its icons and what is asked of its communities.
 
+use shared::avatars::GuildAcronym;
 use super::voice_badge::VoiceBadgeActivity;
-use crate::awaiting::rail_items::{guild_rail_icon_url, voice_states_in_guild, GuildAcronym, FLX};
+use crate::stores::rail_items::{guild_rail_icon_url, voice_states_in_guild, FLX};
 use base::constants::user_constants::guild_folder_icons;
 use css::GuildFolderItem as styles;
 use icons::{BookmarkSimpleIcon, FolderIcon, GameControllerIcon, HeartIcon, MusicNoteIcon, ShieldIcon, StarIcon};
@@ -79,7 +80,7 @@ pub fn MiniGuildIcon(guild: Rc<Guild>) -> Node {
                 className={cx![FLX, styles::miniGuildIcon, styles::miniGuildIconWithInitials]}
                 data-flx="app.sidebar-nav.guild-folder-item.mini-guild-icon.mini-guild-icon--2"
             >
-                <GuildAcronym name={&guild.name} data-flx="app.sidebar-nav.guild-folder-item.mini-guild-icon.acronym" />
+                <GuildAcronym name={&guild.name} dataFlx={Some("app.sidebar-nav.guild-folder-item.mini-guild-icon.acronym".into())} />
             </flx-app-mini-guild-icon>
         },
     }

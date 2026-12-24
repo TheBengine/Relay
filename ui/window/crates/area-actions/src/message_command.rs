@@ -3,6 +3,7 @@
 
 //! What the menu, the bar beside a message and the shortcuts do with it.
 
+pub use state::messaging::message_commands::request_delete_message;
 use crate::message_permissions::{get_message_permissions, is_embeds_suppressed};
 use base::constants::channel_constants::{message_flags, message_states};
 use base::{texts, tr, Id, Str};
@@ -98,14 +99,6 @@ pub fn trigger_add_reaction(message: &Message) -> bool {
 pub fn start_message_edit(message: &Message) {
     if message.message_snapshots.is_none() {
         message_commands::start_edit(message.channel_id, message.id, &message.content);
-    }
-}
-
-pub fn request_delete_message(message: &Rc<Message>, bypass_confirm: bool) {
-    if bypass_confirm {
-        message_commands::remove(message.channel_id, message.id);
-    } else {
-        message_commands::show_delete_confirmation(message, None, true);
     }
 }
 

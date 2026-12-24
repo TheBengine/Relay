@@ -296,6 +296,7 @@ def walk(steps, server, measures, began):
         time.sleep(1)
         steps.until("the community in the list", lambda: page.evaluate(f"Boolean({community})"), 60)
         measures["signed_in_load"] = loading(page)
+        time.sleep(3)  # The present window goes to the newest message a little later.
 
 
 def call(steps, server):

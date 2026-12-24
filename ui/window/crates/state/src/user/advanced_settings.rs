@@ -49,9 +49,6 @@ impl AdvancedSettingsStore {
     pub fn set_keep_attachments_on_empty_message_edit(&self, value: bool) {
         change(&self.keep_attachments_on_empty_message_edit, KEEP_ATTACHMENTS_ON_EMPTY_MESSAGE_EDIT_STORAGE_KEY, value);
     }
-    pub fn set_expression_clone_shortcuts_enabled(&self, value: bool) {
-        change(&self.expression_clone_shortcuts_enabled, EXPRESSION_CLONE_SHORTCUTS_STORAGE_KEY, value);
-    }
     pub fn set_hide_blocked_messages(&self, value: bool) {
         change(&self.hide_blocked_messages, HIDE_BLOCKED_MESSAGES_STORAGE_KEY, value);
     }

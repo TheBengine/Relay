@@ -163,42 +163,12 @@ fn find_codes(links: &[LinkRef], bases: &[String]) -> Vec<Str> {
     codes
 }
 
-fn find_code(text: &str, bases: &[String]) -> Option<Str> {
-    let code = text.char_indices().find_map(|(at, _)| code_at_start(&text[at..], bases))?;
-    Some(code.to_string().into())
-}
-
-fn find_spoilered_code_matches(links: &[LinkRef], bases: &[String]) -> Vec<CodeLinkMatch> {
-    let hidden = links.iter().filter(|link| link.in_spoiler);
-    let found = hidden.filter_map(|link| {
-        let code = code_at_start(&link.url, bases)?.to_string().into();
-        Some(CodeLinkMatch { code, matched_text: link.url.clone().into() })
-    });
-    found.collect()
-}
-
 pub fn find_invites(links: &[LinkRef]) -> Vec<Str> {
     find_codes(links, &invite_link_bases())
-}
-/// Anywhere in a text.
-pub fn find_invite(content: &str) -> Option<Str> {
-    find_code(content, &invite_link_bases())
-}
-pub fn find_invite_url(url: &str) -> Option<Str> {
-    code_at_start(url, &invite_link_bases()).map(|code| code.to_string().into())
-}
-pub fn find_spoilered_invites(links: &[LinkRef]) -> Vec<CodeLinkMatch> {
-    find_spoilered_code_matches(links, &invite_link_bases())
 }
 
 pub fn find_themes(links: &[LinkRef]) -> Vec<Str> {
     find_codes(links, &theme_link_bases())
-}
-pub fn find_theme_url(url: &str) -> Option<Str> {
-    code_at_start(url, &theme_link_bases()).map(|code| code.to_string().into())
-}
-pub fn find_spoilered_themes(links: &[LinkRef]) -> Vec<CodeLinkMatch> {
-    find_spoilered_code_matches(links, &theme_link_bases())
 }
 
 /// `setBareLinkBaseSource` of `AppBootstrap.tsx`: these addresses are links also without `https://`.
@@ -222,8 +192,6 @@ mod tests {
         assert_eq!(at("relay.gg/a"), None);
         assert_eq!(at(&too_long), None);
         assert_eq!(at("https://other.gg/https://relay.gg/abc"), None);
-        assert_eq!(find_code("se https://relay.gg/abc ☀", &bases).as_deref(), Some("abc"));
-        assert_eq!(find_code("æ relay.gg", &bases), None);
     }
 
     #[test]
@@ -232,8 +200,6 @@ mod tests {
         let text = format!("{} {} ||{}|| `{}` fluxer.com/theme/four", link("one"), link("one"), link("two"), link("three"));
         start();
         assert_eq!(find_code_links(&text).themes.to_vec(), ["one", "two", "four"]);
-        let links = extract_embeddable_code_link_content(&text);
-        assert_eq!(find_spoilered_themes(&links).len(), 1);
         assert_eq!(find_code_links("nothing here"), CodeLinks::default());
     }
 }

@@ -44,18 +44,18 @@ pub use anime_element::{AnimeButton, AnimeSpan};
 pub use anime_element::{render as render_anime, same as same_anime, AnimeBuilder, AnimeTag};
 pub use anime_presence::AnimePresence;
 pub use element::*;
-pub use presence::{use_is_present, use_presence, AnimatePresence, PresenceMode};
+pub use presence::{AnimatePresence, PresenceMode};
 pub use target::{Animate, Initial, MotionStyle, Target, Val, Variants};
 pub use transition::{Ease, Repeat, Transition};
 pub use value::{
-    animate, use_motion_value, use_motion_value_event, use_reduced_motion, use_transform, Following, MotionValue, Playing,
+    animate, use_motion_value, use_reduced_motion, use_transform, Following, MotionValue, Playing,
 };
 
 /// Where a movement stands after each of `times` (ms); for tests.
 #[doc(hidden)]
 pub fn sample(from: Val, to: Val, transition: &Transition, times: &[f64]) -> Vec<Val> {
     let options = &transition.0;
-    let way = if options.kind == Some(transition::Kind::Spring) {
+    let way = if options.is_spring {
         solve::Way::spring(&from, &to, options.velocity.unwrap_or(0.0), None, options)
     } else {
         let duration = options.duration.map_or(300.0, |seconds| seconds * 1000.0);

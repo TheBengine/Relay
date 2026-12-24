@@ -15,10 +15,6 @@ pub struct OwnProfileBadgesStore {
 }
 
 impl OwnProfileBadgesStore {
-    pub fn value(&self) -> Option<Rc<ProfileBadgePreviewResponse>> {
-        self.value.get()
-    }
-
     pub fn settings_key(&self) -> Option<Str> {
         self.settings_key.get()
     }

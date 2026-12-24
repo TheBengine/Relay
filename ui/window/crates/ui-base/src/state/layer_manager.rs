@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/ui/state/LayerManager.ts
 
-use super::{above, popouts};
+use super::popouts;
 use crate::overlay::portal_host::active_portal_host;
 use std::cell::{Cell, RefCell};
 use view::prelude::*;
@@ -78,10 +78,5 @@ impl LayerManager {
     }
     pub fn has_type(&self, kind: LayerType) -> bool {
         self.layers.borrow().iter().any(|layer| layer.kind == kind)
-    }
-    pub fn close_all(&self) {
-        above::close_all_modals();
-        popouts().close_all();
-        self.layers.borrow_mut().clear();
     }
 }

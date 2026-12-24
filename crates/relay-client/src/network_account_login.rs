@@ -23,6 +23,10 @@ impl Worker {
                     .and_then(|r| r.authority.as_ref())
                     .map(|r| &r.pin)
             });
+        let known = match known {
+            Some(pin) if self.replaced_on_this_pc(url, expected, pin) => None,
+            known => known,
+        };
         let mut pins = Vec::new();
         for pin in [invited, known].into_iter().flatten() {
             if expected.is_some_and(|id| id != pin.server_id) || !crate::host_route::valid_pin(pin)
@@ -34,6 +38,30 @@ impl Worker {
             }
         }
         crate::host_route::confirm_login(url, &pins)
+    }
+
+    /// The saved login names a server that this PC hosted before, and this PC
+    /// now hosts another one at the same address: its data was deleted or a new
+    /// server was made. Only the new server's own runtime record on this PC
+    /// proves that; any other server that answers is still refused. Nothing is
+    /// deleted here: the new login replaces the saved one once it works.
+    pub(super) fn replaced_on_this_pc(
+        &self,
+        url: &str,
+        server_id: Option<&str>,
+        saved: &handover::RoutePin,
+    ) -> bool {
+        if !crate::local_host::is_local_url(url) || server_id == Some(saved.server_id.as_str()) {
+            return false;
+        }
+        let answering = match server_id {
+            Some(id) => id.to_owned(),
+            None => match check_server_for_login(&self.http, url) {
+                Ok(summary) => summary.server_id,
+                Err(_) => return false,
+            },
+        };
+        answering != saved.server_id && LocalControl::for_server(url, &answering).is_ok()
     }
 
     #[allow(clippy::too_many_arguments)] // one argument per field of the login command it serves

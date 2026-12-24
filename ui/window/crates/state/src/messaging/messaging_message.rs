@@ -253,10 +253,6 @@ impl Message {
         message_poll_votes().get_items(self.id)
     }
 
-    pub fn reaction(&self, emoji: &wire::ReactionEmoji) -> Option<wire::Reaction> {
-        self.reactions().iter().find(|reaction| emoji_equals(&reaction.emoji, emoji)).cloned()
-    }
-
     fn poll_wire(&self) -> Field<wire::Poll> {
         let Some(poll) = &self.poll else { return Field::Absent };
         let results = wire::PollResults { is_finalized: self.poll_finalized, answer_counts: self.poll_answer_counts().to_vec() };

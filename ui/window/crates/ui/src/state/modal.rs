@@ -162,19 +162,6 @@ impl Modals {
         });
     }
 
-    /// The host goes away; its windows move into the page.
-    pub fn release_portal_host(&self, host: &HtmlElement) {
-        if !self.any(|entry| entry.portal_host.as_ref() == Some(host)) {
-            return;
-        }
-        self.modals.update(|modals| {
-            for entry in modals.iter_mut().filter(|entry| entry.portal_host.as_ref() == Some(host)) {
-                entry.portal_host = None;
-                entry.owner_document = dom::document();
-            }
-        });
-    }
-
     fn remove_last(&self, which: impl Fn(&ModalEntry) -> bool) {
         let Some(at) = self.modals.with(|modals| modals.iter().rposition(which)) else { return };
         // The focus returns before the page is drawn without the window, so that the one below leaves it there.
@@ -236,9 +223,6 @@ impl Modals {
     }
     pub fn has_modal_of_modal_type(&self, modal_type: ModalType) -> bool {
         self.any(|entry| entry.modal_type == Some(modal_type))
-    }
-    pub fn has_modal_of_type<C: Component>(&self) -> bool {
-        self.any(|entry| entry.modal.node().is::<C>())
     }
 }
 

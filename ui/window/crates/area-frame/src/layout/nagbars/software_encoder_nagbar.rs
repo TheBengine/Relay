@@ -5,7 +5,7 @@ use super::nagbar::Nagbar;
 use super::nagbar_button::NagbarButton;
 use super::nagbar_content::NagbarContent;
 use super::nagbar_tones;
-use crate::awaiting::user_area::{
+use crate::stores::user_area::{
     dismiss_software_encoder_warning, dismiss_software_encoder_warning_forever, software_encoder_warning, SoftwareCodec,
 };
 use base::{texts, tr};

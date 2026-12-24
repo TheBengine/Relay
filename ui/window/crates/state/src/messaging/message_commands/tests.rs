@@ -78,3 +78,13 @@ fn deleting_is_asked_once_and_failures_are_told() {
     settle();
     assert_eq!(told.borrow().len(), 1);
 }
+
+#[test]
+fn a_new_session_is_not_served_the_answer_of_the_one_before() {
+    begin(200, page(1..51));
+    drop(fetch_messages(CHANNEL, None, None, 50, None, FetchMessagesOptions::default()));
+    messaging_messages().handle_session_invalidated();
+    drop(fetch_messages(CHANNEL, None, None, 50, None, FetchMessagesOptions::default()));
+    settle();
+    assert_eq!(messaging_messages().get_messages(CHANNEL).length(), 50);
+}

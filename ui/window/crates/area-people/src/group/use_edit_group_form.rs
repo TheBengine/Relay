@@ -3,7 +3,7 @@
 
 // Choosing a picture (which files, how large, cutting it) belongs to P11: `slots::CHOOSE_IMAGE`.
 
-use super::awaiting::{form_work, toast_success};
+use super::group_requests::{form_work, toast_success};
 use base::{tr, Id};
 use host::http::Error;
 use serde_json::{json, Map, Value};

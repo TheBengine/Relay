@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/messaging/utils/MessageNodeSelectors.ts
 
+use crate::accessibility::focus_without_scrolling;
 use crate::state::keyboard_mode;
 use base::Id;
 use view::prelude::*;
@@ -43,14 +44,8 @@ fn enclosing_message(element: &Element) -> Option<HtmlElement> {
 pub fn focus_enclosing_message() -> bool {
     let Some(active) = dom::document().active_element() else { return false };
     let Some(article) = enclosing_message(&active).filter(|article| **article != active) else { return false };
-    focus_without_scroll(&article);
+    focus_without_scrolling(&article);
     true
-}
-
-pub(super) fn focus_without_scroll(element: &HtmlElement) {
-    let options = web::FocusOptions::new();
-    options.set_prevent_scroll(true);
-    let _ = element.focus_with_options(&options);
 }
 
 /// Where the focus goes back to when what `anchor` opened closes: the message

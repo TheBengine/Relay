@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/app/components/dialogs/shared/AddOverrideMemberSearch.ts
 
-use crate::match_sorter::match_sorter;
+use base::match_sorter::match_texts;
 use base::{Id, Str};
 use state::user::nickname_utils::get_nickname;
 use state::member::member_search::{member_search, MemberSearchResult};
@@ -25,7 +25,7 @@ fn match_override_members(members: Vec<Rc<GuildMember>>, guild: Id, query: &str)
         };
         return members.into_iter().filter(fits).collect();
     }
-    match_sorter(members, query.trim(), |member| {
+    match_texts(members, query.trim(), |member| {
         let named = [get_override_member_label(member, guild), member.nick.clone().unwrap_or_default()];
         named.into_iter().chain([member.user.username.clone(), member.user.tag()]).collect()
     })

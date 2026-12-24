@@ -5,7 +5,7 @@ use super::voice_participant_avatar_entries::{open_entry_menu, VoiceParticipantA
 use base::Id;
 use css::VoiceParticipantAvatarList as styles;
 use ui_base::theme::rem_from_px;
-use shared::avatar_with_presence::AvatarWithPresence;
+use shared::avatars::AvatarWithPresence;
 use std::rc::Rc;
 use ui_base::accessibility::accessibility;
 use ui_base::motion::{self, Ease, Transition};
@@ -128,7 +128,7 @@ pub fn VoiceParticipantWrappedAvatarList(
                     })}
                     transition={pop.clone()}
                     data-flx="voice.voice-participant-avatar-list.voice-participant-wrapped-avatar-list.wrap-avatar">
-                    <AvatarWithPresence user={entry.user} size={avatar_size} speaking={entry.speaking} muted={entry.self_mute}
+                    <AvatarWithPresence user={entry.user} size={f64::from(avatar_size)} speaking={entry.speaking} muted={entry.self_mute}
                         deafened={entry.self_deaf} guildId={guild} />
                 </motion::Div>
             </motion::Div>

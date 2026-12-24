@@ -4,7 +4,7 @@
 
 use super::{jump_link, Drawing};
 use crate::lookup::{lookup, AppLink};
-use crate::pending::open_external_url;
+use crate::external_url::open_external_url;
 use base::tr;
 use css::{LinkRenderer, Markup as styles};
 use icons::WarningIcon;

@@ -217,10 +217,6 @@ impl GuildVerificationStore {
         self.statuses.get(&guild_id).map(|status| status.message)
     }
 
-    pub fn get_verification_level_status(&self, guild_id: Id) -> VerificationStatus {
-        self.statuses.get(&guild_id).map_or_else(VerificationStatus::open, |status| status.level)
-    }
-
     pub fn get_failure_reason(&self, guild_id: Id) -> Option<VerificationFailureReason> {
         self.get_verification_status(guild_id)?.reason
     }

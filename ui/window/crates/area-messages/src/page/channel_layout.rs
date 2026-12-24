@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/channel/components/ChannelLayout.tsx
 
-use crate::pending::use_thread_fetch_on_miss;
+use crate::thread_questions::use_thread_fetch_on_miss;
 use base::{tr, Id};
 use css::ChannelLayout as styles;
 use icons::SmileySadIcon;

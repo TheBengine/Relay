@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/app/components/layout/{GuildHeader,GuildHeaderShell}.tsx
 
-use crate::awaiting;
+use crate::from_slots;
 use crate::guild::guild_header_popout::GuildHeaderPopout;
 use crate::menus::guild_context_menu::GuildContextMenu;
 use base::tr;
@@ -111,7 +111,7 @@ pub fn GuildHeader(guild: Rc<Guild>, banner: GuildBannerPresentation) -> Node {
                     triggerRef={banner.header_row_ref.clone()}
                     ariaLabel={tr!("Open community menu for {guildName}", guildName = guild.name.clone())}>
                     <GuildBadge features={guild.features.clone()} badgeIds={guild.badge_ids.clone()} visibleCustomBadges={2} />
-                    {awaiting::relay_kind_mark(guild.id, 16)}
+                    {from_slots::relay_kind_mark(guild.id, 16)}
                     <span className={if on_banner { styles::guildNameWithBanner } else { styles::guildNameDefault }}
                         data-flx="app.guild-header.guild-name">{guild.name.clone()}</span>
                     <CaretDownIcon weight="bold"

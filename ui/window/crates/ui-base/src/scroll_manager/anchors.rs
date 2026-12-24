@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/platform/utils/ScrollManager.ts (layout..., anchor...)
 
-use super::message_node_selectors::{find_message_element, focus_without_scroll, message_id_of};
+use crate::accessibility::focus_without_scrolling;
+use super::message_node_selectors::{find_message_element, message_id_of};
 use super::{AnchorData, ScrollManager, ScrollMetrics, ScrollRegion, MESSAGE_REVEAL_PADDING};
 use crate::scroller::Reveal;
 use crate::state::keyboard_mode;
@@ -128,7 +129,7 @@ impl ScrollManager {
             self.reveal(&node);
             if keyboard_mode_enabled() {
                 if let Some(element) = data.anchor_focus.get().and_then(|focus| self.message_element(focus.id)) {
-                    focus_without_scroll(&element);
+                    focus_without_scrolling(&element);
                 }
             }
             if !self.load_is_in_progress() {

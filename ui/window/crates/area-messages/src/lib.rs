@@ -4,7 +4,7 @@
 
 pub mod list;
 pub mod page;
-pub mod pending;
+mod thread_questions;
 pub mod row;
 
 /// Fills the slots this area owns. Runs once, before anything is drawn.

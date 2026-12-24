@@ -29,8 +29,3 @@ macro_rules! directional {
 }
 directional! { ArrowBendUpLeftIcon ArrowBendUpRightIcon ArrowLeftIcon ArrowRightIcon CaretLeftIcon CaretRightIcon }
 
-/// How far the caret of something folded is turned.
-pub fn get_collapsed_caret_angle() -> i32 {
-    let root = dom::document().document_element().and_then(|root| root.get_attribute("dir"));
-    if root.is_some_and(|dir| dir.eq_ignore_ascii_case("rtl")) { 90 } else { -90 }
-}

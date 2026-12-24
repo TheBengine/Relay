@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-pub mod active_iframe_embed;
 pub mod api_attachment_url;
 pub mod channel_incoming_message_state_machine;
 pub mod channel_messages;

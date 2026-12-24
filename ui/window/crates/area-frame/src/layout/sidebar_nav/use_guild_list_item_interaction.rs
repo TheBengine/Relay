@@ -2,7 +2,7 @@
 // From fluxer_app/src/features/app/components/layout/sidebar_nav/UseGuildListItemInteraction.tsx
 
 use super::use_guild_list_item_preload::use_guild_list_item_preload;
-use crate::awaiting::rail_items::{
+use crate::stores::rail_items::{
     guild_rail_icon_url, is_keyboard_activation_key, open_context_menu_from_event, select_guild,
     use_hover,
 };

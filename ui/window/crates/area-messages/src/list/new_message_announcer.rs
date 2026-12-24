@@ -3,7 +3,7 @@
 
 use base::{tr, Id};
 use css::NewMessageAnnouncer as styles;
-use shared::messaging::message_notification_preview::build_message_notification_body;
+use state::notification::message_notification_preview::build_message_notification_body;
 use state::user::nickname_utils::get_nickname;
 use state::{messaging_messages, users, Channel, Message};
 use std::rc::Rc;

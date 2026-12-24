@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/search/utils/DestinationSearchSources.ts
 
-//! What the stores know that a message can be forwarded to; the quick switcher goes to the same places.
+//! Everything the quick switcher and the forward window search in: read from the stores, which are followed.
 
 use super::forward_destination_search::{
     build_forward_search_weights, ForwardChannelCandidate, ForwardChannelKind, ForwardFrequentItem, ForwardGroupDmCandidate,
     ForwardGuildCandidate, ForwardSearchWeights, ForwardUserCandidate, FrequentKind,
 };
 use crate::channel::channel_utils::get_dm_display_name;
-use crate::notification::auto_ack_visibility::is_guild_voice_like_channel_type;
+use base::rules::guild::is_voice_like;
 use crate::threads::thread_action_rules::can_join_thread_channel;
 use crate::{
     channel_frecency, channel_threads, channels, guild_members, guilds, permission, relationships, thread_guilds, thread_memberships,
@@ -91,7 +91,7 @@ pub fn is_forwardable_thread(thread: &Channel) -> bool {
 fn build_forward_channel_candidates(include_thread_only_channels: bool) -> Vec<ForwardChannelCandidate> {
     let candidate = |channel: &Channel| {
         let is_thread = channel.is_thread();
-        let is_voice = is_guild_voice_like_channel_type(channel.kind);
+        let is_voice = is_voice_like(channel.kind);
         let is_wanted = if is_thread {
             is_forwardable_thread(channel)
         } else {

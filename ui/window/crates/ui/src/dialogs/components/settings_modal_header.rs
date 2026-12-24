@@ -2,11 +2,11 @@
 // From fluxer_app/src/features/app/components/dialogs/components/SettingsModalHeader.tsx
 
 // Without the button that copies a link to the page (`relayOffers('page_links')` is false).
-// TODO: `useToastAnchor`, when `ui::toast` has it.
 
 use crate::dialogs::shared::{UnsavedChangesBannerContent, UnsavedChangesBannerDataFlx};
 use crate::motion::{self, AnimatePresence, PresenceMode, Transition};
 use crate::state::TabData;
+use crate::toast::use_toast_anchor;
 use base::tr;
 use css::{NativeDragRegion as drag_styles, SettingsModalHeader as styles, SettingsModalLayout as layout_styles};
 use icons::{Weight, XIcon};
@@ -16,6 +16,8 @@ use view::prelude::*;
 
 #[component]
 pub fn SettingsModalHeader(title: Node, show_unsaved_banner: bool, flash_banner: bool, tab_data: TabData, on_close: Callback) -> Node {
+    let header_ref = use_ref(|| None::<HtmlElement>);
+    use_toast_anchor(header_ref);
     let still = accessibility().use_reduced_motion();
     let background = show_unsaved_banner.then_some(if flash_banner { "var(--status-danger)" } else { "var(--background-primary)" });
     let hidden = || target! { "opacity" => if still { 1 } else { 0 } };
@@ -54,7 +56,7 @@ pub fn SettingsModalHeader(title: Node, show_unsaved_banner: bool, flash_banner:
         }
     };
     jsx! {
-        <div className={cx![layout_styles::desktopHeader, styles::headerTransition, drag_styles::nativeDragRegion]}
+        <div ref={header_ref} className={cx![layout_styles::desktopHeader, styles::headerTransition, drag_styles::nativeDragRegion]}
             style={style! { "transition-duration" => if still { "0ms" } else { "200ms" }, "background-color" => background }}
             data-flx="app.native-drag-region.native-drag-region-inner.native-drag-region">
             <AnimatePresence mode={PresenceMode::Wait}>{shown}</AnimatePresence>

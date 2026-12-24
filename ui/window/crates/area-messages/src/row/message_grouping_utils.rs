@@ -1,26 +1,24 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/messaging/utils/MessageGroupingUtils.ts
 
-use crate::pending::{is_user_marked_as_spammer, spam_override_version};
 use base::constants::channel_constants::{message_flags, message_types};
 use base::time::is_same_day;
 use base::{Id, Str};
 use state::user::date_formatting::get_formatted_full_date;
-use state::{relationships, users, Message};
+use state::{relationships, users, Message, User};
 use std::rc::Rc;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum ChannelStreamType {
     Message,
     MessageGroupBlocked,
-    MessageGroupIgnored,
     MessageGroupSpammer,
     Divider,
 }
 
 impl ChannelStreamType {
     pub fn is_collapsed_group(self) -> bool {
-        matches!(self, Self::MessageGroupBlocked | Self::MessageGroupIgnored | Self::MessageGroupSpammer)
+        matches!(self, Self::MessageGroupBlocked | Self::MessageGroupSpammer)
     }
 }
 
@@ -132,10 +130,16 @@ pub fn is_new_message_group(previous: Option<&Message>, current: &Message) -> bo
     }
 }
 
+/// `LocalUserSpamOverride.isUserMarkedAsSpammer`. Own marks are a tool for Fluxer's developers, which Relay does not have.
+pub fn is_user_marked_as_spammer(user: &User) -> bool {
+    use base::constants::user_constants::public_user_flags::SPAMMER;
+    user.flags as u64 & SPAMMER as u64 != 0
+}
+
 /// Changes when messages may fold or unfold for another reason than themselves.
 pub fn get_collapsed_group_version() -> String {
     let blocked: Vec<String> = relationships().blocked_user_ids().iter().map(Id::to_string).collect();
-    format!("{}:{}", spam_override_version(), blocked.join(","))
+    blocked.join(",")
 }
 
 pub fn get_collapsed_group_type(message: &Message, treat_spam: bool) -> Option<ChannelStreamType> {

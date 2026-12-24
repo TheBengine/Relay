@@ -224,35 +224,10 @@ fn build_permission_spec(threads: bool, stages: bool) -> Vec<PermissionSpec> {
     specs
 }
 
-#[derive(Clone, Debug, PartialEq)]
-pub struct BotPermissionOption {
-    /// The permission's name in the source.
-    pub id: &'static str,
-    pub label: Str,
-}
-
-pub fn get_permission_flag_by_key(key: &str) -> Option<P> {
-    P::NAMED.iter().find(|(name, _)| *name == key).map(|(_, flag)| *flag)
-}
-
-pub fn get_all_bot_permissions(threads: bool, stages: bool) -> Vec<BotPermissionOption> {
-    let entries = generate_permission_spec(threads, stages, true).into_iter().flat_map(|spec| spec.permissions);
-    let option = |entry: PermissionEntry| {
-        let (id, _) = P::NAMED.iter().find(|(_, flag)| *flag == entry.flag)?;
-        Some(BotPermissionOption { id, label: entry.title })
-    };
-    entries.filter_map(option).collect()
-}
-
 pub fn format_permission_label(permission: P, prefer_channel_singular: bool) -> Str {
     let channel = prefer_channel_singular && permission == P::MANAGE_CHANNELS;
     let scope = if channel { PermissionScope::Channel } else { PermissionScope::Guild };
     get_permission_title_descriptor(permission, scope).unwrap_or_else(|| tr!("Unknown permission"))
-}
-
-pub fn format_bot_permissions_query(permissions: &[Str]) -> String {
-    let flags = permissions.iter().filter_map(|key| get_permission_flag_by_key(key));
-    flags.fold(P::NONE, |all, flag| all | flag).to_string()
 }
 
 #[cfg(test)]
@@ -278,6 +253,5 @@ mod tests {
             [vec![P::VIEW_CHANNEL], vec![P::SEND_MESSAGES], vec![P::CONNECT, P::STREAM]]
         );
         assert_eq!(flags(generate_permission_spec(true, true, true)).concat().len(), RELAY_ROLE_EDITOR.len());
-        assert_eq!(format_bot_permissions_query(&["KICK_MEMBERS".into(), "?".into()]), "2");
     }
 }

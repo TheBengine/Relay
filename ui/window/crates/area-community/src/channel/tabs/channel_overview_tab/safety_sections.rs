@@ -8,7 +8,7 @@ use super::shared::FormInputs;
 use base::constants::guild_constants::{content_warning_level, CONTENT_WARNING_TEXT_MAX_LENGTH};
 use base::tr;
 use css::SafetySettings as styles;
-use state::channel::content_warning_utils::{
+use state::messaging::content_warning_utils::{
     get_default_content_warning_text, get_effective_channel_content_warning, resolve_effective_channel_mature_content, EffectiveSource,
 };
 use state::{channels, guilds, Channel};

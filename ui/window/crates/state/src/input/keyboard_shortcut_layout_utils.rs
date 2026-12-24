@@ -34,16 +34,6 @@ const NON_NUMPAD_PRINTABLE_LAYOUT_CODES: [&str; 50] = [
     "KeyC", "KeyV", "KeyB", "KeyN", "KeyM", "Comma", "Period", "Slash", "IntlBackslash", "IntlRo", "IntlYen",
 ];
 
-/// `keyCombosEqual`
-pub fn key_combos_equal(a: &KeyCombo, b: &KeyCombo) -> bool {
-    let plain = |combo: &KeyCombo| KeyCombo {
-        global: combo.global.filter(|on| *on),
-        enabled: combo.enabled.filter(|on| *on),
-        ..combo.clone()
-    };
-    plain(a) == plain(b)
-}
-
 pub struct KeyboardLayoutDefaultCombos {
     pub keyboard_shortcuts_overlay: KeyCombo,
     pub start_dm_call: KeyCombo,

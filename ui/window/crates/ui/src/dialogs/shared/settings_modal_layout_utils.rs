@@ -3,9 +3,10 @@
 
 //! The keys of the menu in a settings window: a tree of tabs, one of which shows its parts.
 
+use ui_base::accessibility::focus_without_scrolling;
 use crate::tabs::tab_keyboard_navigation::{get_next_tab_index, get_tab_navigation_direction, TabListOrientation};
 use view::prelude::*;
-use web::{Element, FocusOptions, HtmlInputElement, ScrollIntoViewOptions, ScrollLogicalPosition};
+use web::{Element, HtmlInputElement, ScrollIntoViewOptions, ScrollLogicalPosition};
 
 /// The tab whose parts show. `None`: this menu has no such tabs.
 #[derive(Clone, Copy, PartialEq, Default)]
@@ -88,9 +89,7 @@ pub fn sync_sidebar_tab_stops(list: Option<&HtmlElement>, preferred: Option<&Htm
 
 fn move_focus_to_item(list: &HtmlElement, target: &HtmlElement) {
     sync_sidebar_tab_stops(Some(list), Some(target));
-    let how = FocusOptions::new();
-    how.set_prevent_scroll(true);
-    let _ = target.focus_with_options(&how);
+    focus_without_scrolling(&target);
     let nearest = ScrollIntoViewOptions::new();
     nearest.set_block(ScrollLogicalPosition::Nearest);
     nearest.set_inline(ScrollLogicalPosition::Nearest);

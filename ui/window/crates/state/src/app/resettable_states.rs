@@ -35,9 +35,3 @@ pub fn reset_all() {
         }
     });
 }
-
-/// `reason`: `logout` or `account-switch`.
-pub fn prepare_for_account_transition(reason: &str) {
-    LOGGER.debug(format!("Resetting registered stores for account transition {reason}"));
-    reset_all();
-}

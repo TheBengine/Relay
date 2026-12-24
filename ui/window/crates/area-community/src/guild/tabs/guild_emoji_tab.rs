@@ -12,7 +12,7 @@ use css::GuildEmojiTab as styles;
 use icons::{MagnifyingGlassIcon, WarningCircleIcon, Weight};
 use shared::expressions::emoji_list_item::{EmojiListHeader, EmojiListItem};
 use shared::expressions::file_picker::open_file_picker;
-use shared::match_sorter::match_sorter;
+use base::match_sorter::match_texts;
 use state::guilds;
 use std::rc::Rc;
 use ui::components::form::Input;
@@ -51,7 +51,7 @@ pub fn GuildEmojiTab(guild_id: Id) -> Node {
     let query = search_query.get();
     let all = list.get();
     let count = all.len();
-    let found = if query.is_empty() { all } else { match_sorter(all, &query, |emoji| vec![emoji.name.clone()]) };
+    let found = if query.is_empty() { all } else { match_texts(all, &query, |emoji| vec![emoji.name.clone()]) };
     let nothing_found = !query.is_empty() && found.is_empty();
     let has_found = !found.is_empty();
     let (animated, still): (Vec<Emoji>, Vec<Emoji>) = found.into_iter().partition(|emoji| emoji.animated);

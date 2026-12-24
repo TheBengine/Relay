@@ -2,7 +2,7 @@
 // From fluxer_app/src/features/user/commands/UserProfileCommands.tsx
 
 use crate::app::endpoints;
-use crate::slots::{UserProfileWindow, CLOSE_USER_PROFILES, USER_PROFILE};
+use crate::slots::{UserProfileWindow, USER_PROFILE};
 use crate::user::profile::Profile;
 use crate::user::profile_utils::warm_profile_badge_images;
 use crate::{initialization, user_profile, users};
@@ -103,12 +103,6 @@ pub async fn preview_badges(settings: &ProfileBadgePreviewRequest, signal: Optio
     request.send().await
 }
 
-pub fn invalidate(user_id: Id, guild_id: Option<Id>) {
-    LOGGER.debug(format!("Invalidating cached profile for user {user_id}{}", profile_scope(guild_id)));
-    user_profile().handle_profile_invalidate(user_id, guild_id);
-    PENDING_REQUESTS.with_borrow_mut(|requests| requests.remove(&build_key(user_id, guild_id)));
-}
-
 pub fn clear_current_user_profiles() {
     LOGGER.debug("Clearing cached profiles for current user");
     user_profile().handle_profiles_clear();
@@ -121,10 +115,6 @@ pub fn can_open_user_profile_surface() -> bool {
     host::session::session().token().is_some()
         && host::gateway::connection().connected.get()
         && initialization().can_navigate_to_protected_routes()
-}
-
-pub fn close_user_profile_surfaces() {
-    CLOSE_USER_PROFILES.call(());
 }
 
 pub fn open_user_profile(user_id: Id, guild_id: Option<Id>, auto_focus_note: bool) -> bool {

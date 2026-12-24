@@ -4,7 +4,8 @@
 use super::forum_media::{first_media, is_visual_attachment, shows_spoilers};
 use super::forum_post_context_menu::open_forum_post_context_menu;
 use super::forum_post_list::is_pinned_post;
-use super::forum_tag_pill::{ForumEmoji, ForumTagPill};
+use super::forum_tag_pill::ForumTagPill;
+use shared::forum_emoji::ForumEmoji;
 use crate::threads::prevent_shift_selection;
 use base::Permissions;
 use base::wire::{self, Field, ReactionEmoji};

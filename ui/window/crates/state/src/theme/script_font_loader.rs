@@ -109,17 +109,6 @@ pub fn note_text(text: &str) {
     }
 }
 
-/// `None` is the language of the page.
-pub fn note_locale(language: Option<&str>) {
-    let chunk = match language {
-        Some(language) => cjk_chunk_for_language(language),
-        None => cjk_chunk_for_language(&document_language()),
-    };
-    if let Some(chunk) = chunk {
-        request(chunk);
-    }
-}
-
 /// A second after the start, when there is time for it.
 pub fn schedule_non_latin_script_faces() {
     view::spawn(async {

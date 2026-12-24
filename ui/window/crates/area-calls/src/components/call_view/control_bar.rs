@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/voice/components/{VoiceControlBar.tsx, VoiceControlBarStateMachine.ts}, without stages and phones
 
-use crate::awaiting::{open_control_menu, open_screen_share_picker, ControlMenu};
+use crate::control_menus::{open_control_menu, open_screen_share_picker, ControlMenu};
 use crate::commands::voice_state_commands;
 use crate::components::local_participant_controls::{is_camera_user_cap_blocked, may_stream, VOICE_CHANNEL_CAMERA_USER_LIMIT};
 use crate::engine::connection::{connection, DisconnectReason};

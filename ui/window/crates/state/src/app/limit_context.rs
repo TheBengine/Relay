@@ -44,18 +44,3 @@ fn get_guild_features(guild_id: Option<Option<Id>>) -> Vec<Str> {
     guild.map(|guild| without_empty(&guild.features)).unwrap_or_default()
 }
 
-pub fn premium() -> LimitContext {
-    LimitContext { traits: vec!["premium".into()], guild_features: Vec::new() }
-}
-
-pub fn stock() -> LimitContext {
-    premium()
-}
-
-pub fn free() -> LimitContext {
-    LimitContext::default()
-}
-
-pub fn restricted() -> LimitContext {
-    free()
-}

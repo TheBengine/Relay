@@ -5,7 +5,7 @@ use super::compact_message_layout::{CompactAuthorPrefix, CompactMessageLayout};
 use super::message_avatar::MessageAvatar;
 use super::message_username::MessageUsername;
 use super::message_view_context::MESSAGE_VIEW_CONTEXT;
-use super::timestamp_with_tooltip::TimestampWithTooltip;
+use shared::timestamp_with_tooltip::TimestampWithTooltip;
 use base::tr;
 use css::{Markup as markup, Message as styles};
 use icons::WarningCircleIcon;

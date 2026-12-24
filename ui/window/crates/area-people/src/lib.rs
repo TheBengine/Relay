@@ -3,11 +3,11 @@
 //! P3: friends, direct messages, member lists.
 
 /// The list of direct messages, the friends page, a direct conversation.
-pub mod direct_message;
+mod direct_message;
 /// Groups: their avatar, menus and windows, and the menu of a direct conversation.
-pub mod group;
+mod group;
 /// Members beside a channel and on the Members page.
-pub mod members;
+mod members;
 
 /// Fills the slots this area owns. Runs once, before anything is drawn.
 pub fn register() {

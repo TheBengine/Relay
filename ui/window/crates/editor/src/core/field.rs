@@ -8,9 +8,8 @@ use super::commands::off_all;
 use super::editor::Editor;
 use super::node::{Paragraph, ROOT};
 use super::update::UpdateOptions;
-use super::update::{self, tag};
+use super::update::tag;
 use super::theme::Theme;
-use super::node::Key;
 use view::prelude::*;
 
 /// `<LexicalComposer>`: the field for as long as the component is shown. `fill` writes the first text.
@@ -20,17 +19,6 @@ pub fn use_editor(theme: Theme, editable: bool, fill: impl FnOnce() + 'static) -
         editor.update_with(UpdateOptions::tag(tag::HISTORY_MERGE), fill);
         editor
     })
-}
-
-/// `initialEditorState: undefined`
-pub fn empty_paragraph() {
-    if ROOT.first_child().is_none() {
-        let paragraph = Key::paragraph();
-        ROOT.append(&[paragraph]);
-        if update::selection().is_some() {
-            paragraph.select_end();
-        }
-    }
 }
 
 fn use_editable(editor: &Editor) -> bool {

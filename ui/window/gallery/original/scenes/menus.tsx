@@ -3,12 +3,11 @@ import {CheckboxItem, ContextMenu, MenuGroupLabel, MenuItem as PlainItem, SubMen
 import * as MenuIcons from '@app/features/ui/action_menu/ContextMenuIcons';
 import {DataMenuRenderer} from '@app/features/ui/action_menu/DataMenuRenderer';
 import {MenuGroup} from '@app/features/ui/action_menu/MenuGroup';
-import {MenuGroups} from '@app/features/ui/action_menu/MenuGroups';
 import {MenuItem} from '@app/features/ui/action_menu/MenuItem';
 import {MenuItemRadio} from '@app/features/ui/action_menu/MenuItemRadio';
 import {MenuItemSlider} from '@app/features/ui/action_menu/MenuItemSlider';
 import {SearchProviderContextMenuItems} from '@app/features/ui/action_menu/items/SearchProviderMenuItems';
-import {buildSearchProviderSheetItems, getSearchProviderMenuState} from '@app/features/ui/action_menu/items/SearchProviderMenuUtils';
+import {getSearchProviderMenuState} from '@app/features/ui/action_menu/items/SearchProviderMenuUtils';
 import * as ContextMenuCommands from '@app/features/ui/commands/ContextMenuCommands';
 import {useContextMenuTrigger} from '@app/features/ui/hooks/useContextMenuTrigger';
 import LayerManager from '@app/features/ui/state/LayerManager';
@@ -89,14 +88,11 @@ const Ticks = () => {
 				<CheckboxItem checked disabled onCheckedChange={() => log('off')}>Fixed</CheckboxItem>
 				<CheckboxItem checked={false} closeOnChange onCheckedChange={(v) => log(`last ${v}`)}>Close after</CheckboxItem>
 			</MenuGroup>
-			<MenuGroups>
 				<MenuGroup>
 					{['all', 'mentions', 'none'].map((v) => <MenuItemRadio key={v} selected={pick === v} onSelect={() => { log(v); setPick(v); }}>{v}</MenuItemRadio>)}
 					<MenuItemRadio selected={false} disabled label="Not this" onSelect={() => log('off')} />
 					<MenuItemRadio selected={false} icon={<BellIcon size={16} />} closeOnSelect onSelect={() => log('bell')}>Bell</MenuItemRadio>
 				</MenuGroup>
-				<p>Left out</p>
-			</MenuGroups>
 		</>
 	);
 };
@@ -144,12 +140,9 @@ const Commands = () => {
 			<button id="own" type="button" className={isOpen ? 'open' : ''} onClick={(e) => ContextMenuCommands.openFromEvent(e, plain, withTracking())}>Own</button>
 			<div style={{display: 'flex', gap: 100, margin: '200px 250px 0'}}>
 				<button id="below" type="button" onClick={(e) => ContextMenuCommands.openFromElementBottomRight(e, plain)}>Below</button>
-				<button id="above-right" type="button" onClick={(e) => ContextMenuCommands.openAboveElementBottomRight(e, plain)}>Above</button>
-				<button id="above-left" type="button" onClick={(e) => ContextMenuCommands.openAboveElementBottomLeft(e, plain, {gutter: 20})}>Above</button>
 				<button id="beside" type="button" onClick={(e) => ContextMenuCommands.openFromElementLeftStart(e, plain)}>Beside</button>
 			</div>
 			<button id="centre" type="button" onClick={(e) => ContextMenuCommands.openForElement(e.currentTarget, plain, {config: {onClose: () => log('centre closed')}})}>Centre</button>
-			<button id="point" type="button" onClick={() => ContextMenuCommands.openAtPoint({x: 300, y: 300}, plain, {returnFocus: false, onBackdropMouseDown: () => { log('backdrop'); return true; }})}>Point</button>
 			<button id="soon" type="button" onClick={() => setTimeout(() => ContextMenuCommands.close(), 700)}>Soon</button>
 			<ContextMenu />
 		</>
@@ -209,7 +202,6 @@ scene('menus/search', () => (
 			<>
 				<MenuGroup><SearchProviderContextMenuItems state={some} {...search} /></MenuGroup>
 				<MenuGroup><SearchProviderContextMenuItems state={noDefault} {...search} /></MenuGroup>
-				<DataMenuRenderer groups={[{items: [...buildSearchProviderSheetItems(some, {...search, defaultSubtext: 'Default'}), ...buildSearchProviderSheetItems(noDefault, {...search, defaultSubtext: 'Default'})]}]} />
 			</>
 		)}
 	/>

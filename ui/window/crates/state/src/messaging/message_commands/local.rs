@@ -65,11 +65,6 @@ pub fn create_optimistic(channel_id: Id, message: &wire::Message) {
     messaging_messages().handle_incoming_message(channel_id, message);
 }
 
-pub fn create_local(channel_id: Id, message: &wire::Message) -> bool {
-    LOGGER.debug(format!("Creating local message in channel {channel_id}"));
-    messaging_messages().handle_local_message(channel_id, message)
-}
-
 pub fn delete_optimistic(channel_id: Id, message_id: Id) {
     LOGGER.debug(format!("Deleting optimistic message {message_id} in channel {channel_id}"));
     messaging_messages().handle_message_delete(message_id, channel_id);

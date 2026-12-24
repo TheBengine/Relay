@@ -190,14 +190,16 @@ impl WindowFocusInteractionGuard {
         }
         guard.was_blurred.set(false);
     }
-
-    pub fn clear_activation_guard(&self) {
-        self.guard.clear();
-    }
 }
 impl Drop for WindowFocusInteractionGuard {
     fn drop(&mut self) {
         let _ = self.guard.root.class_list().remove_1(WINDOW_FOCUSED_CLASS);
         self.guard.clear();
     }
+}
+
+/// Moving pictures stand still while the window is hidden or not in front.
+pub fn get_animated_media_playback_allowed() -> bool {
+    let document = dom::document();
+    !document.hidden() && (document.has_focus().unwrap_or(true) || is_unfocused_fully_interactive())
 }

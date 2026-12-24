@@ -27,10 +27,7 @@ pub fn use_window_event_listeners() {
         let (page, document) = (dom::window(), dom::document());
         let guard = Rc::new(WindowFocusInteractionGuard::new(&page));
         guard.set_focused(has_focus());
-        let sync_visible = || window().set_visible(!dom::document().hidden());
         focused(has_focus());
-        sync_visible();
-        window().update_size();
         // `useActivityRecorder`
         let last_activity = Rc::new(Cell::new(0.0));
         let record = move |force: bool| {
@@ -66,8 +63,6 @@ pub fn use_window_event_listeners() {
         activity.extend([
             Listener::new(&page, "focus", focus),
             Listener::new(&page, "blur", blur),
-            Listener::new(&page, "resize", |_: web::Event| window().update_size()),
-            Listener::new(&document, "visibilitychange", move |_: web::Event| sync_visible()),
             Listener::with(&document, "touchstart", active, prevent_pinch_zoom),
             Listener::with(&document, "touchmove", active, prevent_pinch_zoom),
         ]);

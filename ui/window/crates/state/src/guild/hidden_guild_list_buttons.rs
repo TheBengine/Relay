@@ -11,28 +11,8 @@ pub struct HiddenGuildListButtonsStore {
 }
 
 impl HiddenGuildListButtonsStore {
-    pub fn download_button_hidden(&self) -> bool {
-        self.download_button_hidden.get()
-    }
-
     pub fn help_button_hidden(&self) -> bool {
         self.help_button_hidden.get()
-    }
-
-    pub fn hide_download_button(&self) {
-        self.download_button_hidden.set(true);
-    }
-
-    pub fn show_download_button(&self) {
-        self.download_button_hidden.set(false);
-    }
-
-    pub fn hide_help_button(&self) {
-        self.help_button_hidden.set(true);
-    }
-
-    pub fn show_help_button(&self) {
-        self.help_button_hidden.set(false);
     }
 }
 

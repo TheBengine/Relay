@@ -6,7 +6,7 @@ use super::nagbar::Nagbar;
 use super::nagbar_button::NagbarButton;
 use super::nagbar_content::NagbarContent;
 use super::nagbar_tones;
-use crate::awaiting::user_area::open_in_app_or_external_url;
+use crate::stores::user_area::open_in_app_or_external_url;
 use base::tr;
 use view::prelude::*;
 

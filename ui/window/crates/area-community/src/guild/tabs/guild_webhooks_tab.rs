@@ -8,7 +8,7 @@ use crate::webhook::webhook_list_item::{webhook_channels, WebhookList};
 use base::{texts, tr, Id, Permissions};
 use css::GuildWebhooksTab as styles;
 use icons::{RobotIcon, WarningCircleIcon};
-use shared::match_sorter::compare;
+use base::match_sorter::locale_compare;
 use state::guild::webhook_commands;
 use state::guild::webhooks::FetchStatus;
 use state::permissions::permission::On;
@@ -43,7 +43,7 @@ pub fn GuildWebhooksTab(guild_id: Id) -> Node {
     });
     let updates = Rc::new(use_webhook_updates(TAB, can_manage, found.clone()));
     found.retain(|webhook| !webhook.is_channel_follower());
-    found.sort_by(|a, b| compare(&channel_name(a.channel_id), &channel_name(b.channel_id)).then_with(|| compare(&a.name, &b.name)));
+    found.sort_by(|a, b| locale_compare(&channel_name(a.channel_id), &channel_name(b.channel_id)).then_with(|| locale_compare(&a.name, &b.name)));
     let list = match status {
         FetchStatus::Pending => jsx! {
             <div className={styles::spinnerContainer} data-flx="guild.guild-tabs.guild-webhooks-tab.spinner-container">

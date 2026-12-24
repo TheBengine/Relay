@@ -16,6 +16,7 @@ Fluxer root) and this folder goes away.
 | `0006-no-reverse-search-on-local-pictures.patch` | `features/ui/action_menu/items/ReverseImageSearchMenuItems.tsx`, `features/ui/action_menu/items/SearchMenuData.tsx` | "Reverse image search" is left out for pictures served from the window's own local address (decrypted files), which a search engine cannot open. A link preview's picture keeps it: its link is the public one. |
 | `0007-one-queue-per-conversation.patch` | `features/messaging/state/MessageQueue.tsx` | Fluxer sends all messages through one line of at most five. Relay's core holds a message while its server is away or its keys are being set up, and sends it by itself afterwards. Each conversation gets its own line, so a waiting message does not hold back the others, and it has room for 50. |
 | `0008-polls-need-two-answers.patch` | `features/messaging/hooks/usePollDraft.ts`, `features/messaging/components/modals/poll/PollForm.tsx` | A Relay poll has 2 to 10 answers and no two alike. Fluxer's form accepts a single one; the bridge would refuse it after the form had closed. The form says so instead. ("Create poll" itself is offered because the bridge answers `GET /experiments`, `messaging::polls::rollout`.) |
+| `0009-ask-again-after-a-new-session.patch` | `features/messaging/commands/MessageCommands.tsx` | When Relay starts, the window asks for the open channel and may get a new session before the answer. Fluxer then clears the messages and asks again, but let the old request stand in for the new one, and threw its answer away. The channel then stayed empty until the next new session, also for new messages. `ui/fluxer/relay/messaging/RunningFetches.ts` keeps the two apart. |
 
 Not patched, on purpose:
 
@@ -31,6 +32,7 @@ New TypeScript of ours in `ui/fluxer/relay/messaging/` (copied to
 `RelayClips.ts` (voice message recording), `RelayMessaging.ts` (MobX store for
 send waits and the community's encryption standing, fed by the events
 `messaging.sendWait` and `messaging.protection`), `RelayProtectionMark.tsx`,
-`RelayComposerNotices.tsx` and `RelayMessaging.module.css`. They use
+`RelayComposerNotices.tsx`, `RelayMessaging.module.css` and
+`RunningFetches.ts` (which requests for messages are still running). They use
 `@app/relay/host/RelayHost` and `@app/relay/screens` from the Relay-only
 features branch.

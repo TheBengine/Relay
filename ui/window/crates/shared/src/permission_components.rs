@@ -3,6 +3,7 @@
 
 //! The switches of a role and the allow and deny buttons of a channel rule. A Relay rule has no "inherit".
 
+pub use crate::role_color::{get_role_color, get_role_swatch_color, DEFAULT_ROLE_COLOR_HEX};
 use base::{tr, Id, Permissions};
 use css::PermissionComponents as styles;
 use icons::{CheckIcon, Weight, XIcon};
@@ -226,16 +227,6 @@ pub fn PermissionRoleCategory(
             </div>
         </div>
     }
-}
-
-pub const DEFAULT_ROLE_COLOR_HEX: &str = "#99aab5";
-
-pub fn get_role_color(color: u32) -> String {
-    format!("#{color:06x}")
-}
-
-pub fn get_role_swatch_color(color: u32) -> String {
-    if color == 0 { DEFAULT_ROLE_COLOR_HEX.into() } else { get_role_color(color) }
 }
 
 /// The highest first; `of` gives the number and position of one.

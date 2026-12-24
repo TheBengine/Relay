@@ -14,7 +14,7 @@ mod tests;
 mod viewport;
 
 pub use restore::boot_state_restore;
-pub use reveal::{after_boot_reveal, frame_composer, is_boot_reveal_held, register_frame_composer, release_boot_reveal, FrameComposer};
+pub use reveal::{after_boot_reveal, frame_composer, register_frame_composer, release_boot_reveal, FrameComposer};
 pub use viewport::{channel_viewport, take_restored_scroll, ChannelViewport, RestoredScroll};
 
 use crate::member::member_sidebar::{BootStateMemberList, MemberListRow};
@@ -22,7 +22,6 @@ use crate::messaging::channel_messages::{ChannelMessages, LoadCompleteOptions};
 use crate::messaging::message_member_load_utils::collect_message_model_guild_member_user_ids;
 use crate::messaging::message_references::MessageReferenceState;
 use crate::read_state::read_states_shared::{BootStateUnreadBoundary, BootStateUnreadView};
-#[allow(unused_imports)] // a store's own method goes first
 use crate::*;
 use base::constants::channel_constants::message_states;
 use base::wire::{self, Field, ProfileWire};

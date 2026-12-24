@@ -3,7 +3,7 @@
 //! No text from somebody else may stop the window.
 
 use base::random_text::survives;
-use base::text::{byte_of_utf16, decode_uri_component, encode_uri_component, utf16_len, utf16_of_byte, utf16_slice, utf16_truncate};
+use base::text::{byte_of_utf16, decode_uri_component, encode_uri_component, utf16_len, utf16_slice, utf16_truncate};
 use base::unicode_emojis::{shortcode_prefix, to_code_points, unicode_emojis, UnicodeEmojis};
 use base::wire::When;
 
@@ -16,8 +16,6 @@ fn emojis_in_any_text() {
         shortcode_prefix(text);
         emojis.emoticon_prefix(text);
         emojis.normalize_name_to_surrogate(text);
-        emojis.shortcode_text_to_surrogates(text);
-        emojis.surrogate_text_to_shortcodes(text);
         let at = byte_of_utf16(text, random.below(utf16_len(text) + 3));
         UnicodeEmojis::is_inside_regional_indicator_pair(text, at);
         emojis.match_surrogates(text, at);
@@ -30,7 +28,6 @@ fn places_in_any_text() {
         let (from, to) = (random.below(utf16_len(text) + 3), random.below(utf16_len(text) + 3));
         utf16_slice(text, from, to);
         utf16_truncate(text, to);
-        utf16_of_byte(text, byte_of_utf16(text, from));
         assert_eq!(decode_uri_component(&encode_uri_component(text)).as_deref(), Some(text));
         decode_uri_component(text);
     });

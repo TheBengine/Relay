@@ -5,7 +5,7 @@ use super::picker_row_layout::PICKER_CATEGORY_HEADER_HEIGHT;
 use super::picker_rows::PickerHeaderRow;
 use css::EmojiPicker as styles;
 use icons::{CaretDownIcon, ClockIcon, StarIcon, Weight};
-use shared::guild_icon::GuildIcon;
+use shared::avatars::GuildIcon;
 use state::guilds;
 use ui_base::theme::rem_from_px;
 use view::prelude::*;

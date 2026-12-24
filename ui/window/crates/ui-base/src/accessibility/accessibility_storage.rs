@@ -10,7 +10,6 @@ use view::prelude::*;
 
 pub const ZOOM_LEVEL_MIN: f64 = 0.5;
 pub const ZOOM_LEVEL_MAX: f64 = 2.0;
-pub const ZOOM_LEVEL_MARKERS: [f64; 7] = [0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0];
 const ZOOM_KEYBOARD_STEP_PCT: f64 = 10.0;
 
 pub const ZOOM_KEY: &str = "Accessibility:zoomLevel";

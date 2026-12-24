@@ -57,11 +57,6 @@ fn add(ids: &Obs<Vec<Id>>, id: Id) {
         ids.update(|ids| ids.push(id));
     }
 }
-fn remove(ids: &Obs<Vec<Id>>, id: Id) {
-    if rx::untracked(|| ids.with(|ids| ids.contains(&id))) {
-        ids.update(|ids| ids.retain(|known| *known != id));
-    }
-}
 
 impl GuildMatureContentAgreeStore {
     pub fn agree_to_channel(&'static self, channel_id: Id) {
@@ -90,21 +85,6 @@ impl GuildMatureContentAgreeStore {
 
     pub fn agree_to_guild(&self, guild_id: Id) {
         add(&self.agreed_guild_ids, guild_id);
-    }
-
-    pub fn revoke_channel(&self, channel_id: Id) {
-        rx::batch(|| {
-            remove(&self.local_agreed_channel_ids, channel_id);
-            remove(&self.agreed_channel_ids, channel_id);
-        });
-    }
-
-    pub fn revoke_category(&self, category_id: Id) {
-        remove(&self.agreed_category_ids, category_id);
-    }
-
-    pub fn revoke_guild(&self, guild_id: Id) {
-        remove(&self.agreed_guild_ids, guild_id);
     }
 
     pub fn has_agreed_to_channel(&self, channel_id: Id) -> bool {

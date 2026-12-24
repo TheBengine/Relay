@@ -3,7 +3,7 @@
 
 use super::{modal, ModalSize};
 use crate::commands::modal_commands;
-use crate::utils::use_element_overflow::{use_element_overflow, OverflowAxis};
+use ui_base::hooks::{use_element_overflow, OverflowAxis};
 use crate::utils::Work;
 use crate::{Button, ButtonVariant};
 use base::{texts, tr};
@@ -21,8 +21,6 @@ pub fn ConfirmModal(
     title: Node,
     description: Node,
     /// The message this is about, drawn by the caller.
-    // TODO: the source draws it itself from a message record, with the stores of messages and channels
-    // (Channels, area-messages' Message): previewContext LIST_POPOUT, removeTopSpacing and the behaviorOverrides there.
     message_preview: Node,
     primary_text: Node,
     #[default(ButtonVariant::Primary)] primary_variant: ButtonVariant,

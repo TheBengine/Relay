@@ -229,7 +229,7 @@ pub fn install() {
     rx::reaction(armed, |account_key, _| writer().arm(account_key.clone())).forever();
     let shown = || {
         let selected = selected_channel().current_channel_id();
-        let layers = (modal_commands::has_modal_open(), crate::awaiting::user_area::has_popouts_open(), context_menu().current().is_some());
+        let layers = (modal_commands::has_modal_open(), crate::stores::user_area::has_popouts_open(), context_menu().current().is_some());
         let scroll = selected.and_then(|id| dimension().channel(id)).map(|at| (at.scroll_top, at.scroll_height));
         (messaging_messages().version(), layers, screen_signature(), scroll.map(|(a, b)| (a as i64, b as i64)))
     };

@@ -4,8 +4,8 @@
 use super::guild_list_indicator::resolve_guild_list_indicator_bar_target;
 use super::use_guild_list_item_state::mention_count_aria;
 use super::voice_badge::{VoiceBadge, VoiceBadgeActivity};
-use crate::awaiting::rail_items::{
-    channel_unread_state, dm_display_name, group_dm_avatar, has_active_call, has_unread, is_dm_directly_muted,
+use crate::stores::rail_items::{
+    channel_unread_state, dm_display_name, group_dm_avatar_without_status, has_active_call, has_unread, is_dm_directly_muted,
     mention_count, nickname, open_context_menu_from_event, select_channel, use_hover, voice_channel_icon,
     voice_states_in_dm, AvatarStack, ChannelUnreadState, LongPressable, MentionBadgeAnimated, StatusAwareAvatar,
 };
@@ -134,7 +134,7 @@ fn ResolvedDMListItem(
     let indicator_exit =
         if reduced { indicator_target.clone() } else { ui_base::target! { "opacity" => 0, "height" => 0 } };
     let avatar = if is_group_dm {
-        group_dm_avatar(&channel, 44)
+        group_dm_avatar_without_status(&channel, 44)
     } else {
         jsx! {
             <>{recipient.map(|recipient| jsx! {

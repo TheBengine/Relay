@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/channel/components/channel_view/GuildChannelView.tsx (voice and stage channels) and useVoiceCallChromePinState.ts
 
+use shared::use_chrome_pin::use_chrome_pin;
 use super::guild_channel_chat_area::GuildChannelChatArea;
 use super::guild_channel_view::side_panel;
 use crate::list::ChannelMessages;
@@ -14,7 +15,6 @@ use state::slots::{self, ChannelCall, CompactCallSurface, StagePrejoin, VoiceCal
 use state::{channel_chat_reveal, permission, read_states, Channel, Guild};
 use std::rc::Rc;
 use ui::button::{Button, ButtonVariant};
-use ui::state::context_menu::context_menu;
 use ui_base::tooltip::Tooltip;
 use view::prelude::*;
 
@@ -58,18 +58,6 @@ fn VoiceChannelJoinEmptyState(channel: Rc<Channel>, on_join: Callback, submittin
             </div>
         </div>
     }
-}
-
-/// The header stays over a call while something of it is open.
-fn use_chrome_pin() -> (Ref<Option<HtmlElement>>, bool, Callback<bool>, Callback<bool>) {
-    let chrome = use_ref(|| None::<HtmlElement>);
-    let by_header = use_state(|| false);
-    let by_stream_info = use_state(|| false);
-    let target = context_menu().current().and_then(|menu| menu.target);
-    let by_menu = chrome.get().zip(target).is_some_and(|(chrome, target)| chrome.contains(Some(&target)));
-    let set_by_header = use_callback((), move |pinned: bool| by_header.set(pinned));
-    let set_by_stream_info = use_callback((), move |pinned: bool| by_stream_info.set(pinned));
-    (chrome, by_header.get() || by_stream_info.get() || by_menu, set_by_header, set_by_stream_info)
 }
 
 #[component]

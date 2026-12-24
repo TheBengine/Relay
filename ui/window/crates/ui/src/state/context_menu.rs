@@ -3,6 +3,7 @@
 
 //! The menu that is open now. A window has one at most.
 
+use ui_base::accessibility::focus_without_scrolling;
 use super::keyboard_mode;
 use ui_base::utils::pointer_activation_focus::should_restore_focus_to;
 use view::prelude::*;
@@ -126,9 +127,7 @@ impl ContextMenuState {
             if !focus.is_connected() {
                 return;
             }
-            let options = web::FocusOptions::new();
-            options.set_prevent_scroll(true);
-            let _ = focus.focus_with_options(&options);
+            focus_without_scrolling(&focus);
             if was_keyboard_mode {
                 keyboard_mode().enter(false);
             }

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/channel/components/ChannelMessages.tsx: which message of the column has the focus
 
+use ui_base::utils::js::now;
 use super::super::channel_message_focus_target::{
     resolve_bottommost_focusable_message_id, resolve_topmost_focusable_message_id, MessageFocusCandidate,
 };
@@ -26,10 +27,6 @@ pub struct ListFocus {
     last_message: Ref<Option<HtmlElement>>,
     last_tab_at: Ref<f64>,
     newest_after_jump: Ref<bool>,
-}
-
-fn now() -> f64 {
-    dom::window().performance().map_or(0.0, |clock| clock.now())
 }
 
 struct Visible {

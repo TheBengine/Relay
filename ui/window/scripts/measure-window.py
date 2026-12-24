@@ -83,8 +83,19 @@ def page_memory():
     return largest / 1e3
 
 
-def sign_in(steps, server):
+def first_start(page, note):
+    """Nothing is kept yet. By the page's own clock, from its first request."""
+    time.sleep(1)
+    load = trying.loading(page)
+    note("very first start, first words or pictures", load.get("first_words_or_pictures") or 0)
+    if load.get("wasm_bytes", 0) > 5e6:  # The present window has small ones too.
+        note("very first start, the program had arrived", load["wasm_here"])
+        note("size of the program, MB", load["wasm_bytes"] / 1e6)
+
+
+def sign_in(steps, server, note):
     steps.see("Continue as guest", 90)
+    first_start(steps.page, note)
     steps.click("Continue as guest")
     steps.click("Saved servers and other options")
     steps.click("Sign in to a server")
@@ -175,7 +186,7 @@ def run(options, note):
                     steps = Window(page, out)
                     try:
                         if number == 0:
-                            sign_in(steps, server)
+                            sign_in(steps, server, note)
                             time.sleep(8)  # Lets it write the kept picture and the account.
                         else:
                             steps.until("the page", lambda: page.evaluate("location.pathname.startsWith('/channels')"), 60)

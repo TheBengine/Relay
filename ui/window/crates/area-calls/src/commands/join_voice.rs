@@ -11,11 +11,6 @@ use ui::utils::work;
 use ui_base::accessibility::accessibility;
 use view::prelude::*;
 
-/// Followed while drawing: is this window on its way into that channel?
-pub fn is_voice_connection_pending(guild: Option<Id>, channel: Id) -> bool {
-    connection().with(|state| state.connecting && state.place() == Some(Place { guild, channel }))
-}
-
 pub fn start_connection(guild: Option<Id>, channel: Id, skip_confirm: bool, initial_viewer_stream_keys: Vec<Str>) {
     let state = untracked(|| connection().state());
     if state.place() == Some(Place { guild, channel }) && (state.connected || state.connecting) {

@@ -1,5 +1,5 @@
 import json, subprocess, sys, time, urllib.request, urllib.error, uuid, pathlib, os, shutil
-H=pathlib.Path(__file__).resolve().parent; W=os.environ.get('RW_HOME','/tmp/rw/kit'); B=W+'/bin/'; PW='Proof-Password-2026!'
+H=pathlib.Path(__file__).resolve().parent; W=os.environ.get('RW_HOME','/tmp/rw/kit'); B=os.environ.get('RIG_BIN',W+'/bin')+'/'; PW='Proof-Password-2026!'
 P0=int(os.environ.get('RIG_PORT','53100')); R=pathlib.Path(os.environ.get('RIG_DIR') or H/'run'); shutil.rmtree(R,ignore_errors=True); R.mkdir(parents=True)
 port=P0; base=f'http://127.0.0.1:{port}'
 import socket

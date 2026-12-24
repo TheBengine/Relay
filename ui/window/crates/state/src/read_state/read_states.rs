@@ -24,15 +24,12 @@ use std::rc::Rc;
 
 const LOGGER: Logger = Logger::new("ReadStates");
 
-type Listener = Rc<dyn Fn()>;
 
 #[derive(Default)]
 pub struct ReadStatesStore {
     states: RefCell<IndexMap<Id, Rc<ReadStateEntry>>>,
     archived_states: RefCell<IndexMap<Id, ArchivedReadState>>,
     mention_channels: RefCell<IndexSet<Id>>,
-    listeners: RefCell<Vec<(u32, Listener)>>,
-    last_listener: Cell<u32>,
     version: Obs<u32>,
     private_channel_version: Obs<u32>,
     has_pending_private_channel_change: Cell<bool>,
@@ -99,10 +96,6 @@ impl ReadStatesStore {
                 self.private_channel_version.set(self.private_channel_version.get_untracked().wrapping_add(1));
             }
         });
-        let listeners: Vec<Listener> = self.listeners.borrow().iter().map(|(_, listener)| listener.clone()).collect();
-        for listener in listeners {
-            listener();
-        }
     }
 
     fn suppress_version_bumps(&self, callback: impl FnOnce()) {
@@ -209,11 +202,6 @@ impl ReadStatesStore {
         true
     }
 
-    pub fn clear_all(&self) {
-        self.reset();
-        self.notify_change(Changed::Everything);
-    }
-
     fn reset(&self) {
         self.states.take();
         self.archived_states.take();
@@ -268,11 +256,6 @@ impl ReadStatesStore {
         self.unread_state(channel_id).is_some()
     }
 
-    pub fn get_private_channel_unread_count(&self, channel_id: Id) -> u32 {
-        self.private_channel_version.get();
-        self.unread_state(channel_id).map_or(0, |state| state.unread_count())
-    }
-
     pub fn get_private_channel_mention_count(&self, channel_id: Id) -> u32 {
         self.private_channel_version.get();
         self.mentioned_state(channel_id).map_or(0, |state| state.mention_count())
@@ -312,11 +295,6 @@ impl ReadStatesStore {
         self.states.borrow().keys().copied().collect()
     }
 
-    pub fn capture_mention_counts(&self) -> IndexMap<Id, u32> {
-        let states = self.states.borrow();
-        states.iter().filter(|(_, state)| state.mention_count() > 0).map(|(id, state)| (*id, state.mention_count())).collect()
-    }
-
     pub fn clear_sticky_unread(&self, channel_id: Id) {
         if let Some(state) = self.get_if_exists(channel_id) {
             state.clear_sticky_unread();
@@ -339,16 +317,6 @@ impl ReadStatesStore {
     pub fn get_last_pin_timestamp(&self, channel_id: Id) -> f64 {
         self.version.get();
         self.get_if_exists(channel_id).map_or(0.0, |state| state.last_pin_timestamp.get())
-    }
-
-    /// Calls at once and then after every change, until the answer is dropped or for good with `forever()`.
-    pub fn subscribe(&'static self, callback: impl Fn() + 'static) -> ReadStatesSubscription {
-        let id = self.last_listener.get().wrapping_add(1);
-        self.last_listener.set(id);
-        let callback: Listener = Rc::new(callback);
-        self.listeners.borrow_mut().push((id, callback.clone()));
-        callback();
-        ReadStatesSubscription(Some(id))
     }
 
     pub async fn flush_pending_acks(&'static self) {
@@ -446,20 +414,3 @@ impl ReadStatesStore {
     }
 }
 
-/// Of [`ReadStatesStore::subscribe`]; ends when it is dropped.
-#[must_use = "it ends when it is dropped"]
-pub struct ReadStatesSubscription(Option<u32>);
-
-impl ReadStatesSubscription {
-    pub fn forever(mut self) {
-        self.0 = None;
-    }
-}
-
-impl Drop for ReadStatesSubscription {
-    fn drop(&mut self) {
-        if let Some(id) = self.0 {
-            read_states().listeners.borrow_mut().retain(|(known, _)| *known != id);
-        }
-    }
-}

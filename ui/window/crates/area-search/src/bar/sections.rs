@@ -9,7 +9,7 @@ use crate::rules::search_privacy_utils::format_entry_for_streamer_mode;
 use base::{tr, Id};
 use css::MessageSearchBar as styles;
 use icons::{ClockIcon, FunnelIcon, Icon, IconRef, MagnifyingGlassIcon, TrashIcon, Weight};
-use shared::avatar::StatusAwareAvatar;
+use shared::avatars::StatusAwareAvatar;
 use state::user::nickname_utils::{format_user_tag_for_streamer_mode, get_nickname};
 use state::{slots, Channel, User};
 use std::rc::Rc;

@@ -4,7 +4,7 @@
 //! What Relay does not offer (`relayOffers`) is not here: deleting all own messages and copying ids.
 //! Nor is the line that opens the mute sheet, which phones have.
 
-use crate::group::awaiting::{show_generic_error_modal, toast_success};
+use crate::group::group_requests::{show_generic_error_modal, toast_success};
 use crate::group::close_dm_confirmation::show_close_dm_confirmation;
 use crate::group::edit_group_modal::open_edit_group;
 use crate::group::group_invites_modal::GroupInvitesModal;

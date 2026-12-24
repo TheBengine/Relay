@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/channel/components/alerts/CloseDMConfirmation.tsx and DMCloseFailedModal.tsx
 
-use super::awaiting::{show_generic_error_modal_later, toast_success};
+use super::group_requests::{show_generic_error_modal_later, toast_success};
 use base::{tr, Id};
 use host::log::Logger;
 use shared::confirm_modal::{ConfirmModal, Work};

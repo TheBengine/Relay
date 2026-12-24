@@ -45,20 +45,8 @@ fn numbered_categories(categories: impl IntoIterator<Item = FavoriteCategory>) -
 }
 
 impl FavoritesStore {
-    pub fn channels(&self) -> Rc<[FavoriteChannel]> {
-        self.channels.get()
-    }
-    pub fn categories(&self) -> Rc<[FavoriteCategory]> {
-        self.categories.get()
-    }
     pub fn hide_muted_channels(&self) -> bool {
         self.hide_muted_channels.get()
-    }
-    pub fn is_muted(&self) -> bool {
-        self.is_muted.get()
-    }
-    pub fn set_is_muted(&self, value: bool) {
-        self.is_muted.set(value);
     }
     pub fn has_any_favorites(&self) -> bool {
         self.channels.with(|channels| !channels.is_empty())

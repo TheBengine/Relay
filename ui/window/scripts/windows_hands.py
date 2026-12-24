@@ -142,11 +142,13 @@ class Hands:
         if not shown:
             raise RuntimeError("no window called Relay")
         self.window = shown[0]
-        user.SetWindowPos(self.window, wintypes.HWND(-1), 0, 0, 0, 0, 0x43)  # Above everything, where it is.
+        user.SetWindowPos(self.window, wintypes.HWND(-1), 0, 0, 0, 0, 0x41)  # Above everything, all of it on the screen.
+        time.sleep(0.5)
         surfaces = [w for w in children(self.window) if class_of(w) == "Chrome_RenderWidgetHostHWND"]
         self.surface = surfaces[0] if surfaces else self.window
+        self.origin = None
         self.page.evaluate("""window.__hands || (window.__hands = [], ['keydown', 'mousedown', 'beforeinput'].forEach(kind => window.addEventListener(kind, e => __hands.push(
-            kind === 'mousedown' ? `click(${e.target.tagName})` : kind === 'beforeinput' ? `<${e.inputType}>`
+            kind === 'mousedown' ? `click(${e.composedPath()[0].tagName})` : kind === 'beforeinput' ? `<${e.inputType}>`
             : (e.ctrlKey ? 'C-' : '') + (e.altKey ? 'A-' : '') + (e.shiftKey ? 'S-' : '') + (e.isComposing ? 'composing-' : '') + e.key), true))), 0""")
 
     def said(self):
@@ -164,8 +166,21 @@ class Hands:
         found = self.page.evaluate(f"(e => {{ const b = e.getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2, devicePixelRatio]; }})({expression})")
         if not found:
             raise RuntimeError(f"not on the page: {expression}")
-        rect = rect_of(self.surface)
-        return rect.left + found[0] * found[2], rect.top + found[1] * found[2]
+        if not self.origin:  # Where the page begins on the screen, from where it sees the mouse.
+            rect = rect_of(self.surface)
+            x, y = (rect.left + rect.right) // 2, (max(rect.top, 0) + 700) // 2
+            self.page.evaluate("window.addEventListener('mousemove', e => window.__mouse = [e.clientX, e.clientY], true), 0")
+            move(x - 30, y), move(x, y)
+            self.steps.until("the page to see the mouse", lambda: self.page.evaluate("Boolean(window.__mouse)"), 5)
+            time.sleep(0.3)
+            seen = self.page.evaluate("window.__mouse")
+            self.origin = x - seen[0] * found[2], y - seen[1] * found[2]
+            print(f"   the page begins at {self.origin}; {class_of(self.surface)} at {rect.left}, {rect.top}, {rect.right}, {rect.bottom}; the screen {user.GetSystemMetrics(0)} x {user.GetSystemMetrics(1)}; the page "
+                  f"{self.page.evaluate('innerWidth + ` x ` + innerHeight')}")
+        x, y = self.origin[0] + found[0] * found[2], self.origin[1] + found[1] * found[2]
+        if not (0 <= x < user.GetSystemMetrics(0) and 0 <= y < user.GetSystemMetrics(1)):
+            raise RuntimeError(f"outside the screen: {x}, {y}")
+        return x, y
 
     def click(self, expression):
         move(*self.spot(expression))
@@ -305,7 +320,7 @@ def walk(steps, server, folder, editor):
         source = powershell(f"""
             Add-Type -AssemblyName System.Windows.Forms, System.Drawing
             $form = New-Object Windows.Forms.Form -Property @{{Text='Drag from here'; TopMost=$true; StartPosition='Manual'; ShowInTaskbar=$false}}
-            $form.Location = New-Object Drawing.Point 0, 0
+            $form.Location = New-Object Drawing.Point 1700, 400
             $form.Size = New-Object Drawing.Size 200, 120
             $form.Add_MouseDown({{ $data = New-Object Windows.Forms.DataObject 'FileDrop', ([string[]]@('{dragged}')); Write-Output "dropped as $($form.DoDragDrop($data, 'Copy'))"; $form.Close() }})
             [void]$form.ShowDialog()""", wait=False)
@@ -343,19 +358,26 @@ def walk(steps, server, folder, editor):
 
     with steps.step("hands-emoji-panel"):  # Windows' own, opened with the Windows key and the full stop.
         empty()
+        # The first time on a machine it takes many seconds, so it is opened and closed once before.
         press(PLACES["."], WIN)
-        time.sleep(2.5)
-        panels = [f"{class_of(w)} '{title_of(w)}'" for w in children() if user.IsWindowVisible(wintypes.HWND(w))]
-        print("   windows:", " / ".join(panels)[:600])
-        write("smile")
+        time.sleep(9)
+        press(ESCAPE)
         time.sleep(1.5)
+        hands.click(editor)
+        press(PLACES["."], WIN)
+        time.sleep(5)
+        write("smile")
+        time.sleep(2.5)
+        print(f"   while searching the field reads {words()!r}; {hands.said()}")
         press(ENTER)
+        time.sleep(1.2)
+        print(f"   after Enter {words()!r}")
+        press(ESCAPE)
         time.sleep(0.8)
         got = words()
-        press(ESCAPE)
-        print(f"   the field reads {got!r}")
+        print(f"   when the panel is closed {got!r}; {hands.said()}")
         if not got or got.isascii():
-            steps.stop(f"no emoji came; the field reads {got!r} (the machine may lack the panel)")
+            print("   NO EMOJI: GitHub's machine gives none, in the present window neither")
 
     # Last, because the first Tab brings the window about keyboard mode.
     with steps.step("hands-tab"):

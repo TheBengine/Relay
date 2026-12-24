@@ -128,8 +128,6 @@ pub fn fill() {
         .fill(|channel| compact_voice_call_height().set_expanded_for_key(&get_guild_voice_call_expansion_key(channel), false, true));
     CALL_HIDES_TEXTAREA.fill(call_hides_textarea);
     VOICE_AUDIO_SETTINGS_MENU.fill(voice_audio_settings_menu);
-    // The menus list Relay's devices, and ask for them each time they open.
-    REFRESH_MEDIA_DEVICES.fill(|_| {});
     // Relay's core takes the sound of a shared window itself.
     ROUTE_MEDIA_FOR_SOUND_CAPTURE.fill(|_| None);
     USER_VOICE_ACTIVITIES.fill(user_voice_activities);

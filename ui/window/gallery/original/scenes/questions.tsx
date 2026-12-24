@@ -5,7 +5,6 @@ import {showExpressionCloneFailedModal} from '@app/features/app/components/alert
 import {FeatureTemporarilyDisabledModal} from '@app/features/app/components/alerts/FeatureTemporarilyDisabledModal';
 import {showGenericErrorModal} from '@app/features/app/components/alerts/GenericErrorModalCommands';
 import {RateLimitedConfirmModal} from '@app/features/app/components/alerts/RateLimitedConfirmModal';
-import {showVoiceMemberModerationFailedModal} from '@app/features/app/components/alerts/VoiceMemberModerationFailedModal';
 import {ConfirmModal} from '@app/features/app/components/dialogs/ConfirmModal';
 import {CopyLinkSection} from '@app/features/app/components/dialogs/shared/CopyLinkSection';
 import {SettingsTabContainer, SettingsTabContent, SettingsTabSection} from '@app/features/app/components/dialogs/shared/SettingsTabLayout';
@@ -55,7 +54,6 @@ scene('questions/alerts', () => (
 			category: all(['MISSING_PERMISSIONS', 'UNKNOWN_CHANNEL', 'RATE_LIMITED', 'X'], (e) => showChannelDeleteFailedModal(e, 'category')),
 			emoji: all(['MISSING_PERMISSIONS', 'MISSING_ACCESS', 'MAX_EMOJIS', 'UNKNOWN_STICKER', 'X'], (e) => showExpressionCloneFailedModal(e, 'emoji', 'Garden')),
 			sticker: all(['MAX_STICKERS', 'UNKNOWN_EMOJI', 'X'], (e) => showExpressionCloneFailedModal(e, 'sticker', 'Garden')),
-			voice: all(['MISSING_PERMISSIONS', 'USER_NOT_IN_VOICE', 'UNKNOWN_MEMBER', 'X'], (e) => showVoiceMemberModerationFailedModal(e, {id: 'fallback', message: 'Fallback'})),
 			dm: all(['NEW_CONVERSATIONS_LIMITED', 'CANNOT_SEND_MESSAGES_TO_USER', 'COMMUNITY_MEMBER_DMS_DISABLED', 'UNKNOWN_USER', 'RATE_LIMITED', 'MAX_GROUP_DM_RECIPIENTS', 'MAX_GROUP_DMS', 'X'], showDmActionErrorModal),
 			'dm-said': () => { showDmActionErrorModal(error('COMMUNITY_MEMBER_DMS_DISABLED', 'Said by the server')); showDmActionErrorModal(error('UNKNOWN_USER', 'Not shown')); },
 		}}

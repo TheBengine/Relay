@@ -2,7 +2,7 @@
 // From fluxer_app/src/features/app/components/layout/sidebar_nav/AddGuildButton.tsx
 
 use super::guild_list_action_button::GuildListActionButton;
-use crate::awaiting::rail_items::{
+use crate::stores::rail_items::{
     combo_of_action, open_add_guild, open_context_menu_from_event, single_community_enabled, AddGuildView,
 };
 use base::tr;

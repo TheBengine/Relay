@@ -24,7 +24,7 @@ use state::expressions::guild_sticker::GuildSticker;
 use state::guild::guild_role::GuildRole;
 use state::guild::self_assignable_roles::should_show_self_assignable_roles_entry;
 use state::member::guild_member::GuildMember;
-use state::search::match_sorter::{match_sorter, rankings};
+use base::match_sorter::{match_sorter, rankings};
 use state::threads::channel_threads::channel_threads;
 use state::threads::thread_guilds::thread_guilds;
 use state::user::nickname_utils::format_user_tag_for_streamer_mode;
@@ -83,13 +83,13 @@ fn mention_options(asked: &Asked<'_>, channel: &Channel) -> Options {
 }
 
 fn best_roles(roles: Vec<Rc<GuildRole>>, query: &str, threshold: f64) -> impl Iterator<Item = AutocompleteOption> {
-    let mut roles = if query.is_empty() { roles } else { match_sorter(&roles, query, threshold, |role| vec![vec![role.name.clone()]]) };
+    let mut roles = if query.is_empty() { roles } else { match_sorter(roles, query, threshold, |role| vec![vec![role.name.clone()]]) };
     roles.sort_by_key(|role| std::cmp::Reverse(role.position));
     roles.into_iter().take(MENTION_RESULT_LIMIT).map(AutocompleteOption::Role)
 }
 
 fn best_channels(channels: &[Rc<Channel>], query: &str, limit: usize) -> Options {
-    let mut found = match_sorter(channels, query, rankings::MATCHES, |channel| vec![channel.name.iter().cloned().collect()]);
+    let mut found = match_sorter(channels.iter().cloned(), query, rankings::MATCHES, |channel| vec![channel.name.iter().cloned().collect()]);
     found.retain(|channel| !channel.is_guild_category());
     found.sort_by_key(|channel| if channel.is_thread() { i32::MAX } else { channel.position.unwrap_or(0) });
     found.into_iter().take(limit).map(AutocompleteOption::Channel).collect()
@@ -102,7 +102,7 @@ fn roles_navigation(guild_id: Option<Id>, query: &str) -> Option<AutocompleteOpt
         return None;
     }
     let label = tr!(texts::ROLES);
-    let fits = match_sorter(std::slice::from_ref(&label), query, rankings::MATCHES, |label| vec![vec![label.clone()]]);
+    let fits = match_sorter([&label], query, rankings::MATCHES, |label| vec![vec![(*label).clone()]]);
     (!fits.is_empty()).then_some(AutocompleteOption::RolesNavigation(label))
 }
 

@@ -2,7 +2,7 @@
 // From fluxer_app/src/features/voice/components/voice_connection_status/{LocalParticipantControls.tsx,
 // LocalParticipantControlsStateMachine.ts} and voice/hooks/useCameraUserCapBlocked.ts
 
-use crate::awaiting;
+use crate::control_menus;
 use crate::engine::connection::connection;
 use crate::engine::own_media::set_camera_enabled;
 use crate::relay::call_state::relay_call_state;
@@ -98,17 +98,17 @@ pub fn LocalParticipantControls() -> Node {
         });
     });
     let screen_click = Callback::new(move |e: MouseEvent| match screen {
-        MediaControl::Active => awaiting::open_active_screen_share_menu(&e, styles::icon),
-        MediaControl::Ready => awaiting::open_screen_share_picker(),
+        MediaControl::Active => control_menus::open_active_screen_share_menu(&e, styles::icon),
+        MediaControl::Ready => control_menus::open_screen_share_picker(),
         _ => {}
     });
-    let screen_menu = Callback::new(|e: MouseEvent| awaiting::open_active_screen_share_menu(&e, styles::icon));
+    let screen_menu = Callback::new(|e: MouseEvent| control_menus::open_active_screen_share_menu(&e, styles::icon));
     jsx! {
         <Tooltip text={&camera_label}>
             <FocusRing offset={-2} enabled={!camera.is_disabled()} data-flx="voice.voice-connection-status.local-participant-controls.focus-ring">
                 <button type="button" className={cx![styles::mediaButton, camera_on.then_some(styles::cameraActive)]}
                     onClick={(!camera.is_disabled()).then_some(toggle_camera)}
-                    onContextMenu={(!camera.is_disabled()).then(|| Callback::new(|e: MouseEvent| awaiting::open_camera_settings_menu(&e)))}
+                    onContextMenu={(!camera.is_disabled()).then(|| Callback::new(|e: MouseEvent| control_menus::open_camera_settings_menu(&e)))}
                     disabled={camera.is_disabled()} aria-disabled={camera.is_disabled().then_some("true")} aria-label={&camera_label}
                     aria-pressed={if camera_on { "true" } else { "false" }}
                     data-flx="voice.voice-connection-status.local-participant-controls.media-button.undefined">

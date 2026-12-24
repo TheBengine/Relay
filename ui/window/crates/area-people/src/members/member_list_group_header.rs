@@ -2,7 +2,7 @@
 // From fluxer_app/src/features/channel/components/MemberListGroupHeader.tsx
 
 use shared::role_icon::RoleIcon;
-use super::awaiting::{open_role_context_menu, open_role_context_menu_for_element};
+use super::parts::{open_role_context_menu, open_role_context_menu_for_element};
 use css::ChannelMembers as styles;
 use state::user::locale_utils::get_formatting_locale;
 use state::GuildRole;

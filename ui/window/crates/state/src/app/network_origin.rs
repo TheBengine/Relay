@@ -137,7 +137,6 @@ pub fn absolute_http_url(value: &str) -> Option<Str> {
 }
 
 pub const OFFICIAL_INSTANCE_DISPLAY_HOST: &str = "fluxer.com";
-pub const OFFICIAL_HOSTED_MEDIA_BASE_URL: &str = "https://fluxer.app/static/img";
 pub const OFFICIAL_WEB_APP_HOSTS: &[&str] = &["web.fluxer.app", "web.canary.fluxer.app", "fluxer.com", "canary.fluxer.com"];
 pub const OFFICIAL_TRUSTED_DOMAINS: &[&str] = &[
     "fluxer.app",
@@ -162,12 +161,6 @@ pub const OFFICIAL_INSTANCE_HOSTS: &[&str] = &[
     "canary.fluxer.com",
 ];
 
-pub fn is_official_instance_host(value: &str) -> bool {
-    normalize_instance_endpoint(value, InstanceEndpointKind::Service)
-        .and_then(|endpoint| Address::parse(&endpoint))
-        .is_some_and(|url| OFFICIAL_INSTANCE_HOSTS.contains(&url.host().as_str()))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -186,7 +179,5 @@ mod tests {
         assert_eq!(normalize_instance_endpoint("https://a.b/c", InstanceEndpointKind::Webapp), None);
         let gateway = normalize_instance_endpoint("ws://relay-app.localhost/gateway", InstanceEndpointKind::Gateway);
         assert_eq!(gateway.as_deref(), Some("ws://relay-app.localhost/gateway"));
-        assert!(is_official_instance_host("https://web.fluxer.app/api"));
-        assert!(!is_official_instance_host("relay.example"));
     }
 }

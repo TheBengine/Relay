@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/channel/state/ChannelDisplayName.ts
 
+use crate::user::nickname_utils::resolve_relationship_nickname;
 use crate::channel::channel::Channel;
 use crate::channel::channel_display_name_tracking::tracked_recipient_name_key;
 use crate::channel::channel_ordering::compare_ids_as_text;
 use crate::theme::script_font_loader::note_text;
-use crate::{relationships, users, User};
+use crate::{users, User};
 use base::constants::channel_constants::channel_types;
 use base::{tr, Id, Str};
 use rx::{untracked, ObsMap};
@@ -18,16 +19,12 @@ pub struct ChannelDisplayNameStore {
     display_names: ObsMap<Id, Str>,
 }
 
-fn friend_nickname(user_id: Id) -> Option<Str> {
-    relationships().get_relationship(user_id)?.nickname.clone().filter(|name| !name.is_empty())
-}
-
 fn should_track_channel(channel: &Channel) -> bool {
     channel.kind == channel_types::GROUP_DM && channel.name.as_ref().is_none_or(|name| name.trim().is_empty())
 }
 
 fn get_base_name(user: &User, channel: &Channel) -> Str {
-    channel.nicks.get(&user.id).cloned().or_else(|| friend_nickname(user.id)).unwrap_or_else(|| user.display_name())
+    channel.nicks.get(&user.id).cloned().or_else(|| resolve_relationship_nickname(user.id)).unwrap_or_else(|| user.display_name())
 }
 
 fn get_user_display_name(channel: &Channel, user_id: Id) -> Option<Str> {
@@ -97,7 +94,7 @@ rx::store!(pub fn channel_display_name() -> ChannelDisplayNameStore = ChannelDis
 pub fn start() {
     let store = channel_display_name();
     rx::reaction(
-        || tracked_recipient_name_key(&store.channel_snapshots.values(), friend_nickname),
+        || tracked_recipient_name_key(&store.channel_snapshots.values(), resolve_relationship_nickname),
         |_, _| store.recompute_all(),
     )
     .forever();

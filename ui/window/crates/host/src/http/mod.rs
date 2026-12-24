@@ -18,10 +18,9 @@ pub use crate::abort::Abort;
 pub use error::{with_relay_reason, Error, Kind, Refusal};
 pub use request::{delete, get, patch, post, put, Method, Request};
 pub(crate) use sudo::sudo;
-pub use sudo::{forget_sudo, install_captcha, install_sudo, Later, Sudo};
+pub use sudo::{Later, Sudo};
 pub(crate) use transport::{configure, Routing};
-pub use transport::{answer_with, on_blocked, Blocked, Body, Outgoing, Reply};
-
+pub use transport::{answer_with, is_online, Blocked, Body, Outgoing, Reply};
 
 /// Another account may ask at once.
 pub(crate) fn forget_pacing() {

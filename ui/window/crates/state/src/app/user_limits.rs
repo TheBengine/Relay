@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/app/utils/UserLimits.ts
 
-use super::limit_resolver_adapter::{resolve, resolve_restricted, resolve_stock, stock_limit};
+use super::limit_resolver_adapter::{resolve, stock_limit};
 use crate::User;
 
 /// My own limit; 0 counts as not known.
@@ -41,20 +41,4 @@ pub fn get_poll_limits() -> PollLimits {
         answer_length: limit("max_poll_answer_length"),
         duration_hours: limit("max_poll_duration_hours"),
     }
-}
-
-pub fn get_stock_value(key: &'static str, fallback: f64) -> f64 {
-    resolve_stock(key, fallback)
-}
-
-pub fn get_restricted_value(key: &'static str, fallback: f64) -> f64 {
-    resolve_restricted(key, fallback)
-}
-
-pub fn has_stock_feature(key: &'static str, fallback: bool) -> bool {
-    get_stock_value(key, f64::from(u8::from(fallback))) > 0.0
-}
-
-pub fn has_restricted_feature(key: &'static str, fallback: bool) -> bool {
-    get_restricted_value(key, f64::from(u8::from(fallback))) > 0.0
 }

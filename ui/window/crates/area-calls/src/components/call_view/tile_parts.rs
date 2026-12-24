@@ -6,7 +6,7 @@ use base::constants::media_proxy_asset_sizes::MEDIA_PROXY_AVATAR_SIZE_PROFILE;
 use base::{tr, Id};
 use css::{ScreenShareBufferingFrame as buffering, VoiceCallView as call_styles, VoiceParticipantTile as styles};
 use icons::{MonitorPlayIcon, PlusIcon, VideoCameraIcon, Weight};
-use shared::avatar::Avatar;
+use shared::avatars::Avatar;
 use shared::live_badge::LiveBadge;
 use std::rc::Rc;
 use ::state::theme::color_utils::int2hex;

@@ -4,7 +4,7 @@
 use crate::said;
 use base::tr;
 use css::GuildOverviewTab as styles;
-use shared::guild_icon::GuildIcon;
+use shared::avatars::GuildIcon;
 use state::slots::{ChooseImage, CHOOSE_IMAGE};
 use state::Guild;
 use std::rc::Rc;

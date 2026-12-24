@@ -3,9 +3,9 @@
 
 use css::MessageContextPrefix as styles;
 use icons::{CaretRightIcon, Weight};
-use shared::avatar::Avatar;
-use shared::controls::group_dm_avatar;
-use shared::guild_icon::GuildIcon;
+use shared::avatars::Avatar;
+use shared::controls::group_dm_avatar_without_status;
+use shared::avatars::GuildIcon;
 use state::channel::channel_utils;
 use state::{guilds, slots, users, Channel};
 use std::rc::Rc;
@@ -47,7 +47,7 @@ fn channel_icon(channel: &Rc<Channel>) -> Node {
         return jsx! {
             <div className={styles::channelIconAvatar}
                 data-flx="messaging.message-context-prefix.message-context-prefix.render-channel-icon.channel-icon-avatar--2">
-                {group_dm_avatar(channel, 20)}
+                {group_dm_avatar_without_status(channel, 20)}
             </div>
         };
     }

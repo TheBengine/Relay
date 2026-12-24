@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/messaging/utils/MediaViewerItemUtils.ts and the item of ui/state/MediaViewer.ts
 
+use crate::attachments::attachment_utils::is_type;
 use base::constants::channel_constants::message_attachment_flags::IS_ANIMATED;
 use base::wire::Attachment;
 use base::{Id, Str};
@@ -36,17 +37,13 @@ pub struct MediaViewerItem {
     pub initial_time: Option<f64>,
 }
 
-fn is_of(attachment: &Attachment, kind: &str) -> bool {
-    attachment.content_type.value().is_some_and(|known| known.starts_with(kind))
-}
-
 pub fn determine_media_type(attachment: &Attachment) -> MediaKind {
     let animated = attachment.flags & IS_ANIMATED != 0;
     match () {
-        _ if is_of(attachment, "audio/") => MediaKind::Audio,
-        _ if is_of(attachment, "video/") && animated => MediaKind::Gifv,
+        _ if is_type(attachment, "audio/") => MediaKind::Audio,
+        _ if is_type(attachment, "video/") && animated => MediaKind::Gifv,
         _ if animated || attachment.content_type.value().is_some_and(|kind| **kind == *"image/gif") => MediaKind::Gif,
-        _ if is_of(attachment, "video/") => MediaKind::Video,
+        _ if is_type(attachment, "video/") => MediaKind::Video,
         _ => MediaKind::Image,
     }
 }
@@ -84,16 +81,6 @@ pub fn attachment_to_viewer_item(attachment: &Attachment) -> MediaViewerItem {
 
 pub fn attachments_to_viewer_items(attachments: &[Attachment]) -> Vec<MediaViewerItem> {
     attachments.iter().map(attachment_to_viewer_item).collect()
-}
-
-/// Only the videos; the one with `at.0` goes on from `at.1` seconds.
-pub fn videos_to_viewer_items(attachments: &[Attachment], at: Option<(Id, f64)>) -> Vec<MediaViewerItem> {
-    let videos = attachments.iter().filter(|attachment| is_of(attachment, "video/"));
-    let item = |attachment: &Attachment| {
-        let initial_time = at.filter(|(id, _)| *id == attachment.id).map(|(_, time)| time);
-        MediaViewerItem { initial_time, ..attachment_to_viewer_item(attachment) }
-    };
-    videos.map(item).collect()
 }
 
 pub fn find_viewer_item_index(items: &[MediaViewerItem], attachment_id: Option<Id>) -> usize {

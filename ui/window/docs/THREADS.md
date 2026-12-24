@@ -13,7 +13,7 @@ export RW_HOME=/tmp/rw/kit NODE_PATH=$(npm root -g)
 python3 scripts/files.py P3          # the files of your part
 ```
 
-Read `docs/PORTING.md` and `docs/DECISIONS.md`, then your part of `docs/INVENTORY.md`.
+Read `docs/FOLLOWING.md` (keeping level with the present window), `docs/PORTING.md` and `docs/DECISIONS.md`, then your part of `docs/INVENTORY.md`.
 
 ## Rules
 

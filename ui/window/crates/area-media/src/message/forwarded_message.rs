@@ -11,10 +11,10 @@ use base::tr;
 use base::wire::MessageSnapshot;
 use css::{DirectionalIcons, Markup, Message as message_styles, MessageAttachments as styles};
 use icons::{ArrowBendUpRightIcon, CaretRightIcon};
-use markdown::text::message_copy_text::{build_message_snapshot_copy_text, CopyContext};
+use shared::messaging::message_copy_text_utils::{build_message_snapshot_copy_text, CopyContext};
 use markdown::{MarkdownContext, MarkdownOptions, SafeMarkdown};
-use shared::avatar::Avatar;
-use shared::guild_icon::GuildIcon;
+use shared::avatars::Avatar;
+use shared::avatars::GuildIcon;
 use shared::timestamp_with_tooltip::TimestampWithTooltip;
 use state::slots::{ChannelIcon, GroupAvatar, OpenChannel, CHANNEL_ICON, GROUP_DM_AVATAR, OPEN_CHANNEL};
 use state::{user_settings, Message};
@@ -37,7 +37,7 @@ fn channel_icon(from: &ForwardedFrom) -> Node {
     if channel.kind == GROUP_DM {
         return jsx! {
             <div className={styles::forwardedSourceAvatar} data-flx="channel.message-attachments.render-channel-icon.forwarded-source-avatar--2">
-                {GROUP_DM_AVATAR.call(GroupAvatar { channel: channel.clone(), size: ICON_SIZE })}
+                {GROUP_DM_AVATAR.call(GroupAvatar { channel: channel.clone(), size: ICON_SIZE, hides_status: false })}
             </div>
         };
     }
@@ -142,7 +142,7 @@ fn text(message: &Rc<Message>, snapshot: &MessageSnapshot) -> Node {
 /// What was forwarded, behind a bar.
 #[component]
 pub fn ForwardedMessageContent(message: Rc<Message>, snapshot: MessageSnapshot, on_delete: Option<Callback<bool>>) -> Node {
-    let copy_text = build_message_snapshot_copy_text(&snapshot, &CopyContext::of(message.channel_id));
+    let copy_text = build_message_snapshot_copy_text(&snapshot, &CopyContext { channel_id: message.channel_id, mention_channels: None }, true);
     let copy_text = Some(copy_text).filter(|text| !text.is_empty());
     let place = MediaPlace {
         message: Some(message.clone()),

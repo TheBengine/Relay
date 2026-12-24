@@ -3,13 +3,13 @@
 
 use super::author_popout::author_popout;
 use super::message_view_context::use_is_message_revealed;
-use crate::pending::is_user_marked_as_spammer;
+use super::message_grouping_utils::is_user_marked_as_spammer;
 use base::{tr, Id};
 use css::{DirectionalIcons, Markup as markup, Message as styles};
 use icons::ArrowBendUpLeftIcon;
 use markdown::render::MarkdownOptions;
 use markdown::{MarkdownContext, SafeMarkdown};
-use shared::avatar::Avatar;
+use shared::avatars::Avatar;
 use shared::messaging::message_navigator::{go_to_message, MessageJumpOptions};
 use state::messaging::message_references::MessageReferenceState;
 use state::slots::AuthorPopout;

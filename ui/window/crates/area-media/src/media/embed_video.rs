@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/channel/components/embeds/media/EmbedVideo.tsx, without its small-screen half
 
+use shared::messaging::use_near_viewport::use_near_viewport_of;
 use super::hooks::{media_button_visibility, use_media_favorite};
 use super::media_container::MediaContainer;
 use super::media_menu::{open_media_menu, MediaMenu};
@@ -14,7 +15,6 @@ use crate::place::{MediaPlace, MESSAGE_MEDIA};
 use crate::player::video_player::VideoPlayer;
 use css::EmbedVideo as styles;
 use state::messaging::media_proxy_utils::{build_media_proxy_url, media_device_pixel_ratio, MediaProxyOptions};
-use ui::hooks_shared::use_near_viewport;
 use ui::theme::rem_from_px;
 use ui::utils::dimension_utils::MediaDimensions;
 use ui::utils::image_cache_utils::{has_image, image_size, load_image};
@@ -49,9 +49,9 @@ pub fn EmbedVideo(
     let poster = (!is_blob).then(|| {
         build_media_proxy_url(&src, MediaProxyOptions { format: Some("webp"), width: Some(poster_width), ..Default::default() })
     });
-    let near = use_near_viewport(poster.clone().unwrap_or_else(|| source.clone()));
+    let near = use_near_viewport_of(poster.clone().unwrap_or_else(|| source.clone()));
     // `useApiAttachmentSrc` gives the poster its address only when it is near.
-    let poster = poster.filter(|_| near.is_near);
+    let poster = poster.filter(|_| near.is_near_viewport);
     let mature = use_mature_media(place.nsfw, place.channel_id());
     let has_played = use_state(|| false);
     let probe_armed = use_state(|| false);
@@ -59,7 +59,7 @@ pub fn EmbedVideo(
     let poster_size = use_state(|| None::<(Str, MediaDimensions)>);
     let loaded_poster = use_state(with!((poster) move || poster.filter(|poster| has_image(poster))));
     let poster_loaded = poster.is_some() && loaded_poster.get() == poster;
-    let loads = near.is_near && !mature.should_blur;
+    let loads = near.is_near_viewport && !mature.should_blur;
     use_effect((loads, poster_loaded, poster.clone()), with!((poster) move || {
         let poster = poster.filter(|_| loads && !poster_loaded)?;
         let cancel = load_image(&poster.clone(), move || {
@@ -101,7 +101,7 @@ pub fn EmbedVideo(
     if mature.should_blur {
         let thumb_hash = placeholder.as_ref().and_then(|hash| decode_thumb_hash_data_url(hash));
         return jsx! {
-            <div ref={near.element} className={styles::blurContainer} data-flx="channel.embeds.media.embed-video.blur-container">
+            <div ref={near.node} className={styles::blurContainer} data-flx="channel.embeds.media.embed-video.blur-container">
                 <div className={styles::blurContent} style={frame} data-flx="channel.embeds.media.embed-video.blur-content">
                     <div className={styles::blurInner} data-flx="channel.embeds.media.embed-video.blur-inner">
                         {thumb_hash.map(|url| jsx! {
@@ -138,7 +138,7 @@ pub fn EmbedVideo(
     let probes = probe_armed.get() && loads && !fill_container && !is_blob && !has_played.get();
     jsx! {
         <MediaContainer
-            ref={near.element}
+            ref={near.node}
             className={styles::mediaContainer}
             style={frame}
             favorite={shows_favorite.then_some(favorite)}

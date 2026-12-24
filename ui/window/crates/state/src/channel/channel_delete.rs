@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/channel/events/ChannelDelete.ts
 
-#[allow(unused_imports)]
 use crate::*;
 use base::wire;
 
@@ -17,6 +16,7 @@ pub fn cleanup_channel_local_state(channel: &wire::Channel) {
     channels().handle_channel_delete(channel);
     permission().handle_channel_delete(channel.id, channel.guild_id.cloned());
     guild_read_state().handle_channel_delete(channel.id);
+    voice::voice_session_restore::voice_session_restore().clear_snapshot_for_channel(channel.id);
     invites().handle_channel_delete(channel.id);
     read_states().handle_channel_delete(channel);
     selected_channel().handle_channel_delete(channel);

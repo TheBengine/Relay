@@ -33,7 +33,7 @@
 | P6 `area-actions`: `message` | controls | the bar over a message, its menu with quick reactions, searching, translating and copying the chosen text, retrying and deleting unsent messages; the window for forwarding, which Relay never offers. Gallery: `actions/` 30 of 30. `compare.sh messages/`: all 38 screens open | "Speak message" is missing in the saved menus only because Linux has no voice of its own there. `messages/everyone`: the saved screen also has the `/poll` that `composer/slash-unknown-sent` sends, which is not run with `messages/` |
 | P6 `area-actions`: `threads` | message text | thread beside the channel, the sign below a message, list of threads with search and closed ones, new thread from a channel or a message, field, menu, settings. `compare.sh threads/`: 4 of 5 screens open, 0.959 to 0.970 of the lines the same, pictures 0.14 to 1.63 % off, what is left stands in other parts | `threads/new-from-message` waits for the message menu; the threads button once looked pressed where the saved screen does not; locked threads (Relay has none) never drawn |
 | P6 `area-actions`: `forum` | message text | list and gallery of posts, search, order, new post with preview, emojis and files, menu of a post. `compare.sh forum/`: 5 of 5 screens, no element of this part differs, pictures at most 0.04 % off. Sorting, gallery, search with and without hits, preview, emoji picker, posting with and without a picture, closing a post from its menu: 16 more moments driven against a real relay-server in both windows, all pictures the same | Relay keeps no tags or pinned posts of a forum (`messaging/threads.rs` and `routes.rs` in the bridge), and its first message has another number than the post: tags, their window, `DefaultReactionButton`, pinning, viewer from a card and the buttons below a post (`ForumPostActions`) are written but never drawn; guidelines and more than one page of posts not tried |
-| The window in WebView2 | message text | `scripts/try-window.py` gives the published, unchanged Relay 2.1.1 this window with its own option `--client` and starts, signs in, opens a channel, sends and types messages, switches 16 times, opens seven settings pages and loads again. On GitHub's Windows machine (WebView2 158) all 16 steps pass, no panic, nothing uncaught, in three runs. To run it: change `scripts/windows-run.txt` and push to `claude/project-thread-o8vgcn` or `-is0v05` (`.github/workflows/rust-window-windows.yml`, about 20 minutes, never on main). Run 5: calls without a sound card (join, mute, other room, deafen, leave) pass at 100 %, and the first 16 steps at 125 and 150 % (`--force-device-scale-factor`, a stand-in for Windows' own setting). With all pages joined the pictures differ 0.15 to 1.0 %, mostly the avatar's colour, which comes from the account's random number; three pictures more (3.8, 2.5 and 4.9 %, another one at each size) that are not looked into. Middle switch 82 ms (present 90), at 125 % 85 (96). Pictures against the present window (run 3): start and sign-in the same, channels 0.28 to 0.43 % off, Notifications, Voice, Encryption, Network 0.14 to 0.16 %; Profile 14 % (no `PROFILE_PREVIEW`), Appearance 3.4 % and Keybinds 27 % (pages empty or unfinished). Channel switch with 40 messages each, middle of 16: 71 and 83 ms, the present window 80 and 94 ms | Run 2 said 0.13 % for Keybinds although our page is empty; not explained, so do not trust one run's pictures alone. Not tried: a microphone, sharing, tray, a slow PC, a real graphics card. Seconds from the program's start are not comparable, as the first program on the machine is always slower |
+| The window in WebView2 | message text | `scripts/try-window.py` gives the published, unchanged Relay 2.1.1 this window with its own option `--client` and starts, signs in, opens a channel, sends and types messages, switches 16 times, opens seven settings pages and loads again. On GitHub's Windows machine (WebView2 158) all 16 steps pass, no panic, nothing uncaught, in three runs. To run it: change `scripts/windows-run.txt` and push to `claude/project-thread-o8vgcn` or `-is0v05` (`.github/workflows/rust-window-windows.yml`, about 20 minutes, never on main). Also there (runs 5 to 10): calls without a sound card (join, mute, other room, deafen, leave), and the first 16 steps at 125 and 150 % (`--force-device-scale-factor`, a stand-in for Windows' own setting). `scripts/windows_hands.py` works through Windows itself (`SendInput`, Danish keyboard): æøå, dead keys, AltGr signs, Ctrl+B/Z/A/X/V, the quick switcher, pasting a picture, choosing a file in Windows' dialog and dragging one in all pass in both windows, and the messages reach the server. Pictures 0.2 to 0.4 % off, mostly the avatar's colour, which comes from the account's random number; `signed-in` (3 to 4 %) not looked into; `signed-in-after-reload` was 5 % off in a narrow window only because the present window is up to 2 seconds later to go to the newest message and to mark unread channels. After that they are the same, so the step now waits. Middle channel switch 82 ms (present 90), at 125 % 85 (96) | The emoji panel (Win and full stop) opens but gives no emoji on GitHub's machine, in either window, and both do the same with it; try it on a real PC. Not tried: a microphone, sharing, tray, a slow PC, a real graphics card. Seconds from the program's start are not comparable, as the first program on the machine is always slower |
 | P1 to P15 | | | |
 | P8 `area-pickers` | server connection | the pickers for emojis, stickers, saved media and GIFs (search, skin tones, folding, keys, resizing, menus, favourites), the info card of an emoji or sticker, saving and changing media, role icons; in `shared::expressions` the lists of a community's emojis and stickers with renaming, editing and deleting. the 23 `pickers/` gallery scenes give the same elements, pixels and requests; two of the lists are now and then a pixel off at a hover. 12 native tests | No signed-in window tried, nor WebView2. The join button of the info card for a listed community is not compared: Relay has no listing |
 | P1 | frame and rail | table of pages, root, layouts, rail with folders and drag and drop, user area, bars, tooltips, title, links inside the window, window with all shortcuts, start: signed in on the rig, on the nine states of rail and user area, `settings/shortcuts-cheatsheet` and `dm/unread-on-rail` rail, user area and that window have the same elements as the saved screens (a live message brings the person onto the rail) | what others draw is empty: menus, user popout, own microphone. `start/` screens wait for the channel page. Choices and stand-ins below |
@@ -113,6 +113,9 @@
 
 ## Seen in the present window
 
+- Headless on Linux neither window tells the server what was read: after opening `general` and writing in it, the server still counts
+  41 unread for that person, and after a reload the channel is marked unread. Perhaps only because no real window has the focus;
+  not tried on a PC.
 - Its first connection fails in every run (Linux and Windows): "Gateway zstd-stream decompression failed", then it connects again without
   compression. It costs one connection at each sign-in. This window does not do it.
 - Joining a call without a sound card: Rust says once "Microphone format: ... Relay will retry your selected devices." The source
@@ -451,7 +454,7 @@ Both windows driven through the same screens in the same order (23 Dec): 26 `peo
 - `AttachmentUrlRefresher` is left out: Relay signs no attachment addresses, so there is nothing to renew.
 - `messaging_messages().get_messages(..)` is not followed, as in the source; read `.version()` too. Reactions and votes are followed without subscribing.
 - Copied faults: a call's `ended_timestamp` is lost when a message is updated; a mute of more than 24.8 days overflows the timer.
-- `PollsRollout`, guild visits and self-assignable roles answer false: Relay does not answer `/experiments`.
+- Guild visits and self-assignable roles answer false. `PollsRollout` asks `/experiments` once for each account that is ready: Relay answers since PR 97, and without that answer "Create poll" is not offered.
 - Sounds: only Relay's core plays them, so the browser's playing, its queue, previews and own sound files are left out, and with them
   `CustomSoundDB`, `SoundLabels`, entrance sounds (Relay hides them) and `PLAY_SOUND`. Calls set `sound().set_self_deafened_resolver(..)`.
 - Notifications: only Relay's own. Left out: `AccountEngineNotifications` (Electron), web push, `NotificationTracker` (nothing can be closed), icons.
@@ -593,3 +596,30 @@ and one in the present one; then the other way round.
 - `UploadDropZone` and `UploadSlotInfo` are used only by a community's emoji and sticker settings and belong there.
 - Kept from the source though odd: `/me`, `/spoiler` and `/tts` ask twice about a mention of everyone.
 - A file dragged within one drawing over several others can leave a drop mark until the next move; at a hand's speed both windows are the same.
+
+## Between people
+
+`scripts/between-all.sh` (what it needs: `compare/rig/README.md`) runs two or three signed-in windows against a real Friends service in headless Chromium on Linux:
+90 steps in six parts (friends, direct conversation with everything done to its messages and blocking, groups and status, private calls, coming back after being
+offline, the same account on two PCs).
+It keeps what everybody sees after each step, the sounds and notifications Relay's core is asked for, the title and every request that changes something.
+Run on 24 Dec with the present window for everybody, this one for everybody, and mixed both ways (one with this window among two present ones, and the reverse): both kinds
+understand each other in every step, and apart from the points below everybody sees the same elements, hears the same sounds and gets the same notifications. In taken calls
+the seconds until the sound is there differ from run to run in both windows, and with them the sounds of coming and going.
+
+Repaired after comparing it with the present window for everybody:
+
+- **"Create poll" was missing.** Its window, the question to Relay whether polls are there and the sending are written (`area-composer/src/dialogs/create_poll_modal.rs`,
+  `poll_form.rs`, `use_poll_draft.rs`, `state/src/messaging/polls_rollout.rs`), with the limits of patch `messaging/0008`. The rows about polls in the pages of roles
+  and channel permissions follow from the same answer.
+- The picture of a group with unread messages in the left rail had a status dot; so would have the picture of a ringing group and the one above search results.
+- A popup whose list comes a moment later (pinned messages) gave the focus to the first message of that list, which showed its buttons. Now what is there when it opens gets it.
+
+Different on purpose or by the present window's own faults:
+
+- "The call was not answered." and other words of Relay's core about a call show from the start here. The present window begins to listen only at its first joined
+  call, so whoever rings first is told nothing.
+- When a call is taken, the present window starts the ringing sound once more for a moment.
+- How high the picture of a call can be drawn is measured at once here (723 px in these runs); the present window keeps its first guess (680 px) until the window's size changes.
+- A muted conversation is sent with `unread_badges: null`; the present window leaves out what was never set.
+- Reactions: `click()` without resting on the reaction first does nothing in the present window (seen three times; why was not looked for). No hand is that quick.

@@ -4,7 +4,7 @@
 use std::cell::Cell;
 use ui_base::utils::later;
 use view::prelude::*;
-use view::web::{Element, FocusOptions};
+use view::web::Element;
 use view::{Listen, Listener};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -19,10 +19,8 @@ thread_local! {
 }
 
 pub(super) fn focus_without_scrolling(element: &Element) {
-    let options = FocusOptions::new();
-    options.set_prevent_scroll(true);
     if let Some(element) = element.dyn_ref::<HtmlElement>() {
-        let _ = element.focus_with_options(&options);
+        ui_base::accessibility::focus_without_scrolling(element);
     }
 }
 

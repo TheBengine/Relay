@@ -165,9 +165,6 @@ pub struct ConnectDragPreview {
     refer: ConnectNode,
 }
 impl ConnectDragPreview {
-    pub fn call(&self, node: Option<Element>) {
-        self.refer.call(node);
-    }
     pub fn connect_with(&self, node: &Element, options: DragPreviewOptions) {
         self.connector.connect_drag_preview(Some(node.clone()), Some(options));
     }

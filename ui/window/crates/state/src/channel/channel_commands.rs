@@ -2,12 +2,13 @@
 // From fluxer_app/src/features/channel/commands/ChannelCommands.ts
 
 use crate::app::endpoints;
-use crate::channel::shared_work::{LogError, SharedWork};
+use crate::log_error::LogError;
+use crate::messaging::tasks::Shared;
 use crate::{channels, invites, slowmode};
 use base::constants::channel_constants::channel_types;
 use base::constants::limit_constants::CHANNEL_RATE_LIMIT_PER_USER_MAX;
 use base::wire::{self, Overwrite};
-use base::{Id, Str};
+use base::Id;
 use host::http::{self, Error};
 use host::log::Logger;
 use serde::{Deserialize, Serialize};
@@ -18,19 +19,6 @@ use std::collections::HashMap;
 const LOGGER: Logger = Logger::new("Channels");
 const MAX_CONCURRENT_SLOWMODE_STATE_REQUESTS: usize = 32;
 const SLOWMODE_STATE_REQUEST_TIMEOUT_MS: i32 = 15_000;
-
-#[derive(Clone, Debug, PartialEq, Deserialize)]
-pub struct ChannelRtcRegion {
-    pub id: Str,
-    pub name: Str,
-    pub emoji: Str,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
-pub struct ChannelFollowerStatsResponse {
-    pub channel_count: u32,
-    pub guild_count: u32,
-}
 
 /// Loose numbers, because a server that answers nonsense is not obeyed.
 #[derive(Clone, Debug, PartialEq, Deserialize)]
@@ -90,10 +78,6 @@ pub async fn update(channel_id: Id, params: &(impl Serialize + ?Sized)) -> Resul
     request_channel_patch(channel_id, params).await.or_log(LOGGER, format!("Failed to update channel {channel_id}"))
 }
 
-pub async fn fetch_follower_stats(channel_id: Id) -> Result<ChannelFollowerStatsResponse, Error> {
-    http::get(endpoints::channel_follower_stats(channel_id)).send().await
-}
-
 pub async fn update_group_dm_nickname(channel_id: Id, user_id: Id, nickname: Option<&str>) -> Result<wire::Channel, Error> {
     let nicks = HashMap::from([(user_id, nickname)]);
     let what = format!("Failed to update nickname for user {user_id} in channel {channel_id}");
@@ -126,13 +110,6 @@ pub async fn remove(channel_id: Id, silent: bool, options: RemoveChannelOptions)
     result.or_log(LOGGER, format!("Failed to delete channel {channel_id}"))
 }
 
-pub async fn bulk_delete_my_messages(channel_id: Id) -> Result<(), Error> {
-    let request = http::post(endpoints::channel_bulk_delete_my_messages(channel_id)).json(&json!({}));
-    request.done().await.or_log(LOGGER, format!("Failed to delete caller's messages in channel {channel_id}"))?;
-    LOGGER.debug(format!("Deleted caller's messages in channel {channel_id}"));
-    Ok(())
-}
-
 pub async fn update_permission_overwrites(channel_id: Id, permission_overwrites: &[Overwrite]) -> Result<wire::Channel, Error> {
     let what = format!("Failed to update permission overwrites for channel {channel_id}");
     request_channel_patch(channel_id, &json!({ "permission_overwrites": permission_overwrites })).await.or_log(LOGGER, what)
@@ -154,7 +131,7 @@ pub async fn fetch_channel_invites(channel_id: Id) -> Result<Vec<wire::Invite>, 
     }
 }
 
-type SlowmodeFetch = SharedWork<Option<ChannelSlowmodeStateResponse>>;
+type SlowmodeFetch = Shared<Option<ChannelSlowmodeStateResponse>>;
 thread_local! {
     static IN_FLIGHT_SLOWMODE_FETCHES: RefCell<HashMap<Id, SlowmodeFetch>> = RefCell::default();
 }
@@ -180,13 +157,7 @@ pub async fn fetch_slowmode_state(channel_id: Id) -> Option<ChannelSlowmodeState
         LOGGER.warn(format!("Skipping slowmode state fetch for channel {channel_id}; request capacity is full"));
         return None;
     }
-    let fetch = SharedWork::start(request_slowmode_state(channel_id));
+    let fetch = Shared::start(request_slowmode_state(channel_id));
     IN_FLIGHT_SLOWMODE_FETCHES.with_borrow_mut(|fetches| fetches.insert(channel_id, fetch.clone()));
     fetch.wait().await
-}
-
-pub async fn fetch_rtc_regions(channel_id: Id) -> Result<Vec<ChannelRtcRegion>, Error> {
-    let answer = http::get(endpoints::channel_rtc_regions(channel_id)).send::<Option<Vec<ChannelRtcRegion>>>().await;
-    let answer = answer.or_log(LOGGER, format!("Failed to fetch RTC regions for channel {channel_id}"))?;
-    Ok(answer.unwrap_or_default())
 }

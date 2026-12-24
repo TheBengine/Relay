@@ -2,13 +2,13 @@
 
 //! P5: attachments, embeds, players and media viewer.
 
-pub mod attachments;
+mod attachments;
 pub mod embeds;
 pub mod media;
 pub mod message;
-pub mod messaging;
-pub mod place;
-pub mod player;
+mod messaging;
+mod place;
+mod player;
 pub mod viewer;
 
 /// Fills the slots this area owns. Runs once, before anything is drawn.

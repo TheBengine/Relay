@@ -8,22 +8,16 @@ use ui::components::focus_ring_wrapper::FocusRingWrapper;
 use ui::components::pagination::Pagination;
 use ui::components::spinner::{Spinner, SpinnerSize};
 use ui::emoji_tooltip::EmojiTooltipContent;
-use ui::floating_pane::{Corner, FloatingPaneResizeHandles, ResizeEdge};
-use ui::floating::Placement;
+use ui_base::panes::{Corner, FloatingPaneResizeHandles, ResizeEdge};
 use ui::focus_ring::FocusRingScope;
-use ui::popover::{Popout, PopoutRender, Popouts};
 use ui::keybind_hint::{KeyCombo, KeybindHint, TooltipWithKeybind};
 use ui::relay_dialogs::{Block, Field, FieldError, FlowBlock, FlowField, FlowFieldKind, FlowNumber, FlowOption, FlowText, FlowValue, LevelMeter, Refusal, SliderRow};
-use ui::resizable_pane::{ResizablePaneHandles, SidePanelResizeHandle};
+use ui::resizable_pane::SidePanelResizeHandle;
 use ui::segmented_tabs::{SegmentedTab, SegmentedTabs, Semantics};
-use ui::stepped_carousel::{SteppedCarousel, SteppedCarouselActions};
+use ui::stepped_carousel::SteppedCarousel;
 use ui::tabs::{TabItem, Tabs};
 use ui::timeline_list::{TimelineList, TimelineListItem};
-use ui::utils::copy_link::use_copy_link_handler;
-use ui::utils::keyed_action_guard::KeyedActionGuard;
-use ui::utils::list_queue::Queue;
 use ui::utils::percentage_formatting::format_rounded_percentage;
-use ui::utils::placeholder_gradient::deterministic_placeholder_gradient;
 use ui::utils::relative_day_labels::{relative_day_label_capitalized, relative_day_label_lower};
 use ui::utils::short_relative_time_labels::format_short_relative_time;
 use ui::warning_alert::{WarningAlert, WarningAlertLink};
@@ -46,7 +40,6 @@ pub const SCENES: &[Scene] = &[
     ("controls/floating-pane", floating_pane),
     ("controls/floating-pane-ring", floating_pane_ring),
     ("controls/resizable-pane", resizable_pane),
-    ("controls/resizable-pane-popout", resizable_pane_popout),
     ("controls/relay-blocks", relay_blocks),
     ("controls/relay-fields", relay_fields),
     ("controls/helpers", helpers),
@@ -236,9 +229,9 @@ fn stepped_carousel() -> Node {
                 {(now == "second").then(|| jsx!(<><button type="button" disabled>"No"</button><input id="field" /></>))}
                 {(now == "third").then(|| jsx!(<div data-step-focus="true" tabIndex={0} style={style! { "height" => px(90) }}>"Here"</div>))}
                 {(0..lines.get()).map(|line| jsx!(<p key={line}>"Line"</p>)).collect::<Vec<_>>()}
-                <SteppedCarouselActions className="mine" id="actions"><button type="button" onClick={move || lines.set(lines.get() + 1)}>"More"</button></SteppedCarouselActions>
             </SteppedCarousel>
             <SteppedCarousel step={now} steps={names} data-flx="own"><p>"Again "{now}</p></SteppedCarousel>
+            <button type="button" onClick={move || lines.set(lines.get() + 1)}>"More"</button>
             {steps.map(|name| jsx!(<button key={name} type="button" id={name} onClick={move || step.set(name)}>{name}</button>)).to_vec()}
         </Later>
     }
@@ -250,7 +243,7 @@ fn floating_pane() -> Node {
         <div style={pane()} onDoubleClick={|| log("pane")}>
             <FloatingPaneResizeHandles
                 onResizeStart={|(edge, e): (ResizeEdge, PointerEvent)| log(&format!("start {} {}", edge.as_str(), e.client_x()))}
-                label={format!("Resize {}", ResizeEdge::from(corner).as_str())}
+                label={format!("Resize {}", corner.edge().as_str())}
                 gripCorner={corner}
                 onGripKeyDown={|e: KeyboardEvent| log(&format!("key {}", e.key()))}
                 onGripDoubleClick={|_: MouseEvent| log("double")}
@@ -280,33 +273,9 @@ fn floating_pane_ring() -> Node {
     }
 }
 
-fn resizable_pane_popout() -> Node {
-    crate::menus::start();
-    let render = |_: PopoutRender| jsx! {
-        <div style={style! { "position" => "relative", "width" => px(200), "height" => px(120), "background" => "#444" }}>
-            <ResizablePaneHandles labels={|edge: ResizeEdge| Str::from(format!("Resize {}", edge.as_str()))} getHandleProps={|_: ResizeEdge| Attrs::new()} />
-        </div>
-    };
-    let places = [("bottom-start", Placement::BOTTOM_START), ("right-end", Placement::RIGHT_END), ("bottom", Placement::BOTTOM)];
-    jsx! { <>
-        <Popouts />
-        {places.map(|(id, place)| jsx! {
-            <Popout key={id} position={place} render={render}><button type="button" id={id} style={style! { "margin" => px(80) }}>{id}</button></Popout>
-        }).to_vec()}
-    </> }
-}
-
 fn resizable_pane() -> Node {
     let width = use_state(|| 200.0);
-    let props = |edge: ResizeEdge| {
-        Attrs::new()
-            .on("pointerdown", move || log(&format!("down {}", edge.as_str())))
-            .on("keydown", move |e: KeyboardEvent| log(&format!("{} {}", edge.as_str(), e.key())))
-    };
     jsx! { <>
-        <div style={style! { "position" => "relative", "width" => px(200), "height" => px(120), "margin" => px(20), "background" => "#444" }}>
-            <ResizablePaneHandles labels={|edge: ResizeEdge| Str::from(format!("Resize {}", edge.as_str()))} getHandleProps={props} />
-        </div>
         <div style={style! { "position" => "absolute", "inset-inline-end" => px(0), "width" => px(width.get()), "height" => px(200), "background" => "#444" }}>
             <SidePanelResizeHandle width={width.get()} data-flx="own" onResize={move |next: f64| {
                 log(&format!("width {next}"));
@@ -382,44 +351,14 @@ fn relay_fields() -> Node {
     </> }
 }
 
-fn doubling() -> Queue<i32, i32> {
-    let tries = std::cell::Cell::new(0);
-    Queue::new(100, move |message, complete| {
-        log(&format!("drain {message}"));
-        if message == 2 && tries.replace(tries.get() + 1) == 0 { complete.retry(None) } else { complete.done(message * 2) }
-    })
-}
-
 fn helpers() -> Node {
-    let guard = use_state(KeyedActionGuard::new);
-    let queue = use_ref(doubling);
-    let copy = use_copy_link_handler(Some("https://example.com/a".into()), true);
-    let copy_nothing = use_copy_link_handler(Some("".into()), true);
     let ago = |seconds: f64| base::time::now() - seconds * 1000.0;
     let day = 86400.0;
     let ages = [10.0, 90.0, 3.0 * 3600.0, 2.0 * day, 9.0 * day, 60.0 * day, 800.0 * day].map(|age| format_short_relative_time(ago(age), false));
     let days = [-1, 0, 1, 5, -40].map(|day| format!("{} {}", relative_day_label_lower("da", day), relative_day_label_capitalized("en-US", day)));
-    let seeds = ["", "device", "a", "b", "c", "seven", "Æble 😀"].map(|seed| {
-        let background = deterministic_placeholder_gradient(seed);
-        jsx!(<div key={seed}><div style={style! { "height" => px(24), "background" => &background }} />{&background}</div>)
-    });
     jsx! { <>
-        {seeds.to_vec()}
         <p>{[0.0, 12.5, -2.5, 99.6, 1234.0].map(|value| format_rounded_percentage("da", value)).join(" | ")}</p>
         <p>{days.join(" | ")}</p>
         <p>{ages.join(" | ")}" "{format_short_relative_time(ago(6.0), true)}</p>
-        <button type="button" id="queue" onClick={move || queue.with(|queue| {
-            [1, 2, 3].into_iter().for_each(|n| queue.enqueue(n, |result| log(&format!("result {result}"))));
-            log(&format!("waiting {} {}", queue.len(), queue.peek().unwrap_or(0)));
-        })}>"Queue"</button>
-        <button type="button" id="begin" onClick={move || guard.with(|guard| log(&format!("begin {} {}", guard.begin("a"), guard.begin("b"))))}>"Begin"</button>
-        <button type="button" id="release" onClick={move || guard.with(|guard| {
-            guard.release("a");
-            guard.schedule_release("b");
-        })}>"Release"</button>
-        <button type="button" id="copy" onClick={move || {
-            let (copying, nothing) = (copy.run(), copy_nothing.run());
-            view::spawn(async move { log(&format!("copied {} {}", copying.await, nothing.await)) });
-        }}>"Copy"</button>
     </> }
 }

@@ -32,10 +32,10 @@ export default {
 	// Each step ends after the 400 ms that the announcement waits, else it is chance what is said already.
 	'forms/counter': Array(3).fill(async (p) => { await p.click('#a'); await p.waitForTimeout(500); }),
 	'forms/form': ['click label >> nth=0', 'press Control+A', 'press Backspace', 'press Tab', 'type b', 'press Enter', 'wait 60', 'type long er', 'press Tab', 'type b', 'press Tab', 'type c', 'press Enter', 'type d', 'press Tab', 'press Space', 'click #send', 'wait 60', 'click label >> nth=1', 'press Control+A', 'type bad', 'press Enter', 'wait 60', 'type x',
-		'click #set', 'click #quiet', 'click #error', 'click #clear', 'click #send', 'wait 60', 'click #field', 'click #to', 'click label >> nth=0', 'press End', 'type 1', 'press Backspace', 'click #error', 'click #back', 'click label >> nth=0', 'type x', 'press Enter', 'click #to', 'wait 60', 'type y'],
+		'click #set', 'click #quiet', 'click #error', 'click #clear', 'click #send', 'wait 60', 'click #to', 'click label >> nth=0', 'press End', 'type 1', 'press Backspace', 'click #error', 'click #to', 'click label >> nth=0', 'type x', 'press Enter', 'click #to', 'wait 60', 'type y'],
 	'forms/form-textarea': ['click label', 'type a', 'click #set', 'click #send', 'click label', 'press Control+A', 'press Backspace', 'click #send', 'wait 30', 'type z', 'press Enter', 'click #send'],
 	'forms/form-remote': ['click #a', 'click #b', 'click label', 'press End', 'type s', 'click #a', 'click #c', 'click label', 'press End', 'type s', 'click #a', 'click #c', 'click label', 'type z', 'click #d', 'click label', 'type z', 'click #e'],
-	'forms/switch-group': ['click button >> nth=0', 'click [role=switch] >> nth=0', 'press Tab', 'press Tab', 'press Space', (p) => p.click('button:disabled >> nth=0', {force: true}), 'click [role=switch] >> nth=2'],
+	'forms/switch-group': ['click button >> nth=0', 'click [role=switch] >> nth=0', 'press Tab', 'press Tab', 'press Space', (p) => p.click('button:disabled >> nth=0', {force: true})],
 	'forms/checkbox-shapes': ['hover label >> nth=0', 'click label >> nth=0', 'press Tab'],
 	'forms/checkbox-use': ['click label >> nth=0', 'press Space', 'press Enter', 'click [role=checkbox] >> nth=0', 'press Tab', 'press Space', 'press Tab', 'press Space', 'press Tab', 'click label >> nth=2', (p) => p.click('label >> nth=3', {force: true}), 'click #d'],
 	'forms/checkbox-in-form': ['click label >> nth=0', 'press Enter', 'press Space', 'click label >> nth=1', 'click label >> nth=0', 'click #r'],

@@ -3,6 +3,7 @@
 
 //! Arrows, Home and End go through the messages of a list, Enter goes to the buttons of one, Escape leaves.
 
+use ui_base::accessibility::focus_without_scrolling;
 use base::Id;
 use state::message_focus;
 use ui_base::scroll_manager::message_node_selectors::{message_id_of, message_selector};
@@ -10,7 +11,7 @@ use ui_base::scroller::ScrollerHandle;
 use ui_base::state::keyboard_mode;
 use ui_base::utils::editable_element::is_editable_element;
 use view::prelude::*;
-use view::web::{Element, FocusOptions, ScrollIntoViewOptions, ScrollLogicalPosition};
+use view::web::{Element, ScrollIntoViewOptions, ScrollLogicalPosition};
 
 const MESSAGE_ACTION_TARGET_SELECTOR: &str =
     "[data-message-actions=\"true\"] button:not([disabled]):not([aria-hidden=\"true\"])";
@@ -66,9 +67,7 @@ impl MessageListKeyboardNavigation {
                 return;
             }
         }
-        let options = FocusOptions::new();
-        options.set_prevent_scroll(true);
-        let _ = node.focus_with_options(&options);
+        focus_without_scrolling(&node);
         let options = ScrollIntoViewOptions::new();
         options.set_block(ScrollLogicalPosition::Nearest);
         options.set_inline(ScrollLogicalPosition::Nearest);

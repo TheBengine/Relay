@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // After Combobox of @base-ui/react with ComboboxInput in the popup: a button that opens a list with a search field
 
+use ui_base::accessibility::focus_without_scrolling;
 use super::form_combobox::ComboboxOption;
 use super::input::visually_hidden;
 use super::popup::{ComboboxItem, ComboboxList, ComboboxPortal, ComboboxPositioner, ItemState};
@@ -219,8 +220,6 @@ pub fn SearchCombobox(
 
 fn focus(element: Option<Element>) {
     if let Some(element) = element {
-        let how = web::FocusOptions::new();
-        how.set_prevent_scroll(true);
-        let _ = element.unchecked_ref::<HtmlElement>().focus_with_options(&how);
+        focus_without_scrolling(&element.unchecked_ref::<HtmlElement>());
     }
 }

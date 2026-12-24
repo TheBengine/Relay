@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/gateway/events/{GatewayReady,AccountReadyWork}.ts
 
-#[allow(unused_imports)] // a store's own method goes first
 use crate::live::news::{tell, News};
 use crate::user::own_profile_badges_commands;
 use crate::*;
@@ -103,9 +102,10 @@ pub(crate) fn all_channels(data: &Ready) -> Vec<wire::Channel> {
     all
 }
 
-/// Without experiments, premium, operator passes, the move of passkeys and the review of content of an older window.
+/// Without premium, operator passes, the move of passkeys and the review of content of an older window.
 fn run_account_ready_work() {
     if cfg!(target_arch = "wasm32") {
+        crate::messaging::polls_rollout::start();
         own_profile_badges_commands::refresh();
     }
 }

@@ -13,7 +13,7 @@ use base::{texts, tr, Str};
 use css::{Forum as styles, Markup as markup_styles};
 use icons::{CaretDownIcon, CaretUpIcon, InfoIcon, Weight};
 use markdown::{MarkdownContext, MarkdownOptions, SafeMarkdown};
-use shared::controls::SkeletonLine;
+use shared::skeleton::{line, Emphasis};
 use state::forum::forum_posts::ForumListKind;
 use state::slots::{self, ChannelHeader};
 use state::{forum_posts, Channel};
@@ -83,9 +83,9 @@ fn empty_state(forum: &Channel, searching: bool) -> Node {
 fn skeletons(grid: bool) -> Node {
     let card = |index: u32| jsx! {
         <div key={index.to_string()} className={styles::skeletonCard} data-flx="forum.forum-channel-view.forum-post-skeletons.card">
-            <SkeletonLine width="40%" height="1rem" />
-            <SkeletonLine width="80%" height="0.75rem" />
-            <SkeletonLine width="25%" height="0.75rem" />
+            {line("40%", "1rem", Emphasis::Default, "")}
+            {line("80%", "0.75rem", Emphasis::Default, "")}
+            {line("25%", "0.75rem", Emphasis::Default, "")}
         </div>
     };
     jsx! {

@@ -4,7 +4,7 @@
 use super::use_scroller_thumb::ScrollerThumb;
 use super::ScrollAxis;
 use crate::accessibility::accessibility;
-use crate::hooks::swipe_velocity::now;
+use crate::utils::js::now;
 use view::prelude::*;
 
 /// `scrollTop`, `offsetHeight`... of the box that scrolls; all zero while it is not on the page.
@@ -285,7 +285,6 @@ impl ScrollerHandle {
     pub fn jump_to_start_edge(self, how: impl Into<Glide>) {
         self.scroll_to(0.0, how);
     }
-
     pub fn jump_to_end_edge(self, how: impl Into<Glide>) {
         self.scroll_to(f64::INFINITY, how);
     }

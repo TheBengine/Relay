@@ -59,29 +59,5 @@
 		"wheel": "120 | width: 45px; transform: translate3d(18px, 0px, 0px); | auto container:40 content:40 content:40 content:40 content:40 content:40 content:40 content:40 content:40 content:40 content:40 content:40 content:40 content:40 content:40 content:40 content:40 content:40 content:40 content:40 content:40 content:40 content:40 content:40 content:40 content:40 content:40 content:40 content:40 content:40 content:40 content:40 content:40 content:40 content:40 content:40 content:40 content:40 content:40 content:40 content:40 content:40 intent",
 		"nearest 30": "1255 | width: 45px; transform: translate3d(188.25px, 0px, 0px); | auto done",
 		"end": "1700 | width: 45px; transform: translate3d(255px, 0px, 0px); | auto done"
-	},
-	"virtual list": {
-		"at first": "0 10027px 0:0px 1:30px 2:97px 3:140px 4:220px 5:276px 6:308px",
-		"to 200": "200 10046px 0:0px 1:30px 2:97px 3:140px 4:220px 5:276px 6:308px 7:377px 8:422px 9:504px 10:562px",
-		"200 at rest": "200 10046px 0:0px 1:30px 2:97px 3:140px 4:220px 5:276px 6:308px 7:377px 8:422px 9:504px 10:562px",
-		"to 3000": "3082 10159px 54:2746px 55:2822px 56:2874px 57:2963px 58:3028px 59:3069px 60:3147px 61:3201px 62:3231px 63:3298px 64:3341px 65:3421px",
-		"3000 at rest": "3082 10159px 54:2746px 55:2822px 56:2874px 57:2963px 58:3028px 59:3069px 60:3147px 61:3201px 62:3231px 63:3298px 64:3341px 65:3421px",
-		"grow 45": "3082 10159px 54:2746px 55:2822px 56:2874px 57:2963px 58:3028px 59:3069px 60:3147px 61:3201px 62:3231px 63:3298px 64:3341px 65:3421px",
-		"to 2900": "2939 10198px 51:2596px 52:2683px 53:2746px 54:2785px 55:2861px 56:2913px 57:3002px 58:3067px 59:3108px 60:3186px 61:3240px 62:3270px",
-		"2900 at rest": "2939 10198px 51:2596px 52:2683px 53:2746px 54:2785px 55:2861px 56:2913px 57:3002px 58:3067px 59:3108px 60:3186px 61:3240px 62:3270px",
-		"to 2600": "2657 10255px 46:2346px 47:2431px 48:2492px 49:2529px 50:2603px 51:2653px 52:2740px 53:2803px 54:2842px 55:2918px 56:2970px 57:3059px",
-		"2600 at rest": "2657 10255px 46:2346px 47:2431px 48:2492px 49:2529px 50:2603px 51:2653px 52:2740px 53:2803px 54:2842px 55:2918px 56:2970px 57:3059px",
-		"grow 2": "2657 10255px 46:2346px 47:2431px 48:2492px 49:2529px 50:2603px 51:2653px 52:2740px 53:2803px 54:2842px 55:2918px 56:2970px 57:3059px",
-		"to 0": "0 10412px 0:0px 1:30px 2:97px 3:297px 4:377px 5:433px",
-		"0 at rest": "0 10412px 0:0px 1:30px 2:97px 3:297px 4:377px 5:433px",
-		"to 99999": "10292 10475px 192:10012px 193:10070px 194:10104px 195:10175px 196:10222px 197:10306px 198:10366px 199:10402px",
-		"end at rest": "10292 10475px 192:10012px 193:10070px 194:10104px 195:10175px 196:10222px 197:10306px 198:10366px 199:10402px",
-		"count 60": "3270 3400px 53:2960px 54:2999px 55:3075px 56:3127px 57:3216px 58:3281px 59:3322px",
-		"60 at rest": "3270 3400px 53:2960px 54:2999px 55:3075px 56:3127px 57:3216px 58:3281px 59:3322px",
-		"count 90": "3270 4912px 53:2960px 54:2999px 55:3075px 56:3127px 57:3216px 58:3281px 59:3322px 60:3400px 61:3454px 62:3484px 63:3551px 64:3594px",
-		"count 0": "0 0px ",
-		"count 5": "0 433px 0:0px 1:30px 2:97px 3:297px 4:377px",
-		"wheel down": "3000 10838px 43:2711px 44:2746px 45:2818px 46:2866px 47:2951px 48:3012px 49:3049px 50:3123px 51:3173px 52:3260px 53:3323px 54:3362px",
-		"wheel up": "600 10838px 3:297px 4:377px 5:433px 6:465px 7:534px 8:579px 9:661px 10:719px 11:753px 12:824px 13:871px 14:955px"
 	}
 }

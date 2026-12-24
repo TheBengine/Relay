@@ -150,14 +150,6 @@ export function clear_scope(scope) {
 	);
 }
 
-export function clear_except(keys) {
-	return run('readwrite', (store) =>
-		each(store.openCursor(), (cursor) => {
-			if (!isRecord(cursor.value) || !keys.includes(cursor.value.key)) cursor.delete();
-		}),
-	);
-}
-
 const clientId = crypto.randomUUID?.() ?? `${Date.now()}-${Math.random()}`;
 let channel = null;
 

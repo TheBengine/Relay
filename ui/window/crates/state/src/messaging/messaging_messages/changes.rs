@@ -7,7 +7,6 @@ use crate::{channels, users, Message};
 use base::constants::channel_constants::message_states;
 use base::wire::{self, Field, ReactionEmoji};
 use base::{Id, Str};
-use std::collections::BTreeMap;
 
 fn with_state(message: &Message, state: &'static str) -> Message {
     message.with_updates(&wire::Message { state: Field::Is(Str::Static(state)), ..Default::default() })
@@ -171,25 +170,5 @@ impl MessagingMessagesStore {
 
     pub fn handle_remove_reaction_emoji(&self, channel_id: Id, message_id: Id, emoji: &ReactionEmoji) -> bool {
         self.update_and_tell(channel_id, message_id, |message| message.without_reaction_emoji(emoji))
-    }
-
-    /// The newest message of each conversation, by channel.
-    pub fn handle_message_preload(&self, messages: &BTreeMap<Id, wire::Message>) -> bool {
-        let mut has_changes = false;
-        for (channel_id, message) in messages {
-            if message.id == Id::default() || message.author.value().is_none() {
-                continue;
-            }
-            channels().handle_message_create(message);
-            let existing = ChannelMessages::get_or_create(*channel_id);
-            if !existing.has(message.id, true) {
-                self.commit_messages(existing.apply_incoming_message(message, false));
-                has_changes = true;
-            }
-        }
-        if has_changes {
-            self.notify_change();
-        }
-        has_changes
     }
 }

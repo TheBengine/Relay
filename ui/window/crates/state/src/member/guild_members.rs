@@ -3,6 +3,7 @@
 
 pub(crate) mod later;
 
+use crate::user::user_guild_settings_commands::unique;
 use crate::member::guild_member::GuildMember;
 use crate::{selected_guild, users};
 use base::wire::{self, GuildReady};
@@ -74,11 +75,6 @@ fn user_id(member: &wire::Member) -> Option<Id> {
     member.user.value().map(|user| user.id)
 }
 
-fn unique(ids: &[Id]) -> Vec<Id> {
-    let mut seen = FxHashSet::default();
-    ids.iter().copied().filter(|id| seen.insert(*id)).collect()
-}
-
 fn cache_guild_member_users<'a>(members: impl IntoIterator<Item = &'a wire::Member>) {
     users().cache_users(members.into_iter().filter_map(|member| member.user.value()));
 }
@@ -130,10 +126,6 @@ impl GuildMembersStore {
 
     pub fn get_members(&self, guild_id: Id) -> Vec<Rc<GuildMember>> {
         self.members.get(&guild_id).map(|members| members.values()).unwrap_or_default()
-    }
-
-    pub fn get_member_count(&self, guild_id: Id) -> usize {
-        self.members.get(&guild_id).map_or(0, |members| members.len())
     }
 
     fn members_of(&self, guild_id: Id) -> Rc<Members> {

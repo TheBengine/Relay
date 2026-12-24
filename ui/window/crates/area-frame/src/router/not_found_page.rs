@@ -2,7 +2,7 @@
 // From fluxer_app/src/features/app/components/pages/NotFoundPage.tsx
 
 use super::routes;
-use crate::awaiting::user_area::product_name;
+use crate::stores::user_area::product_name;
 use crate::window::use_document_title;
 use base::tr;
 use css::NotFoundPage as styles;

@@ -3,7 +3,6 @@
 mod hooks_page;
 mod messages_page;
 mod scroller_page;
-mod virtual_page;
 
 use view::prelude::*;
 
@@ -13,7 +12,6 @@ pub fn page(name: &str) -> Option<Node> {
         "scroller-horizontal" => jsx! { <scroller_page::ScrollerPage horizontal={true} /> },
         "hooks" => jsx! { <hooks_page::HooksPage /> },
         "messages" => jsx! { <messages_page::MessagesPage /> },
-        "virtual list" => jsx! { <virtual_page::VirtualPage /> },
         _ => return None,
     })
 }

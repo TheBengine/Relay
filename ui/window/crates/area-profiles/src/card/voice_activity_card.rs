@@ -5,10 +5,10 @@ use base::constants::channel_constants::channel_types;
 use base::{tr, Id};
 use css::{LiveBadge as live, VoiceActivityCard as styles};
 use icons::{CaretRightIcon, PhoneIcon};
-use shared::avatar::Avatar;
-use shared::avatar_stack::AvatarStack;
+use shared::avatars::Avatar;
+use shared::avatars::AvatarStack;
 use shared::controls::group_dm_avatar;
-use shared::guild_icon::GuildIcon;
+use shared::avatars::GuildIcon;
 use state::channel::channel_utils::get_dm_display_name;
 use state::navigation::navigation_commands;
 use state::slots::{self, ChannelIcon, StreamWatch, StreamWatchAsked, VoiceActivity, VoiceJoinAsked};
@@ -222,7 +222,7 @@ fn stream_preview(stream: &StreamWatch) -> Node {
         }
     });
     let key_down = move |event: KeyboardEvent| {
-        if let Some(watch) = watch.as_ref().filter(|_| markdown::is_activation_key(&event.key())) {
+        if let Some(watch) = watch.as_ref().filter(|_| ui_base::utils::keyboard_utils::is_keyboard_activation_key(&event.key())) {
             event.prevent_default();
             event.stop_propagation();
             watch.run();

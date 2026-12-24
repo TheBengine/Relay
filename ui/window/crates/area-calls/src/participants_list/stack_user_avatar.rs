@@ -5,7 +5,7 @@ use crate::components::voice_participant_display_state::resolve_voice_participan
 use crate::relay::participants::participants;
 use base::Id;
 use css::StackUserAvatar as styles;
-use shared::avatar_with_presence::AvatarWithPresence;
+use shared::avatars::AvatarWithPresence;
 use ::state::user::nickname_utils::get_nickname;
 use ::state::{users, voice_states};
 use view::prelude::*;
@@ -19,7 +19,7 @@ pub fn StackUserAvatar(guild: Id, channel: Id, user_id: Id, #[default(28)] size:
         resolve_voice_participant_speaking(participant.as_ref(), Some(state), None, false)
     });
     jsx! {
-        <AvatarWithPresence user={&user} size={size} speaking={speaking} className={cx![styles::container, class_name]}
+        <AvatarWithPresence user={&user} size={f64::from(size)} speaking={speaking} className={cx![styles::container, class_name]}
             ariaLabel={get_nickname(&user, guild, Some(channel))} />
     }
 }

@@ -18,7 +18,6 @@ use std::collections::HashMap;
 pub use super::sound_utils::SoundType;
 
 const DEFAULT_MASTER_VOLUME: f64 = 100.0;
-const MAX_VOLUME_PERCENT: f64 = 200.0;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -69,10 +68,6 @@ fn is_default_disabled_sound(sound: SoundType) -> bool {
     sound == SoundType::SameChannelMessage
 }
 
-fn clamp_volume(value: f64) -> f64 {
-    (value + 0.5).floor().clamp(0.0, MAX_VOLUME_PERCENT)
-}
-
 pub struct SoundStore {
     settings: Obs<SoundSettings>,
     sync_across_devices: Obs<bool>,
@@ -90,14 +85,8 @@ rx::store!(pub fn sound() -> SoundStore = SoundStore {
 };);
 
 impl SoundStore {
-    pub fn settings(&self) -> SoundSettings {
-        self.settings.get()
-    }
     pub fn sync_across_devices(&self) -> bool {
         self.sync_across_devices.get()
-    }
-    pub fn set_sync_across_devices(&self, value: bool) {
-        self.sync_across_devices.set(value);
     }
 
     pub fn set_self_deafened_resolver(&self, resolver: impl Fn() -> bool + 'static) {
@@ -158,58 +147,12 @@ impl SoundStore {
         self.incoming_call_active.get()
     }
 
-    pub fn get_sound_enabled(&self) -> bool {
-        self.settings.with(|settings| !settings.all_sounds_disabled)
-    }
-
     pub fn is_sound_type_enabled(&self, sound: SoundType) -> bool {
         !streamer_mode().should_disable_sounds()
             && self.settings.with(|settings| {
                 let configured = settings.disabled_sounds.get(sound.as_str()).copied();
                 !settings.all_sounds_disabled && !configured.unwrap_or(is_default_disabled_sound(sound))
             })
-    }
-
-    pub fn set_all_sounds_disabled(&self, disabled: bool) {
-        self.settings.update(|settings| settings.all_sounds_disabled = disabled);
-        if disabled {
-            self.stop_all_sounds();
-        }
-    }
-
-    pub fn set_sound_type_enabled(&self, sound: SoundType, enabled: bool) {
-        self.settings.update(|settings| {
-            let disabled = &mut settings.disabled_sounds;
-            if enabled && !is_default_disabled_sound(sound) {
-                disabled.shift_remove(sound.as_str());
-            } else {
-                disabled.insert(sound.as_str().into(), !enabled);
-            }
-        });
-    }
-
-    pub fn get_master_volume(&self) -> f64 {
-        self.settings.with(|settings| settings.master_volume)
-    }
-
-    pub fn set_master_volume(&self, value: f64) {
-        self.settings.update(|settings| settings.master_volume = clamp_volume(value));
-    }
-
-    pub fn set_sound_override(&self, sound: SoundType, value: f64) {
-        self.settings.update(|settings| {
-            settings.sound_overrides.insert(sound.as_str().into(), clamp_volume(value));
-        });
-    }
-
-    pub fn clear_sound_override(&self, sound: SoundType) {
-        self.settings.update(|settings| {
-            settings.sound_overrides.shift_remove(sound.as_str());
-        });
-    }
-
-    pub fn clear_all_sound_overrides(&self) {
-        self.settings.update(|settings| settings.sound_overrides.clear());
     }
 
     fn to_message(&self) -> preferences::SoundSettings {
@@ -257,14 +200,9 @@ mod tests {
         let all = SoundPlayOptions::default();
         assert!(store.may_play(SoundType::Message, all));
         assert!(!store.may_play(SoundType::SameChannelMessage, all), "off until somebody switches it on");
-        store.set_sound_type_enabled(SoundType::SameChannelMessage, true);
-        store.set_sound_type_enabled(SoundType::Message, false);
+        let disabled_sounds = IndexMap::from([("same-channel-message".into(), false), ("message".into(), true)]);
+        store.settings.set(SoundSettings { disabled_sounds, ..Default::default() });
         assert!(store.may_play(SoundType::SameChannelMessage, all) && !store.may_play(SoundType::Message, all));
-        store.set_sound_type_enabled(SoundType::Message, true);
-        assert_eq!(
-            serde_json::to_string(&store.settings().disabled_sounds).unwrap(),
-            r#"{"same-channel-message":false}"#
-        );
 
         store.set_self_deafened_resolver(|| true);
         assert!(!store.may_play(SoundType::UserJoin, all) && store.may_play(SoundType::Mute, all));
@@ -289,13 +227,12 @@ mod tests {
     fn goes_to_the_account_and_back() {
         let store = sound();
         assert_eq!(store.to_message().master_volume, None);
-        store.set_master_volume(250.0);
-        store.set_sound_override(SoundType::Deaf, 49.5);
+        let before = SoundSettings { master_volume: 200.0, sound_overrides: IndexMap::from([("deaf".into(), 50.0)]), ..Default::default() };
+        store.settings.set(before.clone());
         let sent = store.to_message();
         assert_eq!((sent.master_volume, sent.sound_overrides.get("deaf").copied()), (Some(200.0), Some(50.0)));
-        let before = store.settings();
         store.settings.set(SoundSettings::default());
         store.apply_message(&sent);
-        assert_eq!(store.settings(), before);
+        assert_eq!(store.settings.get(), before);
     }
 }

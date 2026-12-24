@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/window/state/DocumentTitle.ts and hooks/useFluxerDocumentTitle.ts
 
-use crate::awaiting::user_area::product_name;
+use crate::stores::user_area::product_name;
 use std::cell::RefCell;
 use view::prelude::*;
 

@@ -13,7 +13,6 @@ mod color_system_palette;
 mod css_tokenizer;
 mod holiday_class_utils;
 mod instance_brand_colors;
-mod message_layout_attributes;
 pub mod rem_from_px;
 mod script_font_loader;
 #[allow(clippy::module_inception)]
@@ -30,15 +29,13 @@ mod use_custom_theme_style;
 mod use_holiday_classes;
 mod use_page_classes;
 mod use_theme_css_variables;
-mod use_theme_exists;
 mod windows_font;
 
 pub use account_theme::{account_theme, AccountTheme, ThemeType};
 pub use holiday_class_utils::{active_holiday_slugs, milliseconds_until_next_local_midnight};
 pub use instance_brand_colors::{instance_brand_variables, INSTANCE_BRAND_VARIABLES};
-pub use message_layout_attributes::*;
 pub use rem_from_px::rem_from_px;
-pub use script_font_loader::{load_script_faces, note_locale, note_text};
+pub use script_font_loader::load_script_faces;
 pub use theme::{theme, Theme};
 pub use theme_css_url_gate::{
     gate_theme_css, trustable_site_of, ThemeCssGatePolicy, ThemeCssGateResult, REJECTED_CSS_URL,
@@ -61,7 +58,6 @@ pub use use_custom_theme_style::{
 pub use use_holiday_classes::use_holiday_classes;
 pub use use_page_classes::{guess_platform, use_document_class, use_page_classes};
 pub use use_theme_css_variables::{use_theme_css_variables, ThemeCssVariables};
-pub use use_theme_exists::{theme_css_url, use_theme_exists, ThemeExistsStatus};
 pub use windows_font::{windows_font, WindowsFont, WINDOWS_FONT_CHANGED_AT_MS};
 
 /// Follows the page's text size, which sizes in script are worked out from (`useRemScaleTracking`).

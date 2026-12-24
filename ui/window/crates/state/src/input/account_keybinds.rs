@@ -2,7 +2,6 @@
 // From fluxer_app/src/features/input/state/AccountKeybinds.ts
 
 use super::input_keybind::{read_entries, CustomKeybindEntry};
-use super::keybind_commands::KeybindCommand;
 use host::storage::{keys, persist};
 use rx::Obs;
 
@@ -42,10 +41,6 @@ impl AccountKeybindsStore {
 
     pub fn has_entry(&self, id: &str) -> bool {
         self.get(id).is_some()
-    }
-
-    pub fn has_entries_for_action(&self, action: KeybindCommand) -> bool {
-        self.entries.with(|entries| entries.iter().any(|entry| entry.is_for(action)))
     }
 
     pub fn add(&self, entry: CustomKeybindEntry) {

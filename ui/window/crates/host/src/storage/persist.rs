@@ -138,11 +138,6 @@ impl Persistent {
         self
     }
 
-    pub fn write_delay(mut self, ms: i32) -> Self {
-        self.delay = ms;
-        self
-    }
-
     /// Follows what other windows write.
     pub fn sync_across_tabs(mut self) -> Self {
         self.sync = true;
@@ -357,8 +352,6 @@ mod tests {
         spawn(async { app().delete_scope("me").await.unwrap() });
         spawn(async { app().activate_scope(Some("me")).await.unwrap() });
         assert_eq!(app().get(keys::MESSAGING_DRAFTS), None);
-        spawn(async { app().reset(&["VoiceSettings"]).await });
-        assert_eq!((app().get("VoiceSettings").as_deref(), app().get("token")), (Some("{}"), None));
     }
 
     #[test]

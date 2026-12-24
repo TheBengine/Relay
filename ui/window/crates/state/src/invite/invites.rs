@@ -2,7 +2,8 @@
 // From fluxer_app/src/features/invite/state/Invites.ts
 
 use crate::app::endpoints;
-use crate::channel::shared_work::{LogError, SharedWork};
+use crate::log_error::LogError;
+use crate::messaging::tasks::Shared;
 use base::constants::channel_constants::invite_types;
 use base::{wire::Invite, Id, Str};
 use host::http::{self, Error};
@@ -96,7 +97,7 @@ fn union_by_code(a: &[Rc<Invite>], b: &[Rc<Invite>]) -> Vec<Rc<Invite>> {
 #[derive(Default)]
 pub struct InvitesStore {
     invite_slots: ObsMap<Str, InviteSlot>,
-    pending_requests: RefCell<HashMap<Str, SharedWork<Result<Rc<Invite>, Error>>>>,
+    pending_requests: RefCell<HashMap<Str, Shared<Result<Rc<Invite>, Error>>>>,
     channel_invite_cache: ObsMap<Id, Invitations>,
     channel_fetch_status: ObsMap<Id, FetchStatus>,
     guild_invite_cache: ObsMap<Id, Invitations>,
@@ -131,9 +132,6 @@ impl InvitesStore {
         slot.filter(|slot| !slot.data.as_ref().is_some_and(|invite| expired(invite, now)))
     }
 
-    pub fn is_preview_only(&self, code: &str) -> bool {
-        !self.invite_slots.contains(&Str::from(code.to_owned())) && self.has_preview(code)
-    }
     fn has_preview(&self, code: &str) -> bool {
         self.previews.with(|previews| previews.contains_key(code))
     }
@@ -208,14 +206,6 @@ impl InvitesStore {
         });
     }
 
-    /// When the account is there again, what failed in between may be asked for once more.
-    pub fn drop_failed_invite_slots(&self) {
-        let failed: Vec<Str> = self
-            .invite_slots
-            .with_all(|slots| slots.iter().filter(|(_, slot)| slot.error.is_some()).map(|(code, _)| code.clone()).collect());
-        rx::batch(|| failed.iter().for_each(|code| drop(self.invite_slots.remove(code))));
-    }
-
     pub async fn fetch_invite(&'static self, code: &str) -> Result<Rc<Invite>, Error> {
         let inflight = self.pending_requests.borrow().get(code).cloned();
         if let Some(inflight) = inflight {
@@ -228,7 +218,7 @@ impl InvitesStore {
         let code = Str::from(code.to_owned());
         self.invite_slots.insert_always(code.clone(), InviteSlot { loading: true, ..Default::default() });
         let asked = code.clone();
-        let request = SharedWork::start(async move {
+        let request = Shared::start(async move {
             LOGGER.debug(format!("Fetching invite with code {asked}"));
             let answer = http::get(endpoints::invite(&asked)).send::<Invite>().await.map(Rc::new);
             let answer = answer.or_log(LOGGER, format!("Failed to fetch invite with code {asked}"));

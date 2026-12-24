@@ -2,7 +2,7 @@
 // lodash/debounce, as it is with only a waiting time: runs once the calls have stopped for that long.
 
 use super::later;
-use crate::hooks::swipe_velocity::now;
+use crate::utils::js::now;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use view::Timer;
@@ -56,10 +56,6 @@ impl<A: 'static> Debounced<A> {
             }
         });
         later(self.0.timer.replace(Some(timer)));
-    }
-
-    pub fn is_pending(&self) -> bool {
-        self.0.timer.borrow().is_some()
     }
 
     /// Runs now what waits.

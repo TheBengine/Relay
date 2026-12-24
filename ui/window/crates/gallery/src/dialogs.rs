@@ -161,7 +161,6 @@ fn Initial() -> Node {
             <modal::ScreenReaderLabel text="Only heard" />
             <modal::InsetCloseButton onClick={|| log("inset")} />
             <modal::Content noPadding className="content"><input id="a" /><input id="b" ref={second} /></modal::Content>
-            <modal::FormFooter stretchButtons className="foot"><Button>"One"</Button><Button>"Two"</Button></modal::FormFooter>
         </modal::Root>
     }
 }

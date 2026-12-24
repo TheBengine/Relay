@@ -253,12 +253,6 @@ pub fn Footer(children: Node, class_name: Option<Str>, stretch_buttons: bool, #[
     jsx! { <div className={class_name} data-flx="app.modal.footer.layout" {..rest}>{children}</div> }
 }
 
-#[component]
-pub fn FormFooter(children: Node, class_name: Option<Str>, stretch_buttons: bool, #[rest] rest: Attrs) -> Node {
-    let class_name = cx![styles::layout, styles::formFooter, (stretch_buttons, styles::stretchButtons), class_name];
-    jsx! { <div className={class_name} data-flx="app.modal.form-footer.layout" {..rest}>{children}</div> }
-}
-
 /// The name of a window without a header.
 #[component]
 pub fn ScreenReaderLabel(text: Node, id: Option<Str>) -> Node {
