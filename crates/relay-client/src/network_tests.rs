@@ -4460,6 +4460,53 @@ fn typing_and_pin_hints_are_scoped_expired_and_cannot_revive_a_previous_session(
 }
 
 #[test]
+fn more_than_two_uploads_wait_their_turn_and_all_arrive() {
+    let fixture = AttachmentFixture::new();
+    let mut crypto = fixture.session();
+    let target = Target::Direct("original-peer".into());
+    let context = serde_json::to_value(existing_upload_group(&mut crypto, &target)).unwrap();
+    let server = MockHttp::new(move |path| {
+        if path.starts_with("/api/e2ee/context?") {
+            Reply::json(200, context.clone())
+        } else if path.starts_with("/api/uploads?") {
+            thread::sleep(Duration::from_millis(200));
+            Reply::json(503, json!({"error":"answered"}))
+        } else {
+            Reply::json(200, serde_json::to_value(HistoryPage::default()).unwrap())
+        }
+    });
+    let mut client = TestWorker::new();
+    client.connection(server.url.clone());
+    install_file_crypto(&mut client, crypto);
+    for number in 0..5 {
+        client.handle(Command::StartUploadBytes {
+            origin: client.command_origin(),
+            target: target.clone(),
+            name: "small.bin".into(),
+            bytes: vec![number; 32].into(),
+            operation_id: format!("file-{number}"),
+        });
+    }
+    // One of those still waiting is taken back, and is answered too.
+    let mut updates = client.handle(Command::CancelUpload { operation_id: "file-3".into() });
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let mut answers = std::collections::BTreeMap::new();
+    while Instant::now() < deadline && answers.len() < 5 {
+        client.worker.poll_transfers();
+        updates.extend(client.drain());
+        for update in updates.drain(..) {
+            if let Update::UploadFailed { operation_id, error, cancelled, .. } = update {
+                assert!(!error.contains("Two transfers"), "{error}");
+                assert!(answers.insert(operation_id, cancelled).is_none());
+            }
+        }
+        thread::sleep(Duration::from_millis(10));
+    }
+    let expected = (0..5).map(|n| (format!("file-{n}"), n == 3)).collect();
+    assert_eq!(answers, expected);
+}
+
+#[test]
 fn asynchronous_upload_cancel_and_session_epoch_discard_late_success() {
     let fixture = AttachmentFixture::new();
     let mut crypto = fixture.session();
@@ -4569,11 +4616,21 @@ fn asynchronous_upload_cancel_and_session_epoch_discard_late_success() {
     *releases.0.lock().unwrap() = true;
     releases.1.notify_all();
     let deadline = Instant::now() + Duration::from_millis(400);
+    // The page is told once that its file was not sent, and nothing else.
+    let mut told = 0;
     while Instant::now() < deadline {
         client.worker.poll_transfers();
-        assert!(client.drain().is_empty());
+        for update in client.drain() {
+            assert!(matches!(
+                update,
+                Update::UploadFailed { operation_id, cancelled: true, .. }
+                    if operation_id == "old-session-transfer"
+            ));
+            told += 1;
+        }
         thread::sleep(Duration::from_millis(10));
     }
+    assert_eq!(told, 1);
     assert!(
         !expired.load(Ordering::SeqCst),
         "both held uploads were released by the test, not by the fixture timeout"

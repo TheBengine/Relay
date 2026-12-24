@@ -846,6 +846,14 @@ impl Worker {
             cancel.store(true, Ordering::SeqCst);
         }
         self.transfers.clear();
+        for (_, target, _, _, operation_id) in std::mem::take(&mut self.uploads_waiting) {
+            self.emit(Update::UploadFailed {
+                target,
+                operation_id,
+                error: slow_line::UPLOAD_LEFT.into(),
+                cancelled: true,
+            });
+        }
     }
 
     pub(super) fn publish_communities(&self) {
@@ -1573,6 +1581,12 @@ impl Worker {
                 }
             }
             Command::StartUploadBytes { origin, target, name, bytes, operation_id } => {
+                // Two at a time. The others wait here: on a slow connection the
+                // first ones take minutes.
+                if self.transfers.len() >= 2 || self.transfer_active.load(Ordering::SeqCst) >= 2 {
+                    self.uploads_waiting.push_back((origin, target, name, bytes, operation_id));
+                    return Ok(());
+                }
                 if let Err(error) = self.start_upload(
                     &origin,
                     target.clone(),
@@ -1595,6 +1609,15 @@ impl Worker {
                     .unwrap_or_else(|e| e.into_inner());
                 if let Some(cancel) = self.transfers.get(&operation_id) {
                     cancel.store(true, Ordering::SeqCst);
+                }
+                let waiting = self.uploads_waiting.iter().position(|waiting| waiting.4 == operation_id);
+                if let Some((_, target, _, _, operation_id)) = waiting.and_then(|at| self.uploads_waiting.remove(at)) {
+                    self.emit(Update::UploadFailed {
+                        target,
+                        operation_id,
+                        error: "Upload cancelled".into(),
+                        cancelled: true,
+                    });
                 }
             }
             Command::SaveBackup { path, operation_id } => {
@@ -2791,8 +2814,10 @@ impl Worker {
         let result = std::thread::Builder::new()
             .name("relay-upload".into())
             .spawn(move || {
-                let _permit = permit;
+                let permit = Arc::new(permit);
+                let moved = slow_line::Moved::new();
                 let mut reader = ProgressReader {
+                    moved: None,
                     reader: file,
                     paced: None,
                     size,
@@ -2854,7 +2879,9 @@ impl Worker {
                         if wire_size > wire_limit {
                             return Err("The encrypted file exceeds the upload limit.".into());
                         }
+                        moved.tell(false);
                         let reader = ProgressReader {
+                            moved: Some(moved.clone()),
                             reader: Box::new(std::io::Cursor::new(wire)),
                             paced: Some((Instant::now(), 0)),
                             size: wire_size,
@@ -2865,7 +2892,7 @@ impl Worker {
                             completed: completed.clone(),
                             template: template.clone(),
                         };
-                        let mut attachment = http
+                        let request = http
                             .post(crate::embedded_network::endpoint(&format!(
                                 "{url}/api/uploads"
                             )))
@@ -2876,10 +2903,22 @@ impl Worker {
                             ])
                             .header("Content-Type", "application/octet-stream")
                             .timeout(crate::voice_priority::UPLOAD_TIMEOUT)
-                            .body(reqwest::blocking::Body::sized(reader, wire_size))
-                            .send()
-                            .map_err(network_error)
-                            .and_then(parse::<Attachment>)?;
+                            .body(reqwest::blocking::Body::sized(reader, wire_size));
+                        let place = permit.clone();
+                        let mut attachment = slow_line::while_it_moves(
+                            &moved,
+                            || worker_cancel.load(Ordering::SeqCst)
+                                || current_epoch.load(Ordering::SeqCst) != epoch,
+                            move || {
+                                let _place = place;
+                                let began = Instant::now();
+                                let answer = request.send().map_err(network_error)?;
+                                if slow_line::gave_up(answer.status(), began.elapsed()) {
+                                    return Err(slow_line::UPLOAD_GIVEN_UP.into());
+                                }
+                                parse::<Attachment>(answer)
+                            },
+                        )?;
                         super::validate_chat_attachment(&attachment)?;
                         if attachment.size != wire_size {
                             return Err(
@@ -3609,8 +3648,27 @@ impl Worker {
 
     pub(super) fn poll_transfers(&mut self) {
         self.poll_account_avatar();
+        self.poll_finished_transfers();
+        while self.transfers.len() < 2 && self.transfer_active.load(Ordering::SeqCst) < 2 {
+            let Some((origin, target, name, bytes, operation_id)) = self.uploads_waiting.pop_front() else {
+                break;
+            };
+            let _ = self.handle_extended(Command::StartUploadBytes { origin, target, name, bytes, operation_id });
+        }
+    }
+
+    fn poll_finished_transfers(&mut self) {
         while let Ok(result) = self.transfer_results.try_recv() {
             if result.epoch != self.transfer_epoch.load(Ordering::SeqCst) {
+                // The page still waits for a file it was sending.
+                if let (TransferOutcome::Uploaded(_), Some(target)) = (&result.result, result.target) {
+                    self.emit(Update::UploadFailed {
+                        target,
+                        operation_id: result.operation_id,
+                        error: slow_line::UPLOAD_LEFT.into(),
+                        cancelled: true,
+                    });
+                }
                 continue;
             }
             let cancelled = self
@@ -3890,6 +3948,8 @@ fn upload_bytes_name(name: &str) -> String {
 }
 
 struct ProgressReader {
+    /// Told about every part that goes out.
+    moved: Option<Arc<slow_line::Moved>>,
     reader: Box<dyn Read + Send>,
     /// Voice first applies to bytes on the wire only, never to reading the file.
     paced: Option<(Instant, u64)>,
@@ -3938,6 +3998,9 @@ impl Read for ProgressReader {
             *sent += n as u64;
         }
         self.read += n as u64;
+        if let Some(moved) = &self.moved {
+            moved.tell(self.read == self.size);
+        }
         if self.read > self.size || self.read > MAX_SUPPORTED_UPLOAD_BYTES as u64 {
             return Err(std::io::Error::new(
                 std::io::ErrorKind::InvalidData,
