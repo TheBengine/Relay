@@ -735,12 +735,18 @@ pub enum AudioCue {
     Leave,
     CallEnd,
     Message,
+    Moved,
+    StreamStarted,
+    StreamStopped,
+    ViewerJoin,
+    ViewerLeave,
 }
 
 impl AudioCue {
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 15] = [
         Self::Message, Self::Ring, Self::Ringback, Self::Join, Self::Leave,
-        Self::CallEnd, Self::Mute, Self::Unmute, Self::Deafen, Self::Undeafen,
+        Self::Moved, Self::CallEnd, Self::Mute, Self::Unmute, Self::Deafen, Self::Undeafen,
+        Self::StreamStarted, Self::StreamStopped, Self::ViewerJoin, Self::ViewerLeave,
     ];
 
     pub fn label(self) -> &'static str {
@@ -750,11 +756,16 @@ impl AudioCue {
             Self::Ringback => "Outgoing call",
             Self::Join => "Joining voice",
             Self::Leave => "Leaving voice",
-            Self::CallEnd => "Call ended",
+            Self::CallEnd => "Voice disconnected",
             Self::Mute => "Microphone muted",
             Self::Unmute => "Microphone unmuted",
             Self::Deafen => "Deafen on",
             Self::Undeafen => "Deafen off",
+            Self::Moved => "Changing voice channel",
+            Self::StreamStarted => "Screen share started",
+            Self::StreamStopped => "Screen share stopped",
+            Self::ViewerJoin => "Watching a screen share",
+            Self::ViewerLeave => "No longer watching a screen share",
         }
     }
 }

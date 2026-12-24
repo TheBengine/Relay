@@ -216,6 +216,7 @@ impl CallEngine for Engine {
             Cue::Deafen => AudioCue::Deafen,
             Cue::Undeafen => AudioCue::Undeafen,
             Cue::CallEnd => AudioCue::CallEnd,
+            Cue::Moved => AudioCue::Moved,
         };
         let _ = media::with_engine(|engine| engine.play_tone(cue));
     }
@@ -1387,6 +1388,8 @@ fn watch_call_devices(core: &mut Core, voice: &mut Voice) {
 }
 
 fn tick(core: &mut Core) {
+    let calling = VOICE.with(|slot| slot.borrow().as_ref().is_some_and(|voice| voice.call.calling()));
+    super::relay_only::sounds::ring_back(core, calling);
     // Nothing to watch outside a call; never create the engine here.
     let active = VOICE.with(|slot| {
         slot.borrow()

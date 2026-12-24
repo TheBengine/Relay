@@ -315,22 +315,25 @@ pub(crate) fn audible(settings: &AudioSettings, cue: AudioCue) -> bool {
     gain(settings, cue) > 0.0
 }
 
-/// Repeated call alerts must finish their selected cached WAV before another
-/// copy enters the bounded mixer queue. Every embedded cue is shorter than the
-/// normal call cadence; missing custom files use that same embedded fallback.
+/// Repeated call alerts must finish their selected sound before another copy
+/// enters the bounded mixer queue. A missing custom file plays, and so lasts as
+/// long as, the event's built-in sound.
 pub(crate) fn repeat_interval(
     cue: AudioCue,
     settings: &AudioSettings,
     minimum: std::time::Duration,
 ) -> std::time::Duration {
-    let SoundSource::Custom { id, .. } = settings.event_sounds.get(cue).source else {
-        return minimum;
-    };
-    let Some(samples) = settings.event_sounds.cache.get(&id) else {
-        return minimum;
+    let samples = match settings.event_sounds.get(cue).source {
+        SoundSource::Custom { id, .. } => settings
+            .event_sounds
+            .cache
+            .get(&id)
+            .map_or_else(|| crate::sound_cues::length(cue), |samples| samples.len()),
+        SoundSource::BuiltIn { cue: source } => crate::sound_cues::length(source),
+        SoundSource::Default => crate::sound_cues::length(cue),
     };
     let duration = std::time::Duration::from_micros(
-        (samples.len() as u64 * 1_000_000).div_ceil(SAMPLE_RATE as u64),
+        (samples as u64 * 1_000_000).div_ceil(SAMPLE_RATE as u64),
     );
     minimum.max(duration + std::time::Duration::from_millis(150))
 }
@@ -532,7 +535,7 @@ mod tests {
                 .into_iter()
                 .collect::<std::collections::BTreeSet<_>>()
                 .len(),
-            10
+            AudioCue::ALL.len()
         );
     }
 
@@ -680,11 +683,12 @@ mod tests {
     }
 
     #[test]
-    fn repeat_interval_keeps_builtin_and_missing_custom_sound_cadence() {
+    fn repeat_interval_lets_the_whole_built_in_ring_finish() {
         let mut settings = AudioSettings::default();
         let minimum = std::time::Duration::from_secs(3);
+        let ring = std::time::Duration::from_millis(4_950);
         for cue in [AudioCue::Ring, AudioCue::Ringback] {
-            assert_eq!(repeat_interval(cue, &settings, minimum), minimum);
+            assert_eq!(repeat_interval(cue, &settings, minimum), ring);
             settings.event_sounds.get_mut(cue).source = SoundSource::BuiltIn {
                 cue: AudioCue::Join,
             };
@@ -693,7 +697,7 @@ mod tests {
                 id: "a".repeat(64),
                 name: "missing.wav".into(),
             };
-            assert_eq!(repeat_interval(cue, &settings, minimum), minimum);
+            assert_eq!(repeat_interval(cue, &settings, minimum), ring);
         }
     }
 }
