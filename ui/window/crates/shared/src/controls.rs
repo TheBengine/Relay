@@ -96,12 +96,19 @@ pub fn voice_channel_icon(class_name: &'static str, data_flx: &'static str) -> N
         size: None,
     })
 }
-/// `GroupDMAvatar`; the slot takes neither `disableStatusIndicator` nor `data-flx`.
+/// `GroupDMAvatar`; the slot does not take `data-flx`.
 pub fn group_dm_avatar(channel: &Rc<Channel>, size: u32) -> Node {
+    group_avatar(channel, size, false)
+}
+/// `GroupDMAvatar` with `disableStatusIndicator`
+pub fn group_dm_avatar_without_status(channel: &Rc<Channel>, size: u32) -> Node {
+    group_avatar(channel, size, true)
+}
+fn group_avatar(channel: &Rc<Channel>, size: u32, hides_status: bool) -> Node {
     if !slots::GROUP_DM_AVATAR.is_filled() {
         return Node::Empty;
     }
-    slots::GROUP_DM_AVATAR.call(slots::GroupAvatar { channel: channel.clone(), size })
+    slots::GROUP_DM_AVATAR.call(slots::GroupAvatar { channel: channel.clone(), size, hides_status })
 }
 
 /// `withLiveOnlineCount`: the member list may know of more people.
