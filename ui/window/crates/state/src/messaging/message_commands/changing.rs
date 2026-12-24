@@ -1,0 +1,92 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// From fluxer_app/src/features/messaging/commands/MessageCommands.tsx
+
+use super::dialogs::{show_delete_failure_modal, show_edit_failure_modal};
+use super::LOGGER;
+use crate::app::endpoints;
+use crate::messaging::message_request_utils::{build_message_edit_request, ApiMessageEditAttachmentMetadata, MessageEditPayload};
+use crate::messaging::tasks::Shared;
+use crate::messaging_messages;
+use base::wire::{self, AllowedMentions};
+use base::{Id, Str};
+use host::http::{self, Error};
+use serde::Deserialize;
+use serde_json::json;
+use std::cell::RefCell;
+use std::collections::HashMap;
+
+const MESSAGE_EDIT_MAX_RETRIES: u32 = 5;
+const MESSAGE_EDIT_TIMEOUT_MS: u32 = 30_000;
+
+thread_local! {
+    static PENDING_DELETE_PROMISES: RefCell<HashMap<Id, Shared<Result<(), Error>>>> = RefCell::default();
+}
+
+/// None: it failed, and the person has been told.
+pub async fn edit(
+    channel_id: Id,
+    message_id: Id,
+    content: Option<Str>,
+    flags: Option<u32>,
+    allowed_mentions: Option<AllowedMentions>,
+    attachments: Option<Vec<ApiMessageEditAttachmentMetadata>>,
+) -> Option<wire::Message> {
+    LOGGER.debug(format!("Editing message {message_id} in channel {channel_id}"));
+    let message = rx::untracked(|| messaging_messages().get_message(channel_id, message_id));
+    let is_published = message.is_some_and(|message| message.is_crossposted());
+    let request = http::patch(endpoints::channel_message(channel_id, message_id))
+        .json(&build_message_edit_request(MessageEditPayload { content, attachments, allowed_mentions, flags }))
+        .retries(MESSAGE_EDIT_MAX_RETRIES)
+        .timeout(MESSAGE_EDIT_TIMEOUT_MS)
+        .without_blocked_modal();
+    // An edit of a published message counts against a small number of edits.
+    let request = if is_published { request } else { request.auto_retry() };
+    match request.send::<Option<wire::Message>>().await {
+        Ok(message) => {
+            LOGGER.debug(format!("Message edited successfully: {message_id} in channel {channel_id}"));
+            message
+        }
+        Err(error) => {
+            LOGGER.error(format!("Message edit failed: {message_id} in channel {channel_id}: {error}"));
+            show_edit_failure_modal(&error);
+            None
+        }
+    }
+}
+
+/// Begins at once; what is answered need not be waited for. When it fails the person has been told.
+pub fn remove(channel_id: Id, message_id: Id) -> Shared<Result<(), Error>> {
+    if let Some(pending) = PENDING_DELETE_PROMISES.with_borrow(|all| all.get(&message_id).cloned()) {
+        LOGGER.debug(format!("Using in-flight delete request for message {message_id}"));
+        return pending;
+    }
+    let promise = Shared::start(async move {
+        LOGGER.debug(format!("Deleting message {message_id} in channel {channel_id}"));
+        let result = http::delete(endpoints::channel_message(channel_id, message_id)).done().await;
+        PENDING_DELETE_PROMISES.with_borrow_mut(|all| all.remove(&message_id));
+        match &result {
+            Ok(()) => LOGGER.debug(format!("Successfully deleted message {message_id} in channel {channel_id}")),
+            Err(error) => {
+                LOGGER.error(format!("Failed to delete message {message_id} in channel {channel_id}: {error}"));
+                show_delete_failure_modal(error, message_id);
+            }
+        }
+        result
+    });
+    PENDING_DELETE_PROMISES.with_borrow_mut(|all| all.insert(message_id, promise.clone()));
+    promise
+}
+
+/// How many there were.
+pub async fn purge_personal_notes(channel_id: Id) -> Result<u32, Error> {
+    #[derive(Default, Deserialize)]
+    #[serde(default)]
+    struct Answer {
+        deleted_count: u32,
+    }
+    LOGGER.debug(format!("Purging personal notes channel {channel_id}"));
+    let answer = http::post(endpoints::channel_messages_purge(channel_id)).json(&json!({})).send::<Answer>().await;
+    let answer = answer.inspect_err(|error| LOGGER.error(format!("Failed to purge personal notes channel {channel_id}: {error}")))?;
+    LOGGER.debug(format!("Purged {} messages from personal notes {channel_id}", answer.deleted_count));
+    Ok(answer.deleted_count)
+}

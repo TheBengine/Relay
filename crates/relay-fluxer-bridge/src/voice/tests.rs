@@ -1183,6 +1183,109 @@ fn hanging_up_while_ringing_cancels_our_call_and_declines_theirs() {
 }
 
 #[test]
+fn going_elsewhere_stops_a_call_that_still_rings() {
+    let cancel = NetOut::PrivateCall {
+        server_id: "srv".into(),
+        call_id: Some("k1".into()),
+        body: json!({"action": "cancel"}),
+    };
+    let ringing = || {
+        let mut c = controller();
+        c.on_op4(
+            op(Some("700")),
+            peer_target(Some(call("k1", "u1", "u2", "ringing"))),
+        );
+        c
+    };
+    let mut c = ringing();
+    let out = c.on_op4(op(Some("501")), room("v1"));
+    assert_eq!(nets(&out)[0], cancel);
+    assert!(nets(&c.on_calls(&[call("k1", "u1", "u2", "accepted")], NOW)).is_empty());
+
+    let mut c = ringing();
+    let other = Target::Peer {
+        server_id: "srv".into(),
+        peer: "u3".into(),
+        own_user_id: "u1".into(),
+        call: None,
+    };
+    assert!(nets(&c.on_op4(op(Some("701")), other)).contains(&cancel));
+    assert_eq!(c.ringing_peer(), Some(("srv", "u3")));
+}
+
+#[test]
+fn calling_from_another_call_never_looks_like_the_end_of_the_new_one() {
+    let (mut c, _) = joined();
+    let out = c.on_op4(op(Some("700")), peer_target(None));
+    let states = host(&out, "state");
+    assert_eq!(states.len(), 1);
+    assert_eq!(states[0]["phase"], "ringing");
+}
+
+#[test]
+fn muting_while_it_rings_or_joins_starts_the_call_muted() {
+    let muted = |channel| Op4 { self_mute: true, ..op(Some(channel)) };
+    let mut c = controller();
+    c.on_op4(op(Some("700")), peer_target(None));
+    assert!(nets(&c.on_op4(muted("700"), peer_target(None))).is_empty());
+    c.on_private_call_reply(&call("k1", "u1", "u2", "ringing"));
+    let out = c.on_calls(&[call("k1", "u1", "u2", "accepted")], NOW);
+    c.on_joined("call1", join_request(&out), 9, "ticket", false);
+    assert!(started_muted(&c), "{:?}", c.engine.log);
+
+    let mut c = controller();
+    let out = c.on_op4(op(Some("501")), room("v1"));
+    assert!(nets(&c.on_op4(muted("501"), room("v1"))).is_empty());
+    c.on_joined("v1", join_request(&out), 9, "ticket", false);
+    assert!(started_muted(&c), "{:?}", c.engine.log);
+}
+
+#[test]
+fn a_private_call_the_other_person_ends_is_over_at_once_and_no_fault() {
+    let in_call = || {
+        let mut c = controller();
+        c.on_op4(op(Some("700")), peer_target(None));
+        c.on_private_call_reply(&call("k1", "u1", "u2", "ringing"));
+        let out = c.on_calls(&[call("k1", "u1", "u2", "accepted")], NOW);
+        let request = join_request(&out);
+        c.on_joined("call1", request, 9, "ticket", false);
+        (c, request)
+    };
+    let (mut c, _) = in_call();
+    assert!(c.on_calls(&[call("k1", "u1", "u2", "accepted")], NOW).is_empty());
+    let out = c.on_calls(&[call("k1", "u1", "u2", "ended")], NOW);
+    assert_eq!(nets(&out), [NetOut::Leave]);
+    assert!(host(&out, "error").is_empty());
+    assert_eq!(c.channel(), None);
+
+    let (mut c, request) = in_call();
+    let out = c.on_call_failed("call1", request, "Your call ended".into(), Ending::Final, Instant::now());
+    assert!(host(&out, "error").is_empty());
+    assert_eq!(c.channel(), None);
+}
+
+#[test]
+fn waiting_for_the_first_keys_is_no_error() {
+    let mut c = controller();
+    c.on_op4(op(Some("501")), room("v1"));
+    let out = c.on_encryption_paused("v1", "Preparing keys. Relay retries automatically.".into());
+    assert!(host(&out, "error").is_empty());
+    let out = c.on_encryption_paused("v1", "Verify this device first.".into());
+    assert_eq!(host(&out, "error").len(), 1);
+}
+
+#[test]
+fn a_person_in_another_call_is_busy() {
+    let mut there = bootstrap();
+    there.user.id = "u1".into();
+    assert!(!rest::busy(&there, "u2", NOW));
+    there.voice_members = vec![member("u2", "v1", 7)];
+    assert!(rest::busy(&there, "u2", NOW));
+    there.social.calls = vec![call("k1", "u1", "u2", "accepted")];
+    assert!(!rest::busy(&there, "u2", NOW), "the call between the two");
+}
+
+#[test]
 fn hanging_up_before_the_server_answered_cancels_when_it_does() {
     let mut c = controller();
     c.on_op4(op(Some("700")), peer_target(None));

@@ -676,6 +676,8 @@ impl Worker {
                                 channel_id: channel_id.clone(),
                                 device_id,
                                 features: call_rotation::call_features(),
+                                muted: self.live.silence[0].load(Ordering::SeqCst),
+                                deafened: self.live.silence[1].load(Ordering::SeqCst),
                             },
                         );
                         match ticket {
@@ -1118,6 +1120,9 @@ impl Worker {
             let cursor = self.crypto()?.cursor(scope);
             let actual = self.crypto_context(&target, cursor)?;
             if actual.group_id.as_ref() != Some(&batch.group_id) {
+                if self.let_go_of_replaced_group(&target, scope, &actual)? {
+                    return Ok(());
+                }
                 return Err(
                     "The call's encryption group changed. Its pending update was preserved.".into(),
                 );
@@ -1193,6 +1198,9 @@ impl Worker {
             self.crypto()?.discard_initial_claim(scope)?;
             return Ok(true);
         }
+        if self.let_go_of_replaced_group(&target, scope, &actual)? {
+            return Ok(true);
+        }
         let absent = actual.group_id.as_ref() == Some(&batch.group_id)
             && (actual.sequence == batch.expected_sequence
                 || actual.events.first().is_some_and(|event| {
@@ -1244,6 +1252,10 @@ impl Worker {
         self.flush_crypto_control(&scope)?;
         let cursor = self.crypto()?.cursor(&scope);
         let mut context = self.crypto_context(target, cursor)?;
+        if self.let_go_of_replaced_group(target, &scope, &context)? {
+            self.publish_crypto_pool()?;
+            context = self.crypto_context(target, cursor)?;
+        }
         self.update_crypto_directory(&context.devices, &context.roster)?;
         let mut mailbox = self.crypto_mailbox(target, &scope)?;
         // Each page and its cursor are saved in one transaction. A Welcome cannot
@@ -1325,11 +1337,20 @@ impl Worker {
                 "More group-key updates are pending. Refresh this conversation before sending.",
             ));
         }
+        // Whoever leaves a room is removed from its keys, and only a member can
+        // add somebody. When the last member is away, the people who are in the
+        // room make a new group for it.
+        let mut inside = self.crypto()?.device.is_active(&scope)?;
+        let restarts = !inside && context.group_id.is_some() && self.may_restart_room(target, &context);
+        if restarts {
+            self.crypto()?.forget_replaced_group(&scope)?;
+        }
+        inside |= restarts || context.group_id.is_none();
         let group = self.crypto()?.device.group_state(&scope).cloned();
         let own = self.crypto()?.device.identity().clone();
-        let group_id = if let Some(group) = &group {
+        let group_id = if let Some(group) = group.as_ref().filter(|_| inside) {
             group.group_id.clone()
-        } else if context.group_id.is_some() {
+        } else if !inside {
             return Err(self.send_waiting(
                 SendWait::DeviceApproval,
                 "Waiting for this conversation's key manager to add this device. It happens automatically while they are online.",
@@ -1520,6 +1541,68 @@ impl Worker {
             context = self.crypto_context(target, cursor)?;
         }
         Ok(context)
+    }
+    /// True when the room has another group than the one saved here, which is
+    /// then forgotten: the people in the room began again without this device.
+    fn let_go_of_replaced_group(
+        &mut self,
+        target: &Target,
+        scope: &str,
+        context: &CryptoContext,
+    ) -> Result<bool, String> {
+        let replaced = self.in_voice_room(target)
+            && self
+                .crypto()?
+                .device
+                .group_state(scope)
+                .is_some_and(|group| {
+                    context
+                        .group_id
+                        .as_ref()
+                        .is_some_and(|now| now != &group.group_id)
+                })
+            // A claim made here and not delivered is taken back on its own.
+            && self
+                .crypto()?
+                .pending_control(scope)
+                .is_none_or(|batch| batch.events.first().is_none_or(|e| e.kind != "create"));
+        if replaced {
+            self.crypto()?.forget_replaced_group(scope)?;
+        }
+        Ok(replaced)
+    }
+    fn in_voice_room(&self, target: &Target) -> bool {
+        matches!(target, Target::Channel(id) if self.connection.as_ref().and_then(|c| c.voice_channel.as_ref()) == Some(id))
+    }
+    /// Whether this device, which is not a member of the room's keys, makes new
+    /// ones: only when nobody in the room lets it in for a while. Of several
+    /// who wait, one does it.
+    fn may_restart_room(&mut self, target: &Target, context: &CryptoContext) -> bool {
+        if !self.in_voice_room(target) {
+            return false;
+        }
+        let Some(c) = self.connection.as_mut() else {
+            return false;
+        };
+        let Some(own) = c.crypto.as_ref().map(|crypto| crypto.device.identity().device_id.clone())
+        else {
+            return false;
+        };
+        if !c.chat.supports("e2ee-room-restart-v1") {
+            return false;
+        }
+        let mut here: Vec<_> = context.devices.iter().map(|d| d.device_id.clone()).collect();
+        here.sort_unstable();
+        let first = here.first() == Some(&own);
+        let patience = Duration::from_secs(if here.len() == 1 { 4 } else { 8 });
+        let seen = (context.sequence, here);
+        match &c.room_wait {
+            Some((since, before)) if *before == seen => first && since.elapsed() >= patience,
+            _ => {
+                c.room_wait = Some((Instant::now(), seen));
+                false
+            }
+        }
     }
     fn crypto_mailbox(
         &mut self,
@@ -1735,6 +1818,8 @@ impl Worker {
                 device_id: Some(local_device.clone()),
                 open_revision: Some(revision),
                 features: Vec::new(),
+                muted: false,
+                deafened: false,
             },
         )?;
         let group = format!("server-managed:{server_id}/{channel}");
@@ -1824,6 +1909,15 @@ impl Worker {
             {
                 return Err("This call needs the new encryption update. Update the local server and the other person's Relay, then try again.".into());
             }
+            // A request made for earlier keys cannot be read any more.
+            let epoch = self.crypto()?.device.group_state(scope).map(|g| g.epoch);
+            if self
+                .crypto()?
+                .pending_call_request(scope)
+                .is_some_and(|request| Some(request.epoch) != epoch)
+            {
+                self.crypto()?.drop_call_request(scope)?;
+            }
             // First finish any old exact operation. Reopening does not adopt
             // its nonce; a second bounded iteration prepares this actor's one.
             for _ in 0..2 {
@@ -1833,16 +1927,18 @@ impl Worker {
                 let request = self
                     .crypto()?
                     .stage_call_challenge(scope, crypto_target(target))?;
-                let delivery: CallKeyDelivery = read_json(
-                    checked(
-                        self.request(reqwest::Method::POST, "/api/e2ee/call-requests")?
-                            .json(&request)
-                            .timeout(Duration::from_secs(3))
-                            .send()
-                            .map_err(network_error)?,
-                    )?,
-                    16 * 1024,
-                )?;
+                let response = self
+                    .request(reqwest::Method::POST, "/api/e2ee/call-requests")?
+                    .json(&request)
+                    .timeout(Duration::from_secs(3))
+                    .send()
+                    .map_err(network_error)?;
+                // An earlier request still waits there, or the keys changed on
+                // the way. The next round asks again.
+                if response.status() == reqwest::StatusCode::CONFLICT {
+                    break;
+                }
+                let delivery: CallKeyDelivery = read_json(checked(response)?, 16 * 1024)?;
                 self.crypto()?.committed_call_request(scope, &delivery)?;
             }
             return Err(self.crypto()?.call_waiting_message(scope));

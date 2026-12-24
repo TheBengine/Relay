@@ -2213,6 +2213,7 @@ async fn bootstrap(
                 "e2ee_mls_v1".into(),
                 "e2ee-voice-v3".into(),
                 "e2ee-call-freshness-v1".into(),
+                "e2ee-room-restart-v1".into(),
                 "protection-modes-v1".into(),
                 "protection-calls-v1".into(),
                 "voice-restart-resume-v1".into(),

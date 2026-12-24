@@ -1159,6 +1159,19 @@ impl CryptoSession {
             Ok(taken_back)
         })
     }
+    /// The people in this voice room made a new group in place of the one
+    /// saved here. Everything that belongs to the old one goes; the delivery
+    /// cursor stays, because the new group goes on in the same sequence.
+    pub fn forget_replaced_group(&mut self, scope: &str) -> Result<(), String> {
+        self.mutate(|device, state| {
+            device.forget_replaced_group(scope)?;
+            state.control_outbox.remove(scope);
+            state.call.forget(scope);
+            Ok(())
+        })?;
+        self.invalidate_call_freshness(scope);
+        Ok(())
+    }
     pub fn discard_initial_claim(&mut self, scope: &str) -> Result<(), String> {
         if self
             .state
@@ -1181,8 +1194,12 @@ impl CryptoSession {
         }
         self.mutate(|device, state| {
             device.forget_initial_claim(scope)?;
-            state.control_outbox.remove(scope);
-            state.cursors.insert(scope.into(), 0);
+            // A claim that replaces a room's group goes on in its sequence.
+            let cursor = state
+                .control_outbox
+                .remove(scope)
+                .map_or(0, |batch| batch.expected_sequence);
+            state.cursors.insert(scope.into(), cursor);
             Ok(())
         })
     }

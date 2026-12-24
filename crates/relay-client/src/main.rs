@@ -11,6 +11,7 @@
 #[macro_use]
 mod client_log;
 mod page_watch;
+mod window_choice;
 mod start_problem;
 mod access_check;
 mod audio_wake;

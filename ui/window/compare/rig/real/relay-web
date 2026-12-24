@@ -1,0 +1,7 @@
+#!/bin/bash
+# The Relay program with this person's imitated devices, in the place of the real one (scripts/real-call.sh).
+who=$(echo "$RELAY_TEST_USERNAME" | tr A-Z a-z)
+export PULSE_SERVER="unix:$REAL_DIR/sound" ALSA_CONFIG_PATH="$REAL_DIR/$who.conf" PULSE_SINK="${who}_spk1" PULSE_SOURCE="${who}_mic1.monitor"
+[ "$who" = mira ] && { export RELAY_IMITATED_SHADE=200; exec "$REAL_BIN/relay-web" "$@"; }
+# A user of its own, so that its network can be cut without cutting Mira's.
+chown -R 12001 "$HOME"; exec setpriv --reuid 12001 --clear-groups "$REAL_BIN/relay-web" "$@"

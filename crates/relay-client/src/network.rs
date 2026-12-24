@@ -1174,6 +1174,7 @@ pub struct Network {
     wake: idle::Wake,
     capture_epochs: [Arc<AtomicU64>; 2],
     live_epoch: Arc<AtomicU64>,
+    silence: Arc<[AtomicBool; 2]>,
     live_pending: Arc<AtomicBool>,
     work: Arc<shutdown::Work>,
     worker: Option<std::thread::JoinHandle<()>>,
@@ -1237,6 +1238,9 @@ struct Connection {
     crypto_call_epoch: Option<u64>,
     open_call_context: Option<Arc<crate::e2ee::CallKeys>>,
     crypto_pending_join: Option<(String, u64)>,
+    /// Since when this device waits to be let into the keys of the room it is
+    /// in, with the state it saw then (`may_restart_room`).
+    room_wait: Option<(Instant, (u64, Vec<String>))>,
     call_rotation: call_rotation::CallRotation,
 }
 
@@ -1279,6 +1283,8 @@ impl Network {
         let live_epoch = Arc::new(AtomicU64::new(0));
         let live_pending = Arc::new(AtomicBool::new(false));
         let worker_live_epoch = live_epoch.clone();
+        let silence: Arc<[AtomicBool; 2]> = Arc::default();
+        let worker_silence = silence.clone();
         let worker_live_pending = live_pending.clone();
         let work = Arc::new(shutdown::Work::default());
         let worker_work = work.clone();
@@ -1305,6 +1311,7 @@ impl Network {
             worker.capture_epochs = worker_epochs;
             worker.live.capture_epochs = worker.capture_epochs.clone();
             worker.live.epoch = worker_live_epoch;
+            worker.live.silence = worker_silence;
             worker.live.pending = worker_live_pending;
             worker.live.shutdown = thread_shutdown.clone();
             worker.live_frames = Some(Arc::new(std::sync::Mutex::new(frame_rx)));
@@ -1367,6 +1374,7 @@ impl Network {
             wake,
             capture_epochs,
             live_epoch,
+            silence,
             live_pending,
             work,
             worker: Some(worker_thread),
@@ -1405,6 +1413,11 @@ impl Network {
 
     pub fn live_media_generation(&self) -> u64 {
         self.live_epoch.load(Ordering::SeqCst)
+    }
+    /// What a join tells the server about the microphone and the sound.
+    pub fn set_call_silence(&self, muted: bool, deafened: bool) {
+        self.silence[0].store(muted, Ordering::SeqCst);
+        self.silence[1].store(deafened, Ordering::SeqCst);
     }
     pub fn invalidate_live_media(&self) {
         self.live_epoch.fetch_add(1, Ordering::SeqCst);
@@ -1547,6 +1560,8 @@ struct LiveTransport {
     pending: Arc<AtomicBool>,
     shutdown: Arc<AtomicBool>,
     capture_epochs: [Arc<AtomicU64>; 2],
+    /// Microphone and sound as the person has them now, for the next join.
+    silence: Arc<[AtomicBool; 2]>,
     http: Arc<OnceLock<Client>>,
     updates: mpsc::SyncSender<Update>,
     ctx: eframe::egui::Context,
@@ -2205,6 +2220,7 @@ impl Worker {
             pending: Arc::new(AtomicBool::new(false)),
             shutdown: Arc::new(AtomicBool::new(false)),
             capture_epochs: capture_epochs.clone(),
+            silence: Arc::default(),
             http: Arc::new(OnceLock::new()),
             updates: updates.clone(),
             ctx: ctx.clone(),
@@ -2920,6 +2936,7 @@ impl Worker {
             crypto_call_epoch: None,
             open_call_context: None,
             crypto_pending_join: None,
+            room_wait: None,
             call_rotation: Default::default(),
         });
         self.connection.as_mut().unwrap().chat.authority = authority;
@@ -3674,6 +3691,8 @@ impl Worker {
                             .as_ref()
                             .and_then(Connection::voice_device_id),
                         features: call_rotation::call_features(),
+                        muted: self.live.silence[0].load(Ordering::SeqCst),
+                        deafened: self.live.silence[1].load(Ordering::SeqCst),
                     },
                 )?;
                 let c = self.connection.as_mut().ok_or("Not connected.")?;

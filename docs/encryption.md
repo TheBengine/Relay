@@ -11,7 +11,7 @@ Relay 0.10.0 is an experimental encrypted Windows beta. New conversation content
 
 The page summary says "Messages are end-to-end encrypted" in normal use and stands out only for a change that needs your decision. It does not prove that the directory lists every device or that every conversation has received its keys, and a current encryption problem takes precedence over cached trust. Details, device revocation and reset are under **Advanced**; saved history is under **Backup and recovery**, which also remains available without signing in. A verified invitation (see below) marks the devices Verified.
 
-The first device to create a conversation becomes its key manager. It handles admissions and removals. For an existing call, the first remaining member in the MLS tree can take over after the previous manager leaves. The handover is a signed membership update; a directory entry alone cannot authorize it. If no surviving key manager can update a group, a new channel may be necessary. This beta does not provide password-only group recovery.
+The first device to create a conversation becomes its key manager. It handles admissions and removals. For an existing call, the first remaining member in the MLS tree can take over after the previous manager leaves. The handover is a signed membership update; a directory entry alone cannot authorize it. If no surviving key manager can update a text conversation's group, a new channel may be necessary; a voice room begins again by itself (below). This beta does not provide password-only group recovery.
 
 ## Coverage
 
@@ -108,6 +108,16 @@ Local checkpoints now use format v2. The new client reads valid v1 checkpoints a
 The client uses pinned [OpenMLS 0.9.0](https://blog.openmls.tech/posts/2026-08-25-0.9.0-release/) with the RustCrypto provider and the standard MLS X25519/ChaCha20-Poly1305/SHA-256/Ed25519 suite. MLS is specified in [RFC 9420](https://www.rfc-editor.org/rfc/rfc9420.html). Relay separately enforces application identity, device verification, conversation binding, bounded input and durable storage.
 
 Call keys come from the MLS exporter with separate purpose, conversation and sender labels. UDP inner envelopes bind the authenticated device, epoch and source timing; the host can route packets but lacks the inner keys. Native RTC supplies per-participant keys and rejects unencrypted or unknown-participant media. [LiveKit's encryption documentation](https://docs.livekit.io/transport/encryption/start/) describes the SDK mechanism; Relay's key distribution and acceptance checks are additional application code.
+
+**A voice room begins again.** Whoever leaves a voice room is removed from its group, and only a member can add somebody. When every member is away, the people in the room make a new group in place of the old one (`e2ee-room-restart-v1`): a device that is in the room, is not a member and is let in by nobody for 4 seconds (alone) or 8 seconds (with others, one of whom does it). Not in a private call, where one of the two is always a member. A device that had the old group lets go of it and waits for a Welcome like any newcomer.
+
+A dishonest server can claim that a room was begun again, or hold the members back so that it is. Compared with before:
+
+- It still cannot let a device in. The new group is made on a member's device, which adds only devices it trusts, and a Welcome is accepted only from a listed and trusted device. Trust on first use has the same limits here as everywhere ([Encryption trust](encryption-trust.md)), and a held device of a verified person stays out.
+- It cannot bring old keys back. The new group has new secrets, the private key of an old Welcome is used up, and a call opens only after a fresh proof for that call.
+- New: it can make devices drop a room's group and wait for new keys. That stops a call or splits the room, which it could already do by not delivering. Only call keys are lost, never messages: text has its own groups, which are never replaced.
+
+The server itself accepts a new group only from someone in the room, at the current state; a removed or banned person has no seat and cannot do it or be added.
 
 A join or leave moves the call group to a new epoch with new keys. Apps that announce `call-key-rotation-v1` in their voice join apply the new keys to the running voice session and video connection. The host relays that announcement next to each member in the voice room; it cannot add an app to the call keys, and a false announcement can only cause dropped media or a fall back to the earlier stop and rejoin. Keys are changed in place only when every member of the running keys is listed with the announcement and nobody in the room lacks it.
 

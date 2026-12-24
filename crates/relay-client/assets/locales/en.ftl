@@ -4,6 +4,7 @@
 
 ## Tray
 tray-open = Open Relay
+tray-previous-window = Use the previous window
 tray-quit = Quit Relay
 
 ## Spellcheck

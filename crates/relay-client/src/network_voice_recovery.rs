@@ -45,6 +45,7 @@ impl Worker {
             c.voice_recovery = None;
             c.crypto_pending_join = None;
             c.crypto_call_epoch = None;
+            c.room_wait = None;
             c.frame_ids.clear();
             c.sharing = false;
             c.camera = false;

@@ -89,6 +89,31 @@ jobs:
       - name: Apply the changes, run the tests, check every type
         run: scripts/build-web-ui.sh --check --work "$RUNNER_TEMP/relay-web-ui"
 
+  new-window:
+    name: New window's own tests
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.97.0"
+          targets: wasm32-unknown-unknown
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: new-window-${{ hashFiles('ui/window/Cargo.lock') }}
+      - name: Tests
+        working-directory: ui/window
+        env:
+          CARGO_INCREMENTAL: "0"
+          CARGO_PROFILE_DEV_DEBUG: "0"
+        run: cargo test --locked --workspace --exclude tests-page --exclude tests-keys --exclude app
+
   web-ui-starts:
     name: New UI starts and signs in
     needs: changes
@@ -123,6 +148,12 @@ jobs:
             ~/.cargo/git
             ${{ runner.temp }}/relay-web-ui/fluxer/**/target
           key: web-ui-${{ hashFiles('scripts/build-web-ui.sh') }}
+      # Two small programs that the new window is built with.
+      - if: steps.web.outputs.cache-hit != 'true'
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/relay-web-ui/window-tools
+          key: window-tools-${{ hashFiles('ui/window/scripts/ship.sh') }}
       - id: rust
         uses: ./.github/actions/rust-build
         with:
@@ -168,6 +199,20 @@ jobs:
       # account from before, joining a server and making one. About a minute.
       - name: Accounts and servers
         run: xvfb-run -a python3 scripts/test-accounts-and-servers.py --client "$RUNNER_TEMP/web" --bin "$RUNNER_TEMP/bin" --out "$RUNNER_TEMP/shots/accounts"
+      # The new window that does not come up must give way to the previous one
+      # by itself, and nobody may have to sign in again.
+      - name: From one window to the other
+        run: python3 scripts/test-window-choice.py --client "$RUNNER_TEMP/web" --bin "$RUNNER_TEMP/bin" --out "$RUNNER_TEMP/shots/choice"
+      # The same checks as above for the window to go back to.
+      - name: The previous window
+        run: |
+          cp -al "$RUNNER_TEMP/web" "$RUNNER_TEMP/previous"
+          rm "$RUNNER_TEMP/previous/index-rust.html"
+          own=(--client "$RUNNER_TEMP/previous" --bin "$RUNNER_TEMP/bin")
+          xvfb-run -a python3 scripts/test-web-ui.py "${own[@]}" --out "$RUNNER_TEMP/shots/previous"
+          python3 scripts/test-stay-signed-in.py "${own[@]}" --out "$RUNNER_TEMP/shots/previous"
+          xvfb-run -a python3 scripts/test-iroh-join.py "${own[@]}" --out "$RUNNER_TEMP/shots/previous/iroh"
+          xvfb-run -a python3 scripts/test-accounts-and-servers.py "${own[@]}" --out "$RUNNER_TEMP/shots/previous/accounts"
       - uses: actions/upload-artifact@v4
         if: failure()
         with:

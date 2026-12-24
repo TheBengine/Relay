@@ -48,6 +48,7 @@ PLACES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ('vendor/serenity-0.12.5/', ('client', 'server', 'starts', 'docker')),
     ('vendor/', ('client', 'starts')),
     # The interface. The bridge's tests read two of its files.
+    ('ui/window/docs/', ()),
     ('ui/', ('web', 'starts', 'server')),
     ('scripts/build-web-ui.sh', ('web', 'starts')),
     # The network helpers
@@ -65,6 +66,7 @@ PLACES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ('scripts/test-host-shell-paths.py', ('client',)),
     ('scripts/web-ui-proof.py', ('starts',)),
     ('scripts/test-web-ui.py', ('starts',)),
+    ('scripts/test-window-choice.py', ('starts',)),
     ('scripts/test-stay-signed-in.py', ('starts',)),
     ('scripts/test-iroh-join.py', ('starts',)),
     ('scripts/test-accounts-and-servers.py', ('starts',)),

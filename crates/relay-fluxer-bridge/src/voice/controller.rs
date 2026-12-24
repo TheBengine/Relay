@@ -523,25 +523,30 @@ impl<E: CallEngine> CallController<E> {
         self.engine.stop();
     }
 
+    /// Nobody waits for this private call any more, so it must not ring on.
+    fn stop_ringing(&mut self, out: &mut Vec<Out>) {
+        let Some(ringing) = self.ringing.take() else {
+            return;
+        };
+        if let Some(call_id) = ringing.call_id {
+            // The caller withdraws; the person called says no.
+            let action = if ringing.ours { "cancel" } else { "decline" };
+            out.push(Out::Net(NetOut::PrivateCall {
+                server_id: ringing.server_id,
+                call_id: Some(call_id),
+                body: json!({"action": action}),
+            }));
+        } else if ringing.ours {
+            // The server has not answered the start yet: cancel when it does.
+            self.withdraw = Some(ringing);
+        }
+    }
+
     /// Stop, end a private call, tell the server and the page.
     fn leave(&mut self, out: &mut Vec<Out>) {
         let connected = self.channel.is_some() && self.engine.connected();
         let was_in_room = self.channel.is_some() || self.joining.is_some();
-        if let Some(ringing) = self.ringing.take() {
-            if ringing.call_id.is_none() && ringing.ours {
-                // The server has not answered the start yet: cancel when it does.
-                self.withdraw = Some(ringing.clone());
-            }
-            if let Some(call_id) = ringing.call_id {
-                // The caller withdraws; the person called says no.
-                let action = if ringing.ours { "cancel" } else { "decline" };
-                out.push(Out::Net(NetOut::PrivateCall {
-                    server_id: ringing.server_id,
-                    call_id: Some(call_id),
-                    body: json!({"action": action}),
-                }));
-            }
-        }
+        self.stop_ringing(out);
         if let Some(active) = self.private.take() {
             out.push(Out::Net(NetOut::PrivateCall {
                 server_id: active.server_id,
@@ -678,7 +683,7 @@ impl<E: CallEngine> CallController<E> {
                     out.push(self.self_state(false));
                     return out;
                 }
-                self.ringing = None;
+                self.stop_ringing(&mut out);
                 self.begin_join(server_id, channel_id, &op, &mut out);
             }
             Target::Peer {
@@ -788,8 +793,11 @@ impl<E: CallEngine> CallController<E> {
     ) {
         if self.channel.is_some() || self.joining.is_some() {
             self.leave(out);
+            // The page would take "idle" for the end of the call that begins now.
+            out.pop_if(|last| matches!(last, Out::Host(_)));
         }
         self.withdraw = None;
+        self.stop_ringing(out);
         self.fluxer_guild = None;
         self.fluxer_channel = op.channel_id.clone();
         self.ringing = Some(Ringing {
@@ -831,6 +839,17 @@ impl<E: CallEngine> CallController<E> {
     pub fn on_calls(&mut self, calls: &[PrivateCall], now_unix: u64) -> Vec<Out> {
         let mut out = Vec::new();
         let Some(ringing) = self.ringing.clone() else {
+            // The other person hung up: the call is over, not lost.
+            let over = self.private.as_ref().is_some_and(|active| {
+                calls.iter().any(|call| {
+                    call.id == active.call_id
+                        && !matches!(call.state.as_str(), "ringing" | "accepted")
+                })
+            });
+            if over {
+                self.private = None;
+                self.leave(&mut out);
+            }
             return out;
         };
         let call = calls.iter().find(|call| match &ringing.call_id {
@@ -1030,7 +1049,11 @@ impl<E: CallEngine> CallController<E> {
         if ending == Ending::Lost {
             return self.join_again(now, error);
         }
-        let mut out = vec![Self::error(error)];
+        // A private call ends when the other person hangs up. That is no fault.
+        let mut out = match self.private {
+            Some(_) => Vec::new(),
+            None => vec![Self::error(error)],
+        };
         self.leave(&mut out);
         out.retain(|item| !matches!(item, Out::Net(NetOut::Leave)));
         out
@@ -1157,7 +1180,15 @@ impl<E: CallEngine> CallController<E> {
         self.video_request = None;
         self.video_lost();
         self.paused = Some(error.clone());
-        vec![Self::error(error), self.host_state()]
+        // A call that begins often waits a moment for its first keys. Only what
+        // the person must do something about is an error then.
+        let passes = self.joining.is_some() && error.contains("automatic");
+        let mut out = Vec::new();
+        if !passes {
+            out.push(Self::error(error));
+        }
+        out.push(self.host_state());
+        out
     }
 
     /// `Update::VoiceEncryptionChanged`: new call keys, voice restarts in place.

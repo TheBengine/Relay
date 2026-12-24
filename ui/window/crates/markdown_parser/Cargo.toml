@@ -1,0 +1,10 @@
+# Fluxer's own parser of message text (packages/markdown_parser/rust), without its C, wasm and binary doors.
+[package]
+name = "fluxer_markdown_parser"
+version = "0.1.0"
+edition = "2024"
+license.workspace = true
+
+[dependencies]
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"

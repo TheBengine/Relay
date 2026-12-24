@@ -930,6 +930,28 @@ impl Device {
         self.membership_undo.remove(scope);
         Ok(())
     }
+    /// Lets go of a group that the people in its room have replaced by a new
+    /// one. Nothing is trusted by this: the new group is only entered through
+    /// a Welcome of a trusted device, or made here.
+    pub fn forget_replaced_group(&mut self, scope: &str) -> Result<()> {
+        self.guard()?;
+        let Some(state) = self.groups.remove(scope) else {
+            return Ok(());
+        };
+        self.pending_rotations.remove(scope);
+        self.membership_undo.remove(scope);
+        if let Some(mut group) = MlsGroup::load(
+            self.provider.storage(),
+            &GroupId::from_slice(state.group_id.as_bytes()),
+        )
+        .map_err(|e| error("load replaced group", e))?
+        {
+            group
+                .delete(self.provider.storage())
+                .map_err(|e| error("let go of a replaced group", e))?;
+        }
+        Ok(())
+    }
     fn storage_values(&self) -> Result<HashMap<Vec<u8>, Vec<u8>>> {
         Ok(self
             .provider
@@ -1793,6 +1815,60 @@ mod tests {
         assert!(alice
             .transact(|d| d.approve(&changed, &changed.fingerprint), |_| Ok(()))
             .is_err());
+    }
+    /// A room's group may be replaced when its members are away. What a
+    /// server says about that lets nobody in and brings no old keys back.
+    #[test]
+    fn a_replaced_group_admits_only_trusted_devices_and_never_comes_back() {
+        const ROOM: &str = "channel:one";
+        let mut alice = device("alice");
+        let mut bob = device("bob");
+        let a = durable(&mut alice, |d| d.key_package());
+        let b = durable(&mut bob, |d| d.key_package());
+        verify(&mut alice, &b);
+        verify(&mut bob, &a);
+        durable(&mut alice, |d| d.create_group(ROOM, "old"));
+        let old = durable(&mut alice, |d| d.add_members(ROOM, std::slice::from_ref(&b)));
+        let old_welcome = old.welcome.unwrap();
+        durable(&mut bob, |d| d.join(ROOM, "old", a.identity.clone(), &old_welcome));
+        let old_key = bob.media_key(ROOM, "opus", &b.identity).unwrap();
+        let old_message = durable(&mut alice, |d| d.encrypt(ROOM, b"before"));
+
+        durable(&mut bob, |d| d.forget_replaced_group(ROOM));
+        // The server hands out the old group once more: its key was used up.
+        assert!(bob
+            .transact(|d| d.join(ROOM, "old", a.identity.clone(), &old_welcome), |_| Ok(()))
+            .is_err());
+        assert!(bob.transact(|d| d.receive(ROOM, &old_message), |_| Ok(())).is_err());
+        // A device nobody trusts makes the new group, under its own name or as
+        // Alice's device.
+        let own = durable(&mut bob, |d| d.key_package());
+        for name in ["mallory", "alice"] {
+            let mut mallory = device(name);
+            let m = durable(&mut mallory, |d| d.key_package());
+            verify(&mut mallory, &own);
+            durable(&mut mallory, |d| d.create_group(ROOM, "forged"));
+            let change = durable(&mut mallory, |d| d.add_members(ROOM, std::slice::from_ref(&own)));
+            assert!(bob
+                .transact(
+                    |d| d.join(ROOM, "forged", m.identity.clone(), change.welcome.as_ref().unwrap()),
+                    |_| Ok(())
+                )
+                .is_err());
+            assert!(!bob.is_active(ROOM).unwrap());
+            // Nor is it let into the group Bob makes.
+            let mut maker = Device::restore(&bob.checkpoint().unwrap(), bob.identity()).unwrap();
+            durable(&mut maker, |d| d.create_group(ROOM, "own"));
+            assert!(maker
+                .transact(|d| d.add_members(ROOM, std::slice::from_ref(&m)), |_| Ok(()))
+                .is_err());
+        }
+        // The new group has new keys, and what was sent in the old one is lost.
+        durable(&mut bob, |d| d.create_group(ROOM, "new"));
+        durable(&mut bob, |d| d.rotate_group(ROOM));
+        assert_ne!(*bob.media_key(ROOM, "opus", &b.identity).unwrap(), *old_key);
+        assert!(bob.transact(|d| d.receive(ROOM, &old_message), |_| Ok(())).is_err());
+        assert_eq!(bob.members(ROOM).unwrap(), [b.identity]);
     }
     #[test]
     fn removal_rotates_media_keys_and_blocks_future_messages() {

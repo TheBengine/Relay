@@ -263,6 +263,9 @@ impl AppState {
             self.revoke_rtc(&user, None);
         }
     }
+    pub(super) fn rtc_removals_pending(&self) -> bool {
+        self.0.config.rtc.is_some() && !lock(&self.0.rtc_removals).is_empty()
+    }
     pub(super) async fn flush_rtc_removals(&self) -> ApiResult<()> {
         let Some(config) = &self.0.config.rtc else {
             return Ok(());
