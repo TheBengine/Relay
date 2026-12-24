@@ -1110,7 +1110,7 @@ async fn worker(
                             if held.load(Ordering::Acquire){continue;}
                             decoded_frames.fetch_add(1,Ordering::Relaxed);
                             let width=frame.buffer.width();let height=frame.buffer.height();
-                            if rgba_bytes(width,height).is_none(){continue;}
+                            if rgba_bytes(width,height).is_none()||farewell_picture(width,height){continue;}
                             if frame.timestamp_us<0{continue;}
                             let Ok(_conversion)=conversion.try_lock() else{continue;};
                             let mut image=video_image(width,height);
@@ -1360,6 +1360,12 @@ async fn worker(
     }
     drop(jobs);
     terminal_error.map_or(Ok(()), Err)
+}
+
+/// WebRTC ends a sent picture with one black 8x8 frame when its track stops.
+/// Shown, it is a black flash each time the other person changes camera.
+fn farewell_picture(width: u32, height: u32) -> bool {
+    width < 16 && height < 16
 }
 
 /// Sending goes on with new keys after a hold. A receiver that missed frames can
@@ -4233,6 +4239,14 @@ pub(crate) use people_tests::{probe_live_people_media, PeopleMediaGrant};
 mod tests {
     use super::*;
     use livekit::webrtc::prelude::VideoBuffer;
+    #[test]
+    fn only_the_tiny_picture_of_a_stopped_track_is_left_out() {
+        assert!(farewell_picture(8, 8));
+        assert!(!farewell_picture(16, 16));
+        assert!(!farewell_picture(160, 90));
+        assert!(!farewell_picture(640, 8));
+    }
+
     #[test]
     fn cache_and_raw_frames_have_hard_bounds() {
         let mut cache = LatestFrames::default();
