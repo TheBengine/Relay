@@ -431,6 +431,14 @@ pub(super) fn on_update(core: &mut Core, host: &mut HostSetup, update: &Update) 
             }
             host.opened = true;
             host.step = Step::Account(Box::new(join::start_opened(core, saved)));
+            // Still signed in there from before: no need to type anything.
+            let known = crate::credential_vault::load(&saved.url).ok().flatten();
+            if known.is_some_and(|login| login.server_id.as_ref() == Some(&saved.server_id)) {
+                let resume = Command::Resume { url: saved.url.clone(), expected_server_id: Some(saved.server_id.clone()) };
+                if let Err(error) = send(core, resume) {
+                    log_line!("bridge", "the opened server's sign-in did not start: {error}");
+                }
+            }
             (true, false)
         }
         (Step::Starting | Step::Opening { .. }, Update::LocalHostFailed(error)) => {
@@ -446,7 +454,12 @@ pub(super) fn on_update(core: &mut Core, host: &mut HostSetup, update: &Update) 
                 }
                 _ => None,
             };
+            // Opened again with the login saved for it, not by the form.
+            let opened_again = host.opened
+                && signed_in_to.is_some()
+                && signed_in_to == join.form.setup.saved_server_id;
             let (changed, done) = join::on_update(core, join, update);
+            let done = done || opened_again;
             match signed_in_to.filter(|_| done) {
                 Some(server_id) => {
                     host.done_info = join.landing.take();

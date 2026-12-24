@@ -2827,6 +2827,7 @@ impl Worker {
                         .get(&url)
                         .and_then(|c| c.connection.chat.authority.as_ref())
                 })
+                .filter(|pin| !self.replaced_on_this_pc(&url, Some(&bootstrap.server_id), pin))
         });
         let authority = crate::host_route::bootstrap_pin(
             &url,
@@ -3025,7 +3026,7 @@ impl Worker {
                 if self.owned_local.is_none() {
                     return Err("Another local host is running. Close it normally before opening this server.".into());
                 }
-                self.close_app_host()?;
+                self.close_to_switch()?;
             }
             self.detach_local_connections()?;
             let saved = crate::local_host::select_community(&server_id)?;
@@ -3035,6 +3036,9 @@ impl Worker {
             }
             if !self.local_identity().is_some_and(|live| live.server_id == server_id) {
                 return Err("A different local server answered. Your account was not connected.".into());
+            }
+            if let Err(error) = crate::credential_vault::bring_back(&saved.url, &server_id) {
+                log_line!("sign-in", "the login of the opened server was not found: {error}");
             }
             self.emit(Update::LocalOpened(saved));
             return Ok(());
@@ -3750,7 +3754,7 @@ impl Worker {
                     if self.owned_local.is_none() {
                         return Err("Another local host is running. Close it normally before creating a new server.".into());
                     }
-                    self.close_app_host()?;
+                    self.close_to_switch()?;
                 }
                 self.detach_local_connections()?;
                 let data = crate::local_host::create_directory(&request)?;

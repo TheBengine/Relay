@@ -8448,6 +8448,18 @@ fn remembered_host_move_is_cancelled_by_logout_before_a_completed_probe_can_send
 }
 
 #[test]
+fn a_server_without_this_pcs_own_record_never_replaces_a_saved_login() {
+    let (_, _, pin, _) = crate::host_route::tests::fixture();
+    let client = TestWorker::new();
+    let local = "http://127.0.0.1:4580";
+    let other = uuid::Uuid::new_v4().to_string();
+    let replaced = |url: &str, id: &str| client.worker.replaced_on_this_pc(url, Some(id), &pin);
+    assert!(!replaced(local, &pin.server_id), "the same server");
+    assert!(!replaced("https://community.example.test", &other), "a server elsewhere");
+    assert!(!replaced(local, &other), "a program at the address that this PC did not start");
+}
+
+#[test]
 fn invitation_authority_is_proved_before_password_invite_and_account_proof_are_sent() {
     use relay_protocol::handover::{RouteChallenge, RouteState};
     for fault in ["none", "wrong-key", "frozen", "replayed"] {

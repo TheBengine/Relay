@@ -893,6 +893,24 @@ impl Core {
         self.publish_snapshot(&server_id, initial);
     }
 
+    /// This PC's servers share one address and only one of them runs. The one
+    /// that was open there before cannot be reached now, so it leaves the page.
+    fn drop_replaced(&mut self, url: &str, server_id: &str) {
+        if !crate::local_host::is_local_url(url) {
+            return;
+        }
+        let replaced: Vec<String> = self
+            .urls
+            .iter()
+            .filter(|(id, known)| known.as_str() == url && id.as_str() != server_id)
+            .map(|(id, _)| id.clone())
+            .collect();
+        for id in replaced {
+            relay_only::drop_guild(self, &id);
+            self.urls.remove(&id);
+        }
+    }
+
     fn publish_snapshot(&mut self, server_id: &str, initial: bool) {
         let now = now_ms();
         let Some(mut guild) = self.engine.guild(server_id, now) else { return };
@@ -927,6 +945,7 @@ impl Core {
                 log_line!("bridge", "connected to a server");
                 self.active = Some(bootstrap.server_id.clone());
                 self.home = Some(bootstrap.server_id.clone());
+                self.drop_replaced(url, &bootstrap.server_id);
                 self.keeper.connected(url, &bootstrap.server_id);
                 self.server_changed(Some(url), (**bootstrap).clone());
                 self.finish_switch(&bootstrap.server_id);
