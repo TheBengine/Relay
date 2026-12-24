@@ -50,8 +50,8 @@ const targets = (page, kind) => page.evaluate(({kind, deny}) => {
 }, {kind, deny: LEAVE_ALONE.source});
 
 const used = new Map(), times = (at) => used.get(at.key) ?? 0;
-/** Places that random clicks seldom reach: the screens that are compared, but not those of signing in. */
-const PLACES = Object.keys(screens).filter((name) => !/^start\/|sign|logout|account-switch/.test(name));
+/** Places that random clicks seldom reach: the screens that are compared, but not those of signing in, nor the one that makes up drag events. */
+const PLACES = Object.keys(screens).filter((name) => !/^start\/|sign|logout|account-switch|^composer\/dropped$/.test(name));
 /** Of six the one used least, so that rare corners get their turn. */
 async function pick(page, kind) {
 	const list = await targets(page, kind);

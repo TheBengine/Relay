@@ -73,8 +73,8 @@ pub fn SearchableListPopout(
         view::next_frame(move || {
             let input = place.get().and_then(|place| place.query_selector("input").ok().flatten());
             if let Some(input) = input.and_then(|input| input.dyn_into::<web::HtmlInputElement>().ok()) {
+                // Opens empty: selecting could only make the next key replace what was typed meanwhile.
                 let _ = input.focus();
-                input.select();
             }
         });
     });
