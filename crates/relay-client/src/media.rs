@@ -930,6 +930,11 @@ pub(crate) struct CallAlertAudio {
     errors: ErrorSlot,
 }
 impl CallAlertAudio {
+    /// The window's own ring is heard while deafened, like its other sounds.
+    pub fn even_if_deafened(mut self) -> Self {
+        self.deafened = Arc::new(AtomicBool::new(false));
+        self
+    }
     pub fn stop(&self) {
         self.controls.call_tone_epoch.fetch_add(1, Ordering::AcqRel);
         self.controls

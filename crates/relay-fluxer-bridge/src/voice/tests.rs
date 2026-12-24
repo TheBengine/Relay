@@ -538,7 +538,8 @@ fn switching_from_a_joined_room_sends_leave_then_join() {
     let nets = nets(&out);
     assert_eq!(nets[0], NetOut::Leave);
     assert!(matches!(nets[1], NetOut::Join { .. }));
-    assert!(c.engine.log.contains(&"cue CallEnd".to_string()));
+    assert!(c.engine.log.contains(&"cue Moved".to_string()));
+    assert!(!c.engine.log.contains(&"cue CallEnd".to_string()));
 }
 
 #[test]
@@ -1087,6 +1088,7 @@ fn calling_a_friend_starts_a_private_call_and_joins_when_accepted() {
     );
     assert_eq!(host(&out, "state")[0]["phase"], "ringing");
     assert_eq!(c.ringing_peer(), Some(("srv", "u2")));
+    assert!(c.calling());
 
     // The server answers with the ringing call, then the friend accepts.
     assert!(nets(&c.on_private_call_reply(&call("k1", "u1", "u2", "ringing"))).is_empty());

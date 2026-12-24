@@ -214,7 +214,7 @@ fn incoming_call_alert_is_once_across_foreground_background_and_duplicate_snapsh
     let second = state.step(now + Duration::from_secs(1));
     assert!(second.notifications.is_empty());
     assert!(second.sound.is_none());
-    let next = state.step(now + Duration::from_secs(3));
+    let next = state.step(now + Duration::from_millis(4_950));
     assert!(next.notifications.is_empty());
     assert_eq!(next.sound, Some(AudioCue::Ring));
 }
@@ -409,24 +409,6 @@ fn outgoing_ringback_yields_to_incoming_and_stops_when_the_selected_account_chan
         state.step(now + Duration::from_secs(5)).sound,
         Some(AudioCue::Ring)
     );
-}
-
-#[test]
-fn generated_ring_and_ringback_are_distinct_enveloped_bounded_and_quiet() {
-    let ring = crate::sound_cues::samples(AudioCue::Ring, 1.0);
-    let back = crate::sound_cues::samples(AudioCue::Ringback, 1.0);
-    assert_ne!(ring, back);
-    assert_eq!(ring.len(), 19200);
-    for samples in [&ring, &back] {
-        assert!(samples.iter().all(|v| v.is_finite() && v.abs() <= 0.15));
-        assert_eq!(samples[0], 0.0);
-        assert_eq!(*samples.last().unwrap(), 0.0);
-    }
-    let peak = |values: &[f32]| values.iter().fold(0.0_f32, |a, b| a.max(b.abs()));
-    assert!(peak(&back) < peak(&ring) * 0.4);
-    assert!(crate::sound_cues::samples(AudioCue::Ring, f32::NAN)
-        .iter()
-        .all(|v| *v == 0.0));
 }
 
 #[test]

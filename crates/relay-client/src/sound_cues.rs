@@ -1,11 +1,13 @@
-//! Original embedded PCM cues and generated call rings, without disk I/O.
+//! Embedded PCM cues, without disk I/O. The source files are stereo; these are
+//! mixed to the mono the output mixer takes.
 use crate::audio_settings::AudioCue;
 use relay_protocol::Bootstrap;
 use std::collections::HashSet;
 
 fn wav(cue: AudioCue) -> &'static [u8] {
     match cue {
-        AudioCue::Ring | AudioCue::Ringback => unreachable!("ring cues are generated PCM"),
+        // The incoming and the outgoing ring are the same recording.
+        AudioCue::Ring | AudioCue::Ringback => include_bytes!("../assets/sounds/ring.wav"),
         AudioCue::Join => include_bytes!("../assets/sounds/join.wav"),
         AudioCue::Leave => include_bytes!("../assets/sounds/leave.wav"),
         AudioCue::Mute => include_bytes!("../assets/sounds/mute.wav"),
@@ -14,7 +16,17 @@ fn wav(cue: AudioCue) -> &'static [u8] {
         AudioCue::Undeafen => include_bytes!("../assets/sounds/undeafen.wav"),
         AudioCue::CallEnd => include_bytes!("../assets/sounds/call-end.wav"),
         AudioCue::Message => include_bytes!("../assets/sounds/message.wav"),
+        AudioCue::Moved => include_bytes!("../assets/sounds/moved.wav"),
+        AudioCue::StreamStarted => include_bytes!("../assets/sounds/stream-started.wav"),
+        AudioCue::StreamStopped => include_bytes!("../assets/sounds/stream-stopped.wav"),
+        AudioCue::ViewerJoin => include_bytes!("../assets/sounds/viewer-join.wav"),
+        AudioCue::ViewerLeave => include_bytes!("../assets/sounds/viewer-leave.wav"),
     }
+}
+
+/// How many 48 kHz samples the built-in sound of `cue` has.
+pub(crate) fn length(cue: AudioCue) -> usize {
+    (wav(cue).len() - 44) / 2
 }
 
 pub(crate) fn samples(cue: AudioCue, volume: f32) -> Vec<f32> {
@@ -25,38 +37,6 @@ pub(crate) fn samples(cue: AudioCue, volume: f32) -> Vec<f32> {
     } else {
         0.0
     };
-    if matches!(cue, AudioCue::Ring | AudioCue::Ringback) {
-        // Two short, smoothly enveloped notes. Ringback is deliberately quieter
-        // and lower; neither cadence adds latency to the voice packet path.
-        let (frequencies, amplitude) = if cue == AudioCue::Ring {
-            ([660.0, 880.0], 0.14)
-        } else {
-            ([440.0, 520.0], 0.045)
-        };
-        return (0..19200)
-            .map(|i| {
-                if i == 19199 {
-                    return 0.0;
-                }
-                let t = i as f32 / 48000.0;
-                let local = t % 0.22;
-                let envelope = if local < 0.16 {
-                    (local / 0.008).min(1.0) * ((0.16 - local) / 0.025).min(1.0)
-                } else {
-                    0.0
-                };
-                // Finish the second note before the final sample.
-                let envelope = envelope * ((0.4 - t) / 0.025).clamp(0.0, 1.0);
-                let phase = std::f32::consts::TAU * t;
-                (phase * frequencies[0])
-                    .sin()
-                    .mul_add(0.65, (phase * frequencies[1]).sin() * 0.35)
-                    * amplitude
-                    * envelope
-                    * gain
-            })
-            .collect();
-    }
     wav(cue)[44..]
         .chunks_exact(2)
         .map(|pair| i16::from_le_bytes([pair[0], pair[1]]) as f32 / 32768.0 * gain)
@@ -142,37 +122,36 @@ pub(crate) fn room_change(
 mod tests {
     use super::*;
     #[test]
-    fn all_supplied_cues_keep_original_pcm_format_and_duration() {
-        for cue in [
-            AudioCue::Join,
-            AudioCue::Leave,
-            AudioCue::Mute,
-            AudioCue::Unmute,
-            AudioCue::Deafen,
-            AudioCue::Undeafen,
-            AudioCue::CallEnd,
-            AudioCue::Message,
-        ] {
+    fn every_built_in_cue_is_canonical_mono_pcm_that_fades_out() {
+        for cue in AudioCue::ALL {
             let bytes = wav(cue);
-            assert_eq!(bytes.len(), 16364);
             assert_eq!(&bytes[..4], b"RIFF");
             assert_eq!(&bytes[8..16], b"WAVEfmt ");
             assert_eq!(&bytes[20..24], &[1, 0, 1, 0]); // PCM, mono
             assert_eq!(u32::from_le_bytes(bytes[24..28].try_into().unwrap()), 48000);
             assert_eq!(&bytes[32..36], &[2, 0, 16, 0]); // two-byte block, 16 bits
             assert_eq!(&bytes[36..40], b"data");
-            assert_eq!(u32::from_le_bytes(bytes[40..44].try_into().unwrap()), 16320);
+            assert_eq!(
+                u32::from_le_bytes(bytes[40..44].try_into().unwrap()) as usize,
+                bytes.len() - 44
+            );
             let audio = samples(cue, 1.0);
-            assert_eq!(audio.len(), 8160);
-            assert!(audio.iter().all(|v| v.is_finite() && v.abs() <= 1.0));
-            assert!(audio.iter().any(|v| v.abs() > 0.01));
-            assert_eq!(audio[0], 0.0);
+            assert_eq!(audio.len(), length(cue));
+            assert!(audio.len() <= crate::sound_customization::MAX_SAMPLES);
+            assert!(audio.iter().any(|v| v.abs() > 0.1), "{cue:?} is audible");
+            assert!(audio.iter().all(|v| v.abs() < 0.5), "{cue:?} is not too loud");
+            assert!(audio[0].abs() < 0.005, "{cue:?} starts without a click");
             assert_eq!(*audio.last().unwrap(), 0.0);
         }
-        assert_eq!(wav(AudioCue::Join), wav(AudioCue::Message));
-        assert_ne!(wav(AudioCue::Leave), wav(AudioCue::CallEnd));
-        assert_ne!(wav(AudioCue::Mute), wav(AudioCue::Unmute));
-        assert_ne!(wav(AudioCue::Deafen), wav(AudioCue::Undeafen));
+    }
+    #[test]
+    fn only_the_two_rings_share_a_sound() {
+        for (index, cue) in AudioCue::ALL.into_iter().enumerate() {
+            for other in AudioCue::ALL.into_iter().skip(index + 1) {
+                let rings = (cue, other) == (AudioCue::Ring, AudioCue::Ringback);
+                assert_eq!(wav(cue) == wav(other), rings, "{cue:?} and {other:?}");
+            }
+        }
     }
     #[test]
     fn volume_preserves_waveform_and_mutes_invalid_values() {
