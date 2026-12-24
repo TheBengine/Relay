@@ -131,7 +131,8 @@ impl Client {
 
     #[cfg_attr(not(any(windows, feature = "web-ui-loopback")), allow(dead_code))]
     fn page(&self) -> Option<String> {
-        String::from_utf8(self.read("index.html")?).ok()
+        let new = crate::window_choice::new_window().then(|| self.read(crate::window_choice::PAGE)).flatten();
+        String::from_utf8(new.or_else(|| self.read("index.html"))?).ok()
     }
 }
 
@@ -627,6 +628,7 @@ pub(crate) fn run(launch: crate::invitation_launch::Launch, previous: crate::cli
         crate::start_problem::fatal(&format!("It cannot use its data folder: {error}"));
     }
     migrate_from_classic(&config);
+    crate::window_choice::open(&config, options.client.read(crate::window_choice::PAGE).is_some());
     let (events, inbox) = mpsc::channel::<HostEvent>();
     let wake = {
         let events = std::sync::Mutex::new(events.clone());
@@ -661,6 +663,7 @@ pub(crate) fn run(launch: crate::invitation_launch::Launch, previous: crate::cli
         Some(port) => {
             let origin = format!("http://127.0.0.1:{port}");
             let shared = loopback::shared(port, options.client.clone(), events);
+            shared.look_after_the_new_window();
             let host = Host {
                 gateway: format!("ws://127.0.0.1:{port}/gateway"),
                 origin: origin.clone(),
@@ -988,6 +991,10 @@ mod window {
         view: Option<wry::WebView>,
         /// Watches that the interface is on screen.
         watch: Watch,
+        /// When the new window last did not answer.
+        hung: Option<Instant>,
+        /// Set when the person chose the other window.
+        other_window: Arc<AtomicBool>,
         /// The recovery screen is shown instead of the interface, and why.
         trouble: Option<Trouble>,
         /// When to try to open the browser surface again, and how often it
@@ -1118,6 +1125,8 @@ mod window {
         Browser,
         /// Only the page's process ended: loading it again is enough.
         Page,
+        /// The page does not answer. Said again every few seconds.
+        Hangs,
     }
 
     static BROWSER_FAULTS: Mutex<Vec<BrowserFault>> = Mutex::new(Vec::new());
@@ -1143,6 +1152,7 @@ mod window {
             Microsoft::Web::WebView2::Win32::{
                 COREWEBVIEW2_PROCESS_FAILED_KIND, COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED,
                 COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED,
+                COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_UNRESPONSIVE,
             },
             ProcessFailedEventHandler,
         };
@@ -1157,6 +1167,8 @@ mod window {
                 BrowserFault::Browser
             } else if kind == COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED {
                 BrowserFault::Page
+            } else if kind == COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_UNRESPONSIVE {
+                BrowserFault::Hangs
             } else {
                 return Ok(());
             };
@@ -1294,6 +1306,10 @@ mod window {
                     self.show_trouble(Trouble::Bridge(error));
                 }
             }
+            if self.other_window.swap(false, Ordering::SeqCst) {
+                self.start_over();
+            }
+            self.watch.shows(crate::window_choice::new_window());
             for event in page_watch::take_events() {
                 self.watch.event(event);
             }
@@ -1307,12 +1323,21 @@ mod window {
                     // The surface is dead with its browser: make a new one.
                     BrowserFault::Browser => self.view = None,
                     BrowserFault::Page => {}
+                    BrowserFault::Hangs => {
+                        // Long work can do that once.
+                        let again = self.hung.replace(now).is_some_and(|last| now.saturating_duration_since(last) < Duration::from_secs(30));
+                        if again {
+                            self.go_back("it does not answer");
+                        }
+                        continue;
+                    }
                 }
                 if self.trouble.is_some() {
                     continue;
                 }
                 match self.watch.reload(now) {
                     Next::Recover => self.show_trouble(Trouble::Silent),
+                    Next::GoBack => self.go_back("its browser process ended"),
                     _ => self.load_again(),
                 }
             }
@@ -1344,6 +1369,7 @@ mod window {
                     log_line!("window", "the interface did not appear; loading it again");
                     self.load_again();
                 }
+                Next::GoBack => self.go_back("it did not appear"),
                 Next::Recover => {
                     log_line!("window", "the interface did not appear again; showing the recovery screen");
                     self.show_trouble(Trouble::Silent);
@@ -1379,6 +1405,23 @@ mod window {
             let pause = Duration::from_millis(500 * u64::from(tries));
             self.retry = Some((Instant::now() + pause, tries));
             ctx.request_repaint_after(pause);
+        }
+
+        /// A new surface: one that hangs would not load another page.
+        fn start_over(&mut self) {
+            self.view = None;
+            self.retry = None;
+            self.hung = None;
+            self.trouble = None;
+            self.watch.again();
+        }
+
+        /// The new window does not work on this PC: show the previous one.
+        fn go_back(&mut self, why: &str) {
+            if crate::window_choice::give_up(why) {
+                self.start_over();
+                self.watch.shows(false);
+            }
         }
 
         fn load_again(&mut self) {
@@ -1430,6 +1473,7 @@ mod window {
             let mut restart = false;
             let mut clean = false;
             let mut update = false;
+            let mut previous = false;
             egui::ScrollArea::vertical().show(ui, |ui| {
                 ui.vertical_centered(|ui| {
                     ui.set_max_width(520.0);
@@ -1486,6 +1530,9 @@ mod window {
                         ui.label(egui::RichText::new("Signs this window in again and forgets unsent drafts. Messages, keys and settings are kept.").size(12.0).color(grey));
                         ui.add_space(8.0);
                     }
+                    if !matches!(trouble, Trouble::Bridge(_)) && crate::window_choice::new_window() {
+                        previous = button(ui, "Use the previous window".into(), false);
+                    }
                     if button(ui, "Get Relay from the download page".into(), false) {
                         ui.ctx().open_url(egui::OpenUrl::new_tab(super::DOWNLOAD_PAGE_URL));
                     }
@@ -1496,6 +1543,9 @@ mod window {
             });
             if update {
                 send(&self.events, HostEvent::Update { install: true });
+            }
+            if previous {
+                crate::window_choice::choose(false);
             }
             if again {
                 log_line!("window", "the person tries again");
@@ -1656,6 +1706,9 @@ mod window {
             }
             end_within(EXIT_LIMIT);
             crate::client_log::end_run();
+            if self.trouble.is_none() && self.watch.closed_while_empty() {
+                crate::window_choice::give_up("Relay was closed while it was empty");
+            }
             send(&self.events, HostEvent::Quit);
         }
     }
@@ -1717,13 +1770,16 @@ mod window {
         };
         let profile = config.join("web-profile");
         reset_profile(&config, &profile);
-        let crashes = previous.failed_starts >= 2;
+        let crashes = previous.failed_starts >= 2
+            // The new window may be why. If not, the next start says so.
+            && !crate::window_choice::give_up("Relay ended before it was up, twice");
         if crashes {
             send(&events, HostEvent::Update { install: false });
         }
         let bridge_config = config.clone();
         let show = Arc::new(AtomicBool::new(false));
         let ending = Arc::new(AtomicBool::new(false));
+        let other_window = Arc::new(AtomicBool::new(false));
         let bridge = Arc::new(Mutex::new(None::<std::thread::JoinHandle<()>>));
         let bridge_thread = bridge.clone();
         let result = eframe::run_native(
@@ -1772,6 +1828,16 @@ mod window {
                         }
                     }),
                 };
+                crate::window_choice::on_change(Box::new({
+                    let window = cc.egui_ctx.clone();
+                    let other_window = other_window.clone();
+                    let wake_window = wake_window.clone();
+                    move || {
+                        other_window.store(true, Ordering::SeqCst);
+                        wake_window();
+                        window.request_repaint();
+                    }
+                }));
                 let bridge_down = Arc::new(Mutex::new(None));
                 let ended = bridge_down.clone();
                 let ended_repaint = cc.egui_ctx.clone();
@@ -1824,6 +1890,8 @@ mod window {
                     context: wry::WebContext::new(Some(profile)),
                     view: None,
                     watch: Watch::new(),
+                    hung: None,
+                    other_window,
                     trouble: crashes.then_some(Trouble::Crashes),
                     retry: None,
                     bridge_down,
@@ -1926,11 +1994,50 @@ mod loopback {
                     serde_json::json!({"kind": "deliver", "value": value})
                 }
             };
+            self.say(message);
+        }
+
+        fn say(&self, message: serde_json::Value) {
             if let Ok(page) = self.page.lock() {
                 if let Some(page) = page.as_ref() {
                     let _ = page.send(message.to_string());
                 }
             }
+        }
+
+        /// The way from the new window back to the previous one, as in the
+        /// real window.
+        pub(super) fn look_after_the_new_window(self: &Arc<Self>) {
+            use crate::{
+                page_watch::{self, Next, Watch},
+                window_choice,
+            };
+            let load = |shared: &Self| shared.say(serde_json::json!({"kind": "load"}));
+            window_choice::on_change(Box::new({
+                let shared = self.clone();
+                move || load(&shared)
+            }));
+            let shared = self.clone();
+            std::thread::spawn(move || {
+                let mut watch = Watch::new();
+                while window_choice::state().is_some() {
+                    std::thread::sleep(std::time::Duration::from_millis(500));
+                    // Without a page nobody waits for one.
+                    let open = shared.page.lock().is_ok_and(|page| page.as_ref().is_some_and(|page| !page.is_closed()));
+                    if !open {
+                        continue;
+                    }
+                    watch.shows(window_choice::new_window());
+                    for event in page_watch::take_events() {
+                        watch.event(event);
+                    }
+                    match watch.turn(std::time::Instant::now()) {
+                        Next::GoBack if window_choice::give_up("it did not appear") => load(&shared),
+                        Next::Reload if window_choice::new_window() => load(&shared),
+                        _ => {}
+                    }
+                }
+            });
         }
 
         fn allowed(&self, headers: &HeaderMap) -> bool {
@@ -1967,6 +2074,7 @@ mod loopback {
     const message = JSON.parse(event.data);
     if (message.kind === 'ws.text') window.__relayWs.text(message.conn, message.text);
     else if (message.kind === 'ws.close') window.__relayWs.close(message.conn, message.code, message.reason);
+    else if (message.kind === 'load') location.replace('/channels/@me');
     else if (message.kind === 'deliver' && window.__relayHost) window.__relayHost.deliver(message.value);
   };
   Object.defineProperty(window, 'ipc', { value: Object.freeze({

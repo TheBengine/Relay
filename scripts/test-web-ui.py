@@ -356,8 +356,9 @@ class Walk:
         sys.exit(f"FAILED: {why}\nerrors: {problems}\npage text:\n{text[:2000]}")
 
 
-def walk(page, server, address, out):
-    steps = Walk(page, out)
+def sign_in(steps, server, address):
+    """Alex signs in to the community, from the first page."""
+    page = steps.page
     page.call("Page.enable")
     page.call("Page.addScriptToEvaluateOnNewDocument", source=WATCH)
     page.call("Page.navigate", url=address)
@@ -389,6 +390,11 @@ def walk(page, server, address, out):
         lambda: page.evaluate(f"Boolean(document.querySelector('[aria-label*={json.dumps(COMMUNITY)}]'))"),
     )
     steps.done("signed-in")
+
+
+def walk(page, server, address, out):
+    steps = Walk(page, out)
+    sign_in(steps, server, address)
 
     # An open community asks for a yes the first time.
     time.sleep(2)

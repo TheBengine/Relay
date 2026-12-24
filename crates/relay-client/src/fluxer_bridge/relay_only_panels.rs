@@ -11,7 +11,7 @@
 
 use super::super::{media, Core};
 use crate::network::Command;
-use crate::relay_web::panel::{self, Desktop, Field, PanelView, ThisPc};
+use crate::relay_web::panel::{self, Action, Block, Desktop, Field, PanelView, Section, ThisPc, Variant};
 use relay_fluxer_bridge::relay_host::{ApiError, ErrorCode};
 use relay_protocol::{Bootstrap, PERMISSION_INVITES};
 use serde_json::{json, Value};
@@ -61,6 +61,9 @@ fn desktop(address: &str) -> PanelView {
     };
     let mut view = panel::desktop(&state);
     view.sections.retain(|section| section.id != "relay-desktop-reset");
+    if let Some(choice) = crate::window_choice::state() {
+        view.sections.insert(1, window_section(choice));
+    }
     // Unread count badge on Relay's Windows taskbar button (G18).
     let badge = pref_on("taskbar_badge");
     if let Some(window) = view.sections.iter_mut().find(|section| section.id == "relay-desktop-window") {
@@ -79,6 +82,50 @@ pub(super) fn this_pc_action(params: &Value) -> Result<PanelView, ApiError> {
     let action = params.get("action").and_then(Value::as_str).unwrap_or_default();
     super::game_activity::action(action)?;
     Ok(this_pc_view())
+}
+
+/// The two windows of Relay (`crate::window_choice`).
+fn window_section((new, went_back): (bool, bool)) -> Section {
+    let mut section = Section::new(
+        "relay-desktop-choice",
+        "Relay's window",
+        Some("Relay's window has been rewritten to start faster and use less memory. The previous one is still here."),
+    );
+    let (text, id, label) = match (new, went_back) {
+        (true, _) => (
+            "If something in the new window does not work, go back to the previous one. When you cannot reach this page, right-click Relay's icon in the notification area.",
+            "previous_window",
+            "Use the previous window",
+        ),
+        (false, true) => (
+            "The new window did not work on this PC, so Relay went back to the previous one by itself. It tries again with the next version.",
+            "new_window",
+            "Use the new window",
+        ),
+        (false, false) => ("You are using the previous window.", "new_window", "Use the new window"),
+    };
+    section.blocks.push(Block::Note { text: text.into() });
+    section.actions.push(Action::new(id, label, Variant::Secondary).confirm(
+        &format!("{label}?"),
+        "Relay loads its window again. You stay signed in. If you are in a call, leave it first.",
+        label,
+        None,
+    ));
+    section
+}
+
+/// `panel.action` on Desktop: the other window.
+pub(super) fn desktop_action(core: &Core, community: Option<&str>, params: &Value) -> Result<PanelView, ApiError> {
+    let new = match params.get("action").and_then(Value::as_str) {
+        Some("new_window") => true,
+        Some("previous_window") => false,
+        _ => return Err(ApiError::field("action", "Unknown button.")),
+    };
+    if crate::window_choice::state().is_none() {
+        return Err(ApiError::not_available("This Relay has only one window."));
+    }
+    crate::window_choice::choose(new);
+    get(core, "desktop", community)
 }
 
 fn help(community: Option<&Bootstrap>) -> PanelView {
@@ -176,6 +223,16 @@ mod tests {
         assert_eq!(fields, ["remember_session", "remember_drafts", "game_activity"]);
         for (panel, field) in SWITCHES.iter().filter(|(panel, _)| *panel == "this_pc") {
             assert!(fields.iter().any(|f| f == field), "{panel}.{field}");
+        }
+    }
+
+    #[test]
+    fn the_other_window_is_one_button_away_from_both() {
+        for (state, button) in [((true, false), "previous_window"), ((false, false), "new_window"), ((false, true), "new_window")] {
+            let section = window_section(state);
+            assert_eq!(section.actions.len(), 1);
+            assert_eq!(section.actions[0].id, button);
+            assert!(section.actions[0].confirm.is_some());
         }
     }
 

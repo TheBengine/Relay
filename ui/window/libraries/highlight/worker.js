@@ -2,14 +2,14 @@
 // From fluxer_app/src/features/code_highlighting/workers/ArboriumHighlightWorker.ts
 //
 // Joins the parts of the library in a worker; everything around it is in
-// crates/markdown/src/highlight. `<language>.wasm` lies beside this file.
+// crates/markdown/src/highlight. `grammars.json` says which file of the present window is a language's.
 import * as arborium from './arborium.js';
 
 const MAX_SOURCE = 50000, MAX_OUTPUT = 200000, MAX_WASM = 32 * 1024 * 1024;
 const languages = fetch(new URL('grammars.json', import.meta.url)).then((answer) => answer.json());
 
 async function wasm(name) {
-	const answer = await fetch(new URL(name + '.wasm', import.meta.url), {credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(30000)});
+	const answer = await fetch(new URL('/assets/' + (await languages)[name], import.meta.url), {credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(30000)});
 	if (!answer.ok) throw new Error(`${name}.wasm returned ${answer.status}`);
 	if (Number(answer.headers.get('content-length')) > MAX_WASM) throw new Error(`${name}.wasm exceeded its size limit`);
 	return answer;
@@ -18,7 +18,7 @@ arborium.setConfig({
 	resolveHostJs: () => import('./arborium_host.js'),
 	resolveHostWasm: () => wasm('host'),
 	resolveJs: async ({language}) => {
-		if (!(await languages).includes(language)) throw new Error(`No bundled arborium grammar for language '${language}'`);
+		if (!Object.hasOwn(await languages, language)) throw new Error(`No bundled arborium grammar for language '${language}'`);
 		return import('./grammar.js?' + language);
 	},
 	resolveWasm: ({language}) => wasm(language),

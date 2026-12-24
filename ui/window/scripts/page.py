@@ -3,9 +3,15 @@
 
     python3 scripts/page.py <built present window> <folder of wasm-bindgen's files> <out> [<crate>]
 
+When <out> is the present window's own folder, ours is put beside it: the page
+index-rust.html and one folder in assets/. That is how Relay ships both.
+
 Styles, fonts, pictures and sounds are the present window's own files. Its
-style files are joined in the order in which it loads them (STYLES), so that
-rules of equal weight win or lose as they do there.
+style files are joined in the order in which it loads them, so that rules of
+equal weight win or lose as they do there. styles.txt names each file by a
+piece of text that stands in no other one, since their own names change with
+what is in them. When one is not found, the present window changed how it
+splits its styles, and styles.txt has to follow.
 
 Relay's window keeps what lies in assets/ for good, by its name. So everything
 of ours goes into assets/<what is in it>/: after an update no old file is used.
@@ -16,26 +22,35 @@ import hashlib, json, os, re, shutil, sys
 
 built, made, out = sys.argv[1:4]
 crate = (sys.argv[4] if len(sys.argv) > 4 else 'app').replace('-', '_')
-STYLES = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'styles.txt')).read().split()
+beside = os.path.realpath(built) == os.path.realpath(out)
 SKIP = ('.js', '.mjs', '.css', '.wasm', '.gz', '.map', '.onnx')
 
+css = {name: open(os.path.join(built, 'assets', name)).read() for name in os.listdir(os.path.join(built, 'assets')) if name.endswith('.css')}
+def style(mark):
+    found = [name for name, text in css.items() if mark in text]
+    assert len(found) == 1, f'{mark!r} of styles.txt stands in {len(found)} style files of the present window'
+    return found[0]
+STYLES = [style(mark) for mark in open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'styles.txt')).read().splitlines()]
+assert len(set(STYLES)) == len(STYLES), 'two lines of styles.txt mean the same file'
+unknown = [name for name, text in css.items() if name not in STYLES and 'module__' in text and not text.startswith('@font-face')]
+assert not unknown, f'the present window has style files that styles.txt does not know: {unknown}'
+
 os.makedirs(os.path.join(out, 'assets'), exist_ok=True)
-for name in os.listdir(os.path.join(built, 'assets')):
+for name in [] if beside else os.listdir(os.path.join(built, 'assets')):
     target = os.path.join(out, 'assets', name)
     if not name.endswith(SKIP) and not os.path.exists(target):
         os.link(os.path.join(built, 'assets', name), target) if os.stat(built).st_dev == os.stat(out).st_dev else shutil.copy(os.path.join(built, 'assets', name), target)
 for name in ('static',):
     if not os.path.exists(os.path.join(out, name)):
         shutil.copytree(os.path.join(built, name), os.path.join(out, name), copy_function=os.link if os.stat(built).st_dev == os.stat(out).st_dev else shutil.copy2)
-for name in ('manifest.json', 'robots.txt', 'version.json', 'LICENSE', 'NOTICE.md'):
+for name in () if beside else ('manifest.json', 'robots.txt', 'version.json', 'LICENSE', 'NOTICE.md'):
     shutil.copy(os.path.join(built, name), out)
 
-css = os.listdir(os.path.join(built, 'assets'))
-fonts = [n for n in css if n.endswith('.css') and n not in STYLES]
+fonts = [n for n in css if n not in STYLES]
 with open(os.path.join(out, 'assets/window.css'), 'w') as joined:
     for name in STYLES:
-        joined.write(open(os.path.join(built, 'assets', name)).read() + '\n')
-for name in fonts:  # Chinese, Japanese and Korean, asked for when needed; formulas
+        joined.write(css[name] + '\n')
+for name in [] if beside else fonts:  # Chinese, Japanese and Korean, asked for when needed; formulas
     shutil.copy(os.path.join(built, 'assets', name), os.path.join(out, 'assets', name))
 
 # What a message can ask for later: colours in code, formulas (libraries/README.md).
@@ -47,15 +62,20 @@ def put(source, *target):
         os.remove(target)
     os.link(source, target) if os.stat(source).st_dev == os.stat(out).st_dev else shutil.copy(source, target)
 grammars = dict(line.split() for line in open(os.path.join(libraries, 'highlight/grammars.txt')))
-for name, file in {'host': '348c324571ccf375.wasm', **grammars}.items():
-    put(os.path.join(built, 'assets', file), 'highlight', name + '.wasm')
+grammars['host'] = '348c324571ccf375.wasm'
+for file in grammars.values():  # 190 MB: both windows use the same files.
+    if beside:
+        assert os.path.exists(os.path.join(built, 'assets', file)), f'{file} of grammars.txt is not in the present window'
+    else:
+        put(os.path.join(built, 'assets', file), file)
+os.makedirs(os.path.join(out, 'assets/highlight'), exist_ok=True)
 with open(os.path.join(out, 'assets/highlight/grammars.json'), 'w') as f:
-    json.dump(list(grammars), f)
+    json.dump(grammars, f)
 for name in ('worker.js', 'arborium.js', 'arborium_host.js', 'grammar.js'):
     shutil.copy(os.path.join(libraries, 'highlight', name), os.path.join(out, 'assets/highlight', name))
 os.makedirs(os.path.join(out, 'assets/katex'), exist_ok=True)
 shutil.copy(os.path.join(libraries, 'katex/katex.min.js'), os.path.join(out, 'assets/katex'))
-shutil.copy(os.path.join(built, 'assets/1fa49d450022b9d8.css'), os.path.join(out, 'assets/katex/katex.css'))
+shutil.copy(os.path.join(built, 'assets', style('KaTeX_AMS')), os.path.join(out, 'assets/katex/katex.css'))
 
 for name in os.listdir(made):
     if name.startswith(crate) or name == 'snippets':
@@ -78,6 +98,12 @@ if crate != 'none':
     for name in ours:
         os.rename(os.path.join(assets, name), os.path.join(assets, folder, name))
     own = f'/assets/{folder}/'
+
+if crate != 'none':
+    # Pictures and sounds that the program asks for by the present window's names.
+    program = open(os.path.join(out + own, crate + '_bg.wasm'), 'rb').read()
+    gone = sorted({name.decode() for name in re.findall(rb'[0-9a-f]{16}\.(?:avif|webp|png|svg|jpg|gif|mp3|ogg|woff2|css|wasm)', program) if not os.path.exists(os.path.join(out, 'assets', name.decode()))})
+    assert not gone, f'the program names files that the present window no longer has: {gone}'
 
 page = open(os.path.join(built, 'index.html')).read()
 # Two scripts of the present window's page stay as they are: the picture of the last screen and the grey window that
@@ -114,6 +140,6 @@ first = f'''<script nonce="{{{{CSP_NONCE_PLACEHOLDER}}}}">(window.__relayProgram
 head = head.replace('<meta charset="utf-8">', '<meta charset="utf-8">' + first, 1)
 assert first in head
 start = f'''Promise.all([import("{own}{crate}.js"),window.__relayProgram,window.__FLUXER_BOOT_FRAME__?.settled]).then(([made,program])=>made.default({{module_or_path:program}})).catch((error)=>window.__relayCrash(error,false))'''
-with open(os.path.join(out, 'index.html'), 'w') as f:
+with open(os.path.join(out, 'index-rust.html' if beside else 'index.html'), 'w') as f:
     f.write(head + f'<meta name="relay-boot-state" content="{build}" data-format="{FORMAT}">' + theme + last_screen + crash + f'<meta name="relay-own-files" content="{own}"><link rel="stylesheet" href="{own}window.css"></head><body><div id="root"></div>' + grey_window + f'<script type="module" nonce="{{{{CSP_NONCE_PLACEHOLDER}}}}">{start}</script></body></html>\n')
 print(out, 'with', len(STYLES), 'style files joined')
