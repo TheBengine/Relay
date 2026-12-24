@@ -9,6 +9,10 @@
 //! host's helper does not exceed, and all of it is counted before it is handed
 //! out: nothing depends on a report that may come late or never. The sum is that
 //! of the last 31 days, so it holds whenever the operator's month begins.
+//!
+//! The helper is the only one who can stop: Cloudflare has no limit for a sign-in,
+//! and somebody who changed their own Relay could go on. So only people whom the
+//! operator names get one, and nobody does by default.
 use super::*;
 use relay_protocol::{TurnAnswer, TurnRequest, TurnServer};
 use std::{
@@ -32,6 +36,8 @@ pub struct TurnAccess {
     key_id: String,
     secret: String,
     monthly_bytes: u64,
+    /// Usernames, in lower case.
+    people: Vec<String>,
     api_base: String,
     asked: Arc<Mutex<HashMap<String, Vec<Instant>>>>,
 }
@@ -43,13 +49,14 @@ impl std::fmt::Debug for TurnAccess {
 }
 
 impl TurnAccess {
-    pub fn new(key_id: &str, secret: &str, monthly_gb: u64) -> Option<Self> {
+    pub fn new(key_id: &str, secret: &str, monthly_gb: u64, people: &str) -> Option<Self> {
         let (key_id, secret) = (key_id.trim(), secret.trim());
         let plain = |text: &str| (1..=256).contains(&text.len()) && text.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'));
         (plain(key_id) && plain(secret)).then(|| Self {
             key_id: key_id.into(),
             secret: secret.into(),
             monthly_bytes: monthly_gb.saturating_mul(1_000_000_000),
+            people: people.split(',').map(|name| name.trim().to_lowercase()).filter(|name| !name.is_empty()).collect(),
             api_base: "https://rtc.live.cloudflare.com".into(),
             asked: Arc::default(),
         })
@@ -68,7 +75,11 @@ impl TurnAccess {
             Some(value) => value.trim().parse().ok().filter(|gb| *gb <= MOST_GB).ok_or("RELAY_TURN_MONTHLY_GB must be a whole number, 950 at most")?,
             None => MONTHLY_GB,
         };
-        Self::new(&key_id, &secret, monthly).map(Some).ok_or("RELAY_TURN_KEY_ID or RELAY_TURN_KEY_TOKEN is not valid")
+        Self::new(&key_id, &secret, monthly, &read("RELAY_TURN_PEOPLE").unwrap_or_default()).map(Some).ok_or("RELAY_TURN_KEY_ID or RELAY_TURN_KEY_TOKEN is not valid")
+    }
+
+    fn trusts(&self, user: &User) -> bool {
+        user.role != "guest" && self.people.contains(&user.username.to_lowercase())
     }
 
     fn may_ask(&self, user: &str) -> bool {
@@ -174,6 +185,9 @@ impl AppState {
 pub(super) async fn access(State(state): State<AppState>, headers: HeaderMap, Json(TurnRequest {}): Json<TurnRequest>) -> ApiResult<(HeaderMap, Json<TurnAnswer>)> {
     let auth = state.auth(&headers)?;
     let turn = state.0.config.turn.as_ref().ok_or_else(|| ApiError::new(StatusCode::NOT_FOUND, "This server does not offer a TURN server"))?;
+    if !turn.trusts(&auth.user) {
+        return Err(ApiError::new(StatusCode::FORBIDDEN, "This server offers its TURN server to chosen people only"));
+    }
     if !turn.may_ask(&auth.user.id) {
         return Err(ApiError::cooldown("turn_rate_limited", "Too many requests. Try again later.", 600_000, None));
     }
@@ -217,7 +231,7 @@ mod tests {
     #[tokio::test]
     async fn signed_in_people_get_a_sign_in_until_the_month_is_spent() {
         let temp = tempfile::tempdir().unwrap();
-        let mut turn = TurnAccess::new("test-key", "test-secret", 2).unwrap();
+        let mut turn = TurnAccess::new("test-key", "test-secret", 2, "admin, MEMBER").unwrap();
         turn.api_base = fake_cloudflare().await;
         let app = app(temp.path(), Some(turn));
         let admin = signup(&app, "Admin", "").await;
@@ -228,6 +242,10 @@ mod tests {
         let (status, answer) = request(&app, "POST", "/api/turn", Some(&member.token), json!({})).await;
         assert_eq!(status, StatusCode::OK, "{answer}");
         assert_eq!(answer, json!({"spent":false,"server":{"address":"turn.cloudflare.com:3478","username":"u","password":"c","valid_secs":VALID_SECS,"most_bytes":GRANT}}));
+
+        let other = signup(&app, "Other", &new_invite(&app, &admin).await).await;
+        let (status, _) = request(&app, "POST", "/api/turn", Some(&other.token), json!({})).await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
 
         // Everybody counts together, and the whole grant counts at once: 2 GB are two of them.
         let (_, answer) = request(&app, "POST", "/api/turn", Some(&admin.token), json!({})).await;
@@ -240,10 +258,10 @@ mod tests {
 
     #[tokio::test]
     async fn one_account_cannot_ask_without_end_and_a_server_without_a_key_offers_nothing() {
-        let turn = TurnAccess::new("k", "s", 1).unwrap();
+        let turn = TurnAccess::new("k", "s", 1, "").unwrap();
         assert!((0..AN_HOUR).all(|_| turn.may_ask("a")));
         assert!(!turn.may_ask("a") && turn.may_ask("b"));
-        assert!(TurnAccess::new("a/b", "s", 1).is_none());
+        assert!(TurnAccess::new("a/b", "s", 1, "").is_none());
         let temp = tempfile::tempdir().unwrap();
         let app = app(temp.path(), None);
         let admin = signup(&app, "Admin", "").await;

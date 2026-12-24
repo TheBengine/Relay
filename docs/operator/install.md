@@ -19,6 +19,7 @@ Edit `.env`:
 | `RELAY_AUTO_BACKUP_HOURS`, `RELAY_AUTO_BACKUP_KEEP` | Snapshot interval (0 turns it off) and how many to keep |
 | `RELAY_GIPHY_API_KEY` | Optional GIF search through the server |
 | `RELAY_TURN_KEY_ID`, `RELAY_TURN_KEY_TOKEN` | Optional key for Cloudflare's TURN service, see [When no direct connection is possible](#when-no-direct-connection-is-possible) |
+| `RELAY_TURN_PEOPLE` | Usernames that may use the key when they host from their own PC, separated by commas. Nobody by default |
 | `RELAY_TURN_MONTHLY_GB` | Relay hands out no more than this many GB in 31 days (900, 950 at most) |
 | `RELAY_UPDATE_CHECK` | `1` checks GitHub once a day for a newer release |
 
@@ -76,10 +77,12 @@ used. At `RELAY_TURN_MONTHLY_GB` in the last 31 days, for everybody together,
 nothing more is handed out, and friends go back to iroh's relay by themselves.
 Both directions count, though Cloudflare bills only what it sends to the host.
 Share the amount out if several servers use one key. Someone who changes their own
-copy of Relay can ignore the 1 GB, so do not add a payment method if a bill must
-be impossible.
+copy of Relay can ignore the 1 GB until the sign-in ends after 24 hours, and
+Cloudflare has no spending limit. So name only people you trust in
+`RELAY_TURN_PEOPLE`, and have no payment method on the account if a bill must be
+impossible.
 Without a key nothing changes. A server that signs people in also hands short-lived
-access, never the key itself, to its signed-in members who host from their own PC.
+access, never the key itself, to the people named there who host from their own PC.
 
 To try TURN on one hosting PC without a service, write a sign-in to a file with
 `python scripts/turn-signin.py turn-key.txt turn.json` and start Relay with
