@@ -22,6 +22,9 @@ const RELOADS: usize = 2;
 /// The new window has the previous one to go back to, so nobody has to look at
 /// an empty window for minutes: this long, and one new loading if it was there.
 const APPEAR_NEW: Duration = Duration::from_secs(30);
+/// Before that the browser itself has to start, which says nothing about the
+/// window: WebView2's first start on a slow disk took over 30 seconds.
+const BROWSER_START: Duration = Duration::from_secs(90);
 const RELOADS_WITHIN: Duration = Duration::from_secs(600);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -50,8 +53,10 @@ static UPDATE: Mutex<UpdateStep> = Mutex::new(UpdateStep::None);
 
 /// The page said something about itself (see `page_health.js`).
 pub(crate) fn report(event: Event) {
-    if event == Event::Up {
-        crate::client_log::interface_up();
+    match event {
+        Event::Up => crate::client_log::interface_up(),
+        Event::Loading => log_line!("start", "the page is being loaded"),
+        _ => {}
     }
     if let Ok(mut events) = EVENTS.lock() {
         // Without a window nobody takes them.
@@ -100,6 +105,8 @@ pub(crate) struct Watch {
     up: bool,
     /// The new window is shown (see `window_choice`).
     new_window: bool,
+    /// The browser has begun to load the page (its first script said so).
+    loading: bool,
     /// It was up since it was last loaded.
     came_up: bool,
     last_turn: Option<Instant>,
@@ -114,6 +121,7 @@ impl Watch {
             allowed: APPEAR,
             up: false,
             new_window: false,
+            loading: false,
             came_up: false,
             last_turn: None,
             reloads: Vec::new(),
@@ -127,7 +135,11 @@ impl Watch {
     fn begin(&mut self, allowed: Duration) {
         self.up = false;
         self.missing = Duration::ZERO;
-        self.allowed = if self.new_window { allowed.min(APPEAR_NEW) } else { allowed };
+        self.allowed = match (self.new_window, self.loading) {
+            (true, true) => allowed.min(APPEAR_NEW),
+            (true, false) => BROWSER_START,
+            (false, _) => allowed,
+        };
     }
 
     /// Which window is shown. Another one starts afresh.
@@ -141,12 +153,13 @@ impl Watch {
 
     /// Closing Relay now means that the person gave up on an empty window.
     pub(crate) fn closed_while_empty(&self) -> bool {
-        self.new_window && !self.up && self.missing >= Duration::from_secs(5)
+        self.new_window && self.loading && !self.up && self.missing >= Duration::from_secs(5)
     }
 
     pub(crate) fn event(&mut self, event: Event) {
         match event {
             Event::Loading => {
+                self.loading = true;
                 self.came_up = false;
                 self.begin(APPEAR);
             }
@@ -178,6 +191,7 @@ impl Watch {
     pub(crate) fn reload(&mut self, now: Instant) -> Next {
         self.reloads.retain(|at| now.saturating_duration_since(*at) < RELOADS_WITHIN);
         let came_up = std::mem::take(&mut self.came_up);
+        self.loading = false;
         self.begin(APPEAR);
         if self.new_window && (!came_up || !self.reloads.is_empty()) {
             self.reloads.clear();
@@ -193,6 +207,7 @@ impl Watch {
     /// The person asked for another try.
     pub(crate) fn again(&mut self) {
         self.reloads.clear();
+        self.loading = false;
         self.begin(APPEAR);
     }
 }
@@ -272,10 +287,18 @@ mod tests {
         watch.shows(true);
         watch.turn(now);
         assert!(!watch.closed_while_empty());
+        // The time the browser takes to start does not count.
+        assert_eq!(run(&mut watch, &mut now, 80), []);
+        assert!(!watch.closed_while_empty());
+        watch.event(Event::Loading);
         assert_eq!(run(&mut watch, &mut now, 30), [(30, Next::GoBack)]);
         // The previous one then has its own time and its own tries.
         watch.shows(false);
         assert_eq!(run(&mut watch, &mut now, 60), [(60, Next::Reload)]);
+        // A browser that never gets to the page.
+        watch.shows(true);
+        assert_eq!(run(&mut watch, &mut now, 90), [(90, Next::GoBack)]);
+        watch.shows(false);
         // At once when the page itself says that it failed.
         watch.shows(true);
         watch.event(Event::Loading);
@@ -315,6 +338,7 @@ mod tests {
         let mut watch = Watch::new();
         watch.shows(true);
         watch.turn(now);
+        watch.event(Event::Loading);
         run(&mut watch, &mut now, 6);
         assert!(watch.closed_while_empty());
         watch.event(Event::Up);

@@ -215,6 +215,10 @@ jobs:
           python scripts/test-copy.py fetch $env:COPY_NAME --to "$env:RUNNER_TEMP\got"
           python -c "import json,lzma,pathlib,sys; got,to=map(pathlib.Path,sys.argv[1:]); to.mkdir(); [(to/name).write_bytes(lzma.open(got/entry['asset']).read()) for name,entry in json.loads((got/'index.json').read_text())['files'].items() if name.endswith('.exe')]" "$env:RUNNER_TEMP\got" "$env:RUNNER_TEMP\relay"
           7z x (Get-Item "$env:RUNNER_TEMP\got\web-*.zip") "-o$env:RUNNER_TEMP\web" | Out-Null
+      # The steps with the mouse need room beside Relay's window.
+      - name: A larger screen
+        shell: pwsh
+        run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
       - name: From one window to the other
         shell: pwsh
         run: python scripts/test-window-choice.py --client "$env:RUNNER_TEMP\web" --bin "$env:RUNNER_TEMP\relay" --out "$env:RUNNER_TEMP\shots\choice"

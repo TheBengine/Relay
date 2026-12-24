@@ -46,7 +46,7 @@ WATCH = """(() => {
     try { sessionStorage.setItem('__console', JSON.stringify(lines)); } catch {}
   };
   addEventListener('error', event => event.target && event.target !== window
-    ? add('not loaded', [String(event.target.outerHTML).slice(0, 300)]) : add('uncaught', [event.error || event.message]), true);
+    ? add('not loaded', [String(event.target.outerHTML).slice(0, 300)]) : /^ResizeObserver loop/.test(event.message) || add('uncaught', [event.error || event.message]), true); // Drawn a frame later; no fault.
   addEventListener('unhandledrejection', event => add('rejection', [event.reason]));
   for (const kind of ['error', 'warn', 'log', 'info']) {
     const own = console[kind];
