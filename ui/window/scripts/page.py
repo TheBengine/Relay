@@ -12,12 +12,10 @@ of ours goes into assets/<what is in it>/: after an update no old file is used.
 The page says which folder in `relay-own-files` (`view::dom::own_file`).
 Without a crate (`none`, for the gallery) it all lies in assets/ itself.
 """
-import gzip, hashlib, json, os, re, shutil, sys
+import hashlib, json, os, re, shutil, sys
 
 built, made, out = sys.argv[1:4]
 crate = (sys.argv[4] if len(sys.argv) > 4 else 'app').replace('-', '_')
-# On trial: the program packed on the way and unpacked in the page.
-PACKED = os.environ.get('RELAY_PACKED') == '1' and crate != 'none'
 STYLES = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'styles.txt')).read().split()
 SKIP = ('.js', '.mjs', '.css', '.wasm', '.gz', '.map', '.onnx')
 
@@ -64,15 +62,9 @@ for name in os.listdir(made):
         source, target = os.path.join(made, name), os.path.join(out, 'assets', name)
         shutil.copytree(source, target, dirs_exist_ok=True) if os.path.isdir(source) else shutil.copy(source, target)
 
-if PACKED:
-    program = os.path.join(out, 'assets', crate + '_bg.wasm')
-    with open(program, 'rb') as plain, open(program + '.gz', 'wb') as packed:
-        packed.write(gzip.compress(plain.read(), 9, mtime=0))
-    os.remove(program)
-
 assets, own = os.path.join(out, 'assets'), '/assets/'
 if crate != 'none':
-    ours = [name for name in ('window.css', 'highlight', 'katex', 'snippets', crate + '.js', crate + '_bg.wasm', crate + '_bg.wasm.gz') if os.path.exists(os.path.join(assets, name))]
+    ours = [name for name in ('window.css', 'highlight', 'katex', 'snippets', crate + '.js', crate + '_bg.wasm') if os.path.exists(os.path.join(assets, name))]
     files = sorted(os.path.join(folder, file) for name in ours for folder, _, found in os.walk(os.path.join(assets, name)) for file in found)
     files += [os.path.join(assets, name) for name in ours if os.path.isfile(os.path.join(assets, name))]
     seen = hashlib.sha256()
@@ -115,17 +107,13 @@ crash = open(os.path.join(os.path.dirname(libraries), 'crates/app/src/crash.js')
 crash = f'<script nonce="{{{{CSP_NONCE_PLACEHOLDER}}}}">{crash}</script>'
 # The first lines of the page start reading and compiling the program and ask for its small files, which else wait for
 # app.js to name them. The program starts after the last screen shows, or it would hold that up. The styles are only
-# asked for here: a script waits for a style sheet that stands before it. So window.css stands behind the grey window, which
-# brings its own styles, and before the script that starts the program, which waits for it.
+# asked for here: a script waits for a style sheet that stands before it.
 small = sorted(own + os.path.relpath(file, os.path.join(assets, os.path.basename(own.strip('/')))).replace(os.sep, '/')
                for folder, _, found in os.walk(os.path.join(out + own, 'snippets')) for file in (os.path.join(folder, n) for n in found) if file.endswith('.js'))
-program = f'fetch("{own}{crate}_bg.wasm")'
-if PACKED:
-    program = f'fetch("{own}{crate}_bg.wasm.gz").then(r=>new Response(r.body.pipeThrough(new DecompressionStream("gzip")),{{headers:{{"Content-Type":"application/wasm"}}}}))'
-first = f'''<script nonce="{{{{CSP_NONCE_PLACEHOLDER}}}}">(window.__relayProgram=WebAssembly.compileStreaming({program})).catch(()=>{{}})</script><link rel="preload" as="style" href="{own}window.css">''' + ''.join(f'<link rel="modulepreload" href="{name}">' for name in [f'{own}{crate}.js', *small])
+first = f'''<script nonce="{{{{CSP_NONCE_PLACEHOLDER}}}}">(window.__relayProgram=WebAssembly.compileStreaming(fetch("{own}{crate}_bg.wasm"))).catch(()=>{{}})</script><link rel="preload" as="style" href="{own}window.css">''' + ''.join(f'<link rel="modulepreload" href="{name}">' for name in [f'{own}{crate}.js', *small])
 head = head.replace('<meta charset="utf-8">', '<meta charset="utf-8">' + first, 1)
 assert first in head
 start = f'''Promise.all([import("{own}{crate}.js"),window.__relayProgram,window.__FLUXER_BOOT_FRAME__?.settled]).then(([made,program])=>made.default({{module_or_path:program}})).catch((error)=>window.__relayCrash(error,false))'''
 with open(os.path.join(out, 'index.html'), 'w') as f:
-    f.write(head + f'<meta name="relay-boot-state" content="{build}" data-format="{FORMAT}">' + theme + last_screen + crash + f'<meta name="relay-own-files" content="{own}"></head><body><div id="root"></div>' + grey_window + f'<link rel="stylesheet" href="{own}window.css"><script type="module" nonce="{{{{CSP_NONCE_PLACEHOLDER}}}}">{start}</script></body></html>\n')
+    f.write(head + f'<meta name="relay-boot-state" content="{build}" data-format="{FORMAT}">' + theme + last_screen + crash + f'<meta name="relay-own-files" content="{own}"><link rel="stylesheet" href="{own}window.css"></head><body><div id="root"></div>' + grey_window + f'<script type="module" nonce="{{{{CSP_NONCE_PLACEHOLDER}}}}">{start}</script></body></html>\n')
 print(out, 'with', len(STYLES), 'style files joined')
