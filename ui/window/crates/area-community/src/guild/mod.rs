@@ -5,3 +5,4 @@ pub mod guild_settings_constants;
 pub mod guild_settings_modal;
 pub mod roles;
 pub mod tabs;
+pub mod transfer_ownership_modal;

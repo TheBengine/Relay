@@ -15,6 +15,7 @@ pub enum FlowBlock {
     Code { text: Str, copy: Option<Str> },
     Progress { value: f64, text: Str },
     Link { text: Str, url: Str },
+    Qr { data: Str, label: Str },
 }
 
 #[derive(Clone, PartialEq, Debug, Default)]

@@ -2,10 +2,11 @@
 // From fluxer_app/src/features/guild/components/modals/guild_tabs/guild_overview_tab/{index,sections/BrandingSection,
 // components/GuildOverviewTabSettingsSection}.tsx and guild/utils/guild_tabs/GuildOverviewTabUtils.tsx
 
-//! Name and picture. Banner, invite pictures, idle channel, join messages, visits, the default for
+//! Name, picture and handing the community to someone else. Banner, invite pictures, idle channel, join messages, visits, the default for
 //! notifications, channel names and the owner's crown are not offered in Relay.
 
 use super::guild_icon_upload_field::GuildIconUploadField;
+use super::owner_transfer_section::OwnerTransferSection;
 use crate::said;
 use base::wire::Field;
 use base::{tr, Id, Permissions};
@@ -20,11 +21,16 @@ use view::prelude::*;
 const TAB: &str = "overview";
 
 #[component]
-fn SettingsSection(title: Node, children: Node) -> Node {
+pub fn SettingsSection(title: Node, description: Option<Node>, children: Node) -> Node {
     jsx! {
         <section className={styles::section} data-flx="guild.guild-tabs.guild-overview-tab.settings-section.section">
             <div className={styles::sectionHeader} data-flx="guild.guild-tabs.guild-overview-tab.settings-section.section-header">
                 <h2 className={styles::sectionTitle} data-flx="guild.guild-tabs.guild-overview-tab.settings-section.section-title">{title}</h2>
+                {description.map(|description| jsx! {
+                    <div className={styles::sectionDescription} data-flx="guild.guild-tabs.guild-overview-tab.settings-section.section-description">
+                        {description}
+                    </div>
+                })}
             </div>
             {children}
         </section>
@@ -98,6 +104,7 @@ pub fn GuildOverviewTab(guild_id: Id) -> Node {
                             value={shown_name} onChange={move |event: AnyEvent| name.set(Some(event.value().into()))} />
                     </div>
                 </SettingsSection>
+                <OwnerTransferSection guildId={guild_id} />
             </Form>
         </div>
     }

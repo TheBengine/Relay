@@ -235,8 +235,9 @@ impl Guild {
         RelayFeatures::read(self.features.iter().map(|feature| feature.as_str()))
     }
 
+    /// Whether owning alone lets `user` do more. In Relay the owner is an administrator like others; `owner_id` says who.
     pub fn is_owner(&self, user: Option<Id>) -> bool {
-        user == Some(self.owner_id)
+        user == Some(self.owner_id) && !self.relay_features().relay
     }
 
     pub fn nsfw_level(&self) -> u32 {
