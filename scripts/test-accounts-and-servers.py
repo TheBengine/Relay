@@ -35,7 +35,8 @@ make-a-server   Host a server on this PC, make its first account, invite a
                 account still is at the next start; with `--before <folder>`
                 that is an update from the earlier Relay in that folder.
 groups          Two friends in a group: each reads what the other writes there,
-                encrypted. One asks something in a poll, the other votes.
+                encrypted. One asks something in a poll, the other votes. One
+                rings for the first time and is told that nobody answered.
 upkeep          The owner renames an emoji: the new name stays, with no error.
                 Each start of Relay uses one connection to its window, and when
                 that one breaks the next takes over and messages keep coming.
@@ -252,6 +253,12 @@ class Pc:
         here = lambda: self.steps.page.evaluate("location.pathname.startsWith('/channels')")
         self.steps.until("Relay opening after the start screen", here, seconds)
 
+    def home(self):
+        """The page with friends and one's own conversations."""
+        self.steps.until("the button to one's own messages", lambda: self.steps.page.evaluate(
+            "[...document.querySelectorAll('[aria-label]')]"
+            ".some(node => /^(Home|Direct messages)/i.test(node.ariaLabel) && (node.click(), true))"))
+
     def paste(self, link):
         self.steps.write("input, [role=dialog] textarea", link)
         self.steps.click("Join server")
@@ -449,6 +456,23 @@ def groups(bench, start):
         steps.see("1 vote")
         for pc in (one, other):
             pc.steps.done("voted")
+
+        # Mira has not been in any call yet, and Noor says no.
+        one.home()
+        steps.click("Friends")
+        steps.until("the list of friends", lambda: not steps.has("Beach or forest?"))
+        steps.click("noor", last=True)
+        steps.click("Message")
+        steps.until("the conversation with noor", lambda: steps.page.evaluate(
+            "/\\d$/.test(location.pathname) && !document.body.innerText.includes('Beach or forest?')"))
+        steps.click("Start voice call")
+        steps.see("Start a voice call?")
+        steps.click("Start voice call", last=True)
+        steps.see("Set up your sound")
+        steps.click("Skip")
+        other.steps.click("Decline")
+        steps.see("The call was not answered.")
+        steps.done("nobody-answered")
 
 
 def server_account(bench, start):
@@ -713,9 +737,7 @@ def make_a_server(bench, start):
                 pc.enter(OWN_SERVER)
                 pc.steps.done("still-signed-in-to-both-servers")
                 friends.call("POST", "/api/people/requests", mira, {"handle": "noor"})
-                pc.steps.until("the button to one's own messages", lambda: pc.steps.page.evaluate(
-                    "[...document.querySelectorAll('[aria-label]')]"
-                    ".some(node => /^(Home|Direct messages)/i.test(node.ariaLabel) && (node.click(), true))"))
+                pc.home()
                 pc.steps.until("the list of requests", lambda: pc.steps.page.evaluate(
                     "[...document.querySelectorAll('button, [role=tab]')]"
                     ".some(node => /^Pending/.test(node.innerText.trim()) && (node.click(), true))"))

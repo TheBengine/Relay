@@ -7,10 +7,13 @@
 // The request waits in Rust until the page takes it, so a link that came
 // before the page was ready is not lost.
 
+import * as ToastCommands from '@app/features/ui/commands/ToastCommands';
 import {RelayHost} from './host/RelayHost';
 import {watchRestart} from './settings/RelayRestart';
 import type {FlowKind} from './state/FlowTypes';
 import RelayConnection from './state/RelayConnection';
+import {startCallNotices} from './voice/RelayCallNotices';
+import {relayCallState} from './voice/RelayCallState';
 
 interface ScreenRequest {
 	kind: FlowKind;
@@ -33,6 +36,7 @@ export function startRelay(): void {
 	started = true;
 	watchRestart();
 	RelayConnection.start();
+	startCallNotices(relayCallState, RelayHost, ToastCommands.error);
 	const take = () => {
 		RelayHost.call<ScreenRequest | null>('screens.take')
 			.then((request) => {
