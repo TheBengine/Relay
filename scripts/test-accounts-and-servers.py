@@ -702,6 +702,7 @@ def make_a_server(bench, start):
             another(owner)
             host(owner)
             owner.steps.click("Later")
+            owner.steps.until("the end of the dialog", lambda: not owner.steps.has("Your server is ready"))
             owner.steps.key("Escape", 27)
             owner.enter(OWN_SERVER)
             owner.steps.until("the second server's own empty channel", lambda: not owner.steps.has(WELCOME))
@@ -714,6 +715,8 @@ def make_a_server(bench, start):
                 owner.steps.click("Open local server")
                 owner.steps.see("Your server is ready.", 60)
                 owner.steps.click("Done")
+                # While a dialog goes away, Escape is still its own, in both windows.
+                owner.steps.until("the end of the dialog", lambda: not owner.steps.has("Your server is ready."))
                 owner.steps.key("Escape", 27)
 
                 def reads():
