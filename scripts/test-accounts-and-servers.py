@@ -138,6 +138,8 @@ if address:
     # After a crash the database is tidied up before anything is shared.
     if subprocess.run([server, "--public-hosting-status", "--data", data]).returncode:
         subprocess.run([server, "--migrate-only", "--data", data], check=True)
+if os.path.exists(os.path.join(data, "slow-start")):
+    time.sleep(5)  # As on a PC that has just been turned on.
 running = subprocess.Popen(command)
 open(os.path.join(data, "test-supervisor"), "w").write(str(os.getpid()))
 while running.poll() is None:
@@ -682,10 +684,15 @@ def make_a_server(bench, start):
                     owner.steps.stop("the other server's message is shown")
                 owner.steps.done("back-without-signing-in")
             owner.start.stop()
+            power_cut()
+            for server in pathlib.Path(bench.folder).rglob("test-supervisor"):
+                server.with_name("slow-start").touch()
             owner.on()
             owner.inside()
             owner.enter(OWN_SERVER)
             owner.steps.see(THANKS, 60)
+            if len(owner.connections()) != 1:
+                owner.steps.stop("the page had to connect again while the server on this PC started")
             owner.steps.done("still-signed-in-to-the-second")
     finally:
         power_cut()

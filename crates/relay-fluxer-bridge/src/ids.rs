@@ -130,6 +130,12 @@ impl IdMap {
         self.by_snowflake
             .insert(snowflake, (kind, relay_id.to_owned()));
         self.dirty = true;
+        // The page keeps its own user's id and refuses to connect as another
+        // one, so this id must be on disk before the page can learn it. A
+        // failure is tried again with the next regular save.
+        if kind == Kind::User && relay_id == crate::world::OWN_USER_KEY {
+            let _ = self.save();
+        }
         snowflake
     }
 
