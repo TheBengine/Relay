@@ -5,7 +5,8 @@
 
 The first file holds the key ID and the secret key, one on each line. Start
 Relay on the PC that hosts with RELAY_TURN_FILE set to the full path of the
-second. Neither the key nor the sign-in is printed. Delete both when done.
+second. Relay removes that file when it takes it, so each run of this script allows
+5 GB once. Neither the key nor the sign-in is printed.
 """
 import argparse
 import json
@@ -18,6 +19,8 @@ import urllib.request
 
 SERVICE = 'https://rtc.live.cloudflare.com'
 VALID_SECS = 24 * 60 * 60
+# Relay stops by itself after this much, both ways together.
+MOST_BYTES = 5_000_000_000
 
 
 def read_key(path):
@@ -36,7 +39,7 @@ def read_answer(answer):
             if found and 'username' in server:
                 address = found[1] if ':' in found[1] else found[1] + ':3478'
                 return {'address': address, 'username': server['username'],
-                        'password': server['credential'], 'valid_secs': VALID_SECS}
+                        'password': server['credential'], 'valid_secs': VALID_SECS, 'most_bytes': MOST_BYTES}
     sys.exit('The answer holds no TURN server over UDP.')
 
 
@@ -58,7 +61,7 @@ def main():
         sys.exit(f'Cloudflare refused the key ({error.code}).')
     with os.fdopen(os.open(args.output, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), 'w') as file:
         json.dump(sign_in, file)
-    print('Written. It works for 24 hours.')
+    print('Written. It works for 24 hours and 5 GB.')
 
 
 if __name__ == '__main__':

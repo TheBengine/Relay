@@ -3,8 +3,12 @@
 //! Two homes behind the same provider often have no direct path, and iroh's free
 //! relay is too slow for a shared screen. The Friends service holds a key for
 //! Cloudflare's TURN service and hands signed-in people a sign-in which lasts a
-//! day. The key stays here. What people used is counted, and nothing more is
-//! handed out once the month's share is spent.
+//! day. The key stays here.
+//!
+//! It must never cost money. A sign-in is good for a fixed amount, which the
+//! host's helper does not exceed, and all of it is counted before it is handed
+//! out: nothing depends on a report that may come late or never. The sum is that
+//! of the last 31 days, so it holds whenever the operator's month begins.
 use super::*;
 use relay_protocol::{TurnAnswer, TurnRequest, TurnServer};
 use std::{
@@ -14,11 +18,13 @@ use std::{
 
 /// Below the 1,000 GB a month which cost nothing.
 const MONTHLY_GB: u64 = 900;
+const MOST_GB: u64 = 950;
+/// What one sign-in may carry, both ways together.
+const GRANT: u64 = 1_000_000_000;
+const DAYS: i64 = 31;
 const VALID_SECS: u64 = 24 * 60 * 60;
 /// Sign-ins one account may ask for within an hour.
-const AN_HOUR: usize = 12;
-/// More than anybody sends between two reports.
-const MOST_AT_ONCE: u64 = 100_000_000_000;
+const AN_HOUR: usize = 30;
 const USED: &str = "turn_used";
 
 #[derive(Clone)]
@@ -59,7 +65,7 @@ impl TurnAccess {
             _ => return Err("RELAY_TURN_KEY_ID and RELAY_TURN_KEY_TOKEN belong together"),
         };
         let monthly = match read("RELAY_TURN_MONTHLY_GB") {
-            Some(value) => value.trim().parse().map_err(|_| "RELAY_TURN_MONTHLY_GB must be a whole number")?,
+            Some(value) => value.trim().parse().ok().filter(|gb| *gb <= MOST_GB).ok_or("RELAY_TURN_MONTHLY_GB must be a whole number, 950 at most")?,
             None => MONTHLY_GB,
         };
         Self::new(&key_id, &secret, monthly).map(Some).ok_or("RELAY_TURN_KEY_ID or RELAY_TURN_KEY_TOKEN is not valid")
@@ -115,40 +121,49 @@ fn read_servers(answer: &serde_json::Value) -> Option<TurnServer> {
             username: server["username"].as_str()?.into(),
             password: server["credential"].as_str()?.into(),
             valid_secs: VALID_SECS,
+            most_bytes: GRANT,
         })
     })
 }
 
-/// Adds to what was used this month and returns the sum.
-fn count(db: &Connection, more: u64) -> rusqlite::Result<u64> {
-    let month: String = db.query_row("SELECT strftime('%Y-%m','now')", [], |r| r.get(0))?;
+/// Counts one more grant, unless the last 31 days would exceed `most` with it.
+/// Stored as `day bytes` pairs. What cannot be read counts as spent.
+fn reserve(db: &Connection, most: u64) -> rusqlite::Result<bool> {
+    let today: i64 = db.query_row("SELECT unixepoch()/86400", [], |r| r.get(0))?;
     let stored: Option<String> = db.query_row("SELECT value FROM metadata WHERE key=?1", [USED], |r| r.get(0)).optional()?;
-    let before = stored
-        .as_deref()
-        .and_then(|value| value.split_once(' '))
-        .filter(|(of, _)| *of == month)
-        .and_then(|(_, bytes)| bytes.parse().ok())
-        .unwrap_or(0u64);
-    let sum = before.saturating_add(more.min(MOST_AT_ONCE));
-    if sum != before {
-        db.execute(
-            "INSERT INTO metadata(key,value) VALUES(?1,?2) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
-            params![USED, format!("{month} {sum}")],
-        )?;
+    let Some(mut days) = stored
+        .unwrap_or_default()
+        .lines()
+        .map(|line| line.split_once(' ').and_then(|(day, bytes)| Some((day.parse().ok()?, bytes.parse().ok()?))))
+        .collect::<Option<Vec<(i64, u64)>>>()
+    else {
+        return Ok(false);
+    };
+    days.retain(|(day, _)| *day >= today - DAYS);
+    let used = days.iter().fold(GRANT, |sum, (_, bytes)| sum.saturating_add(*bytes));
+    if used > most {
+        return Ok(false);
     }
-    Ok(sum)
+    match days.iter_mut().find(|(day, _)| *day == today) {
+        Some((_, bytes)) => *bytes += GRANT,
+        None => days.push((today, GRANT)),
+    }
+    let text: Vec<String> = days.iter().map(|(day, bytes)| format!("{day} {bytes}")).collect();
+    db.execute(
+        "INSERT INTO metadata(key,value) VALUES(?1,?2) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+        params![USED, text.join("\n")],
+    )?;
+    Ok(true)
 }
 
 impl AppState {
     /// What `access` answers, also for this server's own host.
-    pub async fn turn_answer(&self, request: TurnRequest) -> Option<TurnAnswer> {
+    pub async fn turn_answer(&self) -> Option<TurnAnswer> {
         let turn = self.0.config.turn.as_ref()?;
-        let used = count(&lock(&self.0.db), request.used_bytes).ok()?;
-        if used >= turn.monthly_bytes {
+        if !reserve(&lock(&self.0.db), turn.monthly_bytes).ok()? {
             return Some(TurnAnswer { spent: true, server: None });
         }
-        let server = if request.want { Some(turn.fetch().await?) } else { None };
-        Some(TurnAnswer { spent: false, server })
+        Some(TurnAnswer { spent: false, server: Some(turn.fetch().await?) })
     }
     pub fn offers_turn(&self) -> bool {
         self.0.config.turn.is_some()
@@ -156,14 +171,14 @@ impl AppState {
 }
 
 /// POST /api/turn
-pub(super) async fn access(State(state): State<AppState>, headers: HeaderMap, Json(request): Json<TurnRequest>) -> ApiResult<(HeaderMap, Json<TurnAnswer>)> {
+pub(super) async fn access(State(state): State<AppState>, headers: HeaderMap, Json(TurnRequest {}): Json<TurnRequest>) -> ApiResult<(HeaderMap, Json<TurnAnswer>)> {
     let auth = state.auth(&headers)?;
     let turn = state.0.config.turn.as_ref().ok_or_else(|| ApiError::new(StatusCode::NOT_FOUND, "This server does not offer a TURN server"))?;
-    if request.want && !turn.may_ask(&auth.user.id) {
+    if !turn.may_ask(&auth.user.id) {
         return Err(ApiError::cooldown("turn_rate_limited", "Too many requests. Try again later.", 600_000, None));
     }
     let answer = state
-        .turn_answer(request)
+        .turn_answer()
         .await
         .ok_or_else(|| ApiError::new(StatusCode::BAD_GATEWAY, "The TURN service did not answer"))?;
     let mut response = HeaderMap::new();
@@ -208,19 +223,19 @@ mod tests {
         let admin = signup(&app, "Admin", "").await;
         let member = signup(&app, "Member", &new_invite(&app, &admin).await).await;
 
-        let (status, _) = request(&app, "POST", "/api/turn", None, json!({"want":true})).await;
+        let (status, _) = request(&app, "POST", "/api/turn", None, json!({})).await;
         assert_eq!(status, StatusCode::UNAUTHORIZED);
-        let (status, answer) = request(&app, "POST", "/api/turn", Some(&member.token), json!({"want":true})).await;
+        let (status, answer) = request(&app, "POST", "/api/turn", Some(&member.token), json!({})).await;
         assert_eq!(status, StatusCode::OK, "{answer}");
-        assert_eq!(answer, json!({"spent":false,"server":{"address":"turn.cloudflare.com:3478","username":"u","password":"c","valid_secs":VALID_SECS}}));
+        assert_eq!(answer, json!({"spent":false,"server":{"address":"turn.cloudflare.com:3478","username":"u","password":"c","valid_secs":VALID_SECS,"most_bytes":GRANT}}));
 
-        // Everybody's use counts together.
-        let (_, answer) = request(&app, "POST", "/api/turn", Some(&admin.token), json!({"used_bytes":1_500_000_000u64})).await;
-        assert_eq!(answer, json!({"spent":false}));
-        let (_, answer) = request(&app, "POST", "/api/turn", Some(&member.token), json!({"used_bytes":600_000_000u64,"want":true})).await;
-        assert_eq!(answer, json!({"spent":true}));
-        let (_, answer) = request(&app, "POST", "/api/turn", Some(&admin.token), json!({"want":true})).await;
-        assert_eq!(answer, json!({"spent":true}));
+        // Everybody counts together, and the whole grant counts at once: 2 GB are two of them.
+        let (_, answer) = request(&app, "POST", "/api/turn", Some(&admin.token), json!({})).await;
+        assert_eq!(answer["spent"], false);
+        for token in [&admin.token, &member.token] {
+            let (_, answer) = request(&app, "POST", "/api/turn", Some(token), json!({})).await;
+            assert_eq!(answer, json!({"spent":true}));
+        }
     }
 
     #[tokio::test]
@@ -232,16 +247,24 @@ mod tests {
         let temp = tempfile::tempdir().unwrap();
         let app = app(temp.path(), None);
         let admin = signup(&app, "Admin", "").await;
-        let (status, _) = request(&app, "POST", "/api/turn", Some(&admin.token), json!({"want":true})).await;
+        let (status, _) = request(&app, "POST", "/api/turn", Some(&admin.token), json!({})).await;
         assert_eq!(status, StatusCode::NOT_FOUND);
     }
 
     #[test]
-    fn a_new_month_starts_from_nothing() {
+    fn the_last_31_days_never_exceed_the_amount() {
         let db = Connection::open_in_memory().unwrap();
-        db.execute_batch("CREATE TABLE metadata(key TEXT PRIMARY KEY,value TEXT NOT NULL); INSERT INTO metadata VALUES('turn_used','2020-01 999')").unwrap();
-        assert_eq!(count(&db, 5).unwrap(), 5);
-        assert_eq!(count(&db, 6).unwrap(), 11);
-        assert_eq!(count(&db, 0).unwrap(), 11);
+        db.execute_batch("CREATE TABLE metadata(key TEXT PRIMARY KEY,value TEXT NOT NULL)").unwrap();
+        let set = |ago: i64, bytes: u64| {
+            db.execute("INSERT OR REPLACE INTO metadata VALUES('turn_used',(unixepoch()/86400-?1)||' '||?2)", params![ago, bytes.to_string()]).unwrap()
+        };
+        set(31, 9 * GRANT);
+        assert!(reserve(&db, 10 * GRANT).unwrap());
+        assert!(!reserve(&db, 10 * GRANT).unwrap());
+        set(32, 9 * GRANT);
+        assert!((0..10).all(|_| reserve(&db, 10 * GRANT).unwrap()));
+        assert!(!reserve(&db, 10 * GRANT).unwrap());
+        db.execute("UPDATE metadata SET value='damaged'", []).unwrap();
+        assert!(!reserve(&db, 10 * GRANT).unwrap());
     }
 }

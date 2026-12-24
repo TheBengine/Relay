@@ -5,7 +5,7 @@
 //! of our own. The script puts each of the three in its own network.
 //!
 //!     two_homes relay ADDRESS [BYTES_PER_SECOND]
-//!     two_homes host ADDRESS [TURN_SERVER]    with the test's name and password
+//!     two_homes host ADDRESS [TURN_SERVER [MOST_BYTES]]    with the test's name and password
 //!     two_homes friend ADDRESS SECONDS      one line of JSON at the end
 use anyhow::Result;
 use bytes::Bytes;
@@ -68,7 +68,7 @@ async fn main() -> Result<()> {
         "host" => {
             let turn = args.get(2).map(|address| {
                 let turn = Turn::default();
-                turn.set_server(Some(Server { address: address.clone(), username: "relay".into(), password: "homes".into(), valid_secs: 3600 }));
+                turn.set_server(Some(Server { address: address.clone(), username: "relay".into(), password: "homes".into(), valid_secs: 3600, most_bytes: args.get(3).map_or(u64::MAX / 4, |most| most.parse().unwrap()) }));
                 turn
             });
             let endpoint = endpoint(&url, 1, turn.clone()).await?;
@@ -131,10 +131,18 @@ async fn main() -> Result<()> {
             ask.write_all(b"go").await?;
             let (mut got, mut piece, mut from) = (0usize, vec![0u8; 64 * 1024], None);
             let end = tokio::time::Instant::now() + PICTURES;
+            let asked = Instant::now();
+            let mut pause = Duration::ZERO;
+            let mut last_piece = asked;
             while let Ok(Ok(Some(size))) = tokio::time::timeout_at(end, pictures.read(&mut piece)).await {
                 from.get_or_insert_with(Instant::now);
                 got += size;
+                pause = pause.max(last_piece.elapsed());
+                last_piece = Instant::now();
             }
+            pause = pause.max(last_piece.elapsed());
+            // After the pictures: is somebody there, and which way?
+            let relayed = connection.paths().iter().any(|path| path.is_selected() && path.is_relay());
             let kbit = from.map(|from| got as f64 * 8.0 / 1000.0 / from.elapsed().as_secs_f64());
             // The last two seconds, when the path has settled.
             let mut last = delays[delays.len().saturating_sub(100)..].to_vec();
@@ -147,6 +155,8 @@ async fn main() -> Result<()> {
                     "sent": sent,
                     "came_back": delays.len(),
                     "pictures_kbit": kbit,
+                    "pictures_pause_s": pause.as_secs_f64(),
+                    "ends_on_relay": relayed,
                     "round_trip_ms": last.get(last.len() / 2),
                 })
             );

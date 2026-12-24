@@ -506,17 +506,14 @@ impl Control {
                     ),
                 }
             }
-            // Whether a friend is stuck on iroh's relay without a TURN server to
-            // ask, and what went through one. Relay fetches the sign-in for it.
+            // Whether a sign-in for a TURN server is needed: a friend is stuck on
+            // iroh's relay, or most of the last one is used. Relay fetches it.
             (Method::GET, "/turn-status") => {
                 let host = self.host.lock().await;
                 let turn = host.as_ref().and_then(|host| host.service.turn());
                 json(
                     StatusCode::OK,
-                    &serde_json::json!({
-                        "missing":turn.is_some_and(crate::turn::Turn::missing),
-                        "bytes":turn.map_or(0, crate::turn::Turn::bytes),
-                    }),
+                    &serde_json::json!({"missing":turn.is_some_and(crate::turn::Turn::missing)}),
                 )
             }
             (Method::POST, "/turn-server") => {

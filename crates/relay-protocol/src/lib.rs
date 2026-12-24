@@ -1317,14 +1317,7 @@ pub const TURN_PATH: &str = "/api/turn";
 pub const TURN_CAPABILITY: &str = "turn-v1";
 
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
-pub struct TurnRequest {
-    /// Bytes sent through a TURN server since the last answer.
-    #[serde(default)]
-    pub used_bytes: u64,
-    /// False when only `used_bytes` is told.
-    #[serde(default)]
-    pub want: bool,
-}
+pub struct TurnRequest {}
 
 /// The sign-in for a TURN server. A secret, so it has no `Debug`.
 #[derive(Clone, Serialize, Deserialize)]
@@ -1334,11 +1327,14 @@ pub struct TurnServer {
     pub username: String,
     pub password: String,
     pub valid_secs: u64,
+    /// The host may carry this much more, and stops by itself. The service has
+    /// counted all of it already, so a host which vanishes costs nothing extra.
+    pub most_bytes: u64,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
 pub struct TurnAnswer {
-    /// The month's share is spent: stop using the one already handed out.
+    /// The free amount is spent. What was handed out before may still be used.
     #[serde(default)]
     pub spent: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]

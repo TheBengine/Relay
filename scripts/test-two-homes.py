@@ -111,7 +111,7 @@ def wait_ready(child: subprocess.Popen, log: pathlib.Path, name: str) -> None:
         time.sleep(.05)
 
 
-def try_once(program: pathlib.Path, seconds: int, rate: int | None, turn: bool) -> dict:
+def try_once(program: pathlib.Path, seconds: int, rate: int | None, turn: bool, most: int | None) -> dict:
     with tempfile.TemporaryDirectory() as folder:
         children = []
         try:
@@ -122,7 +122,7 @@ def try_once(program: pathlib.Path, seconds: int, rate: int | None, turn: bool) 
                     '--pidfile', f'{folder}/turn.pid', '--userdb', f'{folder}/turndb'),
                     stdout=open(f'{folder}/turn.log', 'w'), stderr=subprocess.STDOUT, env=ENVIRONMENT))
             for net, role, more in (('internet', 'relay', [str(rate)] if rate else []),
-                                    ('host', 'host', [f'{RELAY}:3478'] if turn else [])):
+                                    ('host', 'host', [f'{RELAY}:3478', *([str(most)] if most else [])] if turn else [])):
                 log = pathlib.Path(folder) / f'{role}.log'
                 with open(log, 'w') as out:
                     children.append(subprocess.Popen(inside(net, str(program), role, RELAY, *more), stdout=out, stderr=out,
@@ -148,6 +148,8 @@ CASES = (
     ("the host's router answers strangers", 'host', '', None, 'either'),
     ('one provider that lets nothing through between its customers', '', 'between', 60_000, 'relay'),
     ('the same provider, and a TURN server lends the host an address', '', 'between', 60_000, 'turn'),
+    # The pictures use up what the TURN server may carry; the call must go on.
+    ('the same provider, and the TURN server may carry 5 MB', '', 'between', 60_000, 'spent'),
     ('a TURN server, and the friend has no UDP', '', 'friend-udp', 60_000, 'relay'),
     ('no UDP out of either home', '', 'udp', 60_000, 'relay'),
 )
@@ -163,6 +165,11 @@ def judge(result: dict, expected: str) -> str | None:
             return 'the way through the TURN server was not found'
         if (result['pictures_kbit'] or 0) < 5_000:
             return 'pictures are as slow as through the relay'
+    if expected == 'spent':
+        if result['direct_s'] is None:
+            return 'the way through the TURN server was not found'
+        if not result['ends_on_relay'] or result['pictures_pause_s'] > 3:
+            return 'the call did not go back to the relay in time'
     if expected == 'relay' and result['direct_s'] is not None:
         return 'these homes cannot have a direct connection; the test itself is wrong'
     # Direct is 4 times the delay of one line; through the relay it is 8 times.
@@ -191,7 +198,8 @@ def main() -> int:
         try:
             put_up(answers, blocked)
             for attempt in (1, 2):
-                result = try_once(args.program.resolve(), 14 if expected == 'turn' or 'TURN' in name else args.seconds, rate, 'TURN' in name)
+                result = try_once(args.program.resolve(), 14 if 'TURN' in name else args.seconds, rate, 'TURN' in name,
+                                  5_000_000 if expected == 'spent' else None)
                 problem = judge(result, expected)
                 if problem is None:
                     break

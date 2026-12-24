@@ -15,35 +15,28 @@ use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 /// The running helper. Only its standard input keeps it alive.
 pub struct Host {
     pub process: tokio::process::Child,
-    turn_bytes: Arc<AtomicU64>,
-    counted: u64,
-    /// When to look next, and when the sign-in handed over is to be replaced.
-    look: Instant,
-    renew: Instant,
+    /// How often the helper asked for a TURN server, and what was answered.
+    asked: Arc<AtomicU64>,
+    answered: u64,
+    not_before: Instant,
 }
 
-const LOOK: Duration = Duration::from_secs(600);
-const RENEW: Duration = Duration::from_secs(12 * 60 * 60);
+const AGAIN: Duration = Duration::from_secs(300);
 
 impl Host {
-    /// Gives the helper this server's own sign-in for a TURN server, for friends
-    /// who cannot reach it, and counts what went through.
+    /// Gives the helper this server's own sign-in for a TURN server when a friend
+    /// cannot reach it, or when most of the last one is used.
     pub async fn offer_turn(&mut self, state: &AppState) {
-        if !state.offers_turn() || Instant::now() < self.look {
+        let asked = self.asked.load(Ordering::Acquire);
+        if asked == self.answered || !state.offers_turn() || Instant::now() < self.not_before {
             return;
         }
-        self.look = Instant::now() + LOOK;
-        let bytes = self.turn_bytes.load(Ordering::Acquire);
-        let want = Instant::now() >= self.renew;
-        let request = relay_protocol::TurnRequest { used_bytes: bytes - self.counted, want };
-        let Some(answer) = state.turn_answer(request).await else { return };
-        self.counted = bytes;
-        if answer.server.is_none() && !answer.spent {
+        let Some(server) = state.turn_answer().await.and_then(|answer| answer.server) else {
+            self.not_before = Instant::now() + AGAIN;
             return;
-        }
-        // Once the month is spent, ask again as soon as there is a new one.
-        self.renew = Instant::now() + if answer.spent { LOOK } else { RENEW };
-        let Ok(mut line) = serde_json::to_vec(&answer.server) else { return };
+        };
+        self.answered = asked;
+        let Ok(mut line) = serde_json::to_vec(&server) else { return };
         line.push(b'\n');
         if let Some(input) = self.process.stdin.as_mut() {
             let _ = tokio::time::timeout(Duration::from_secs(2), input.write_all(&line)).await;
@@ -103,8 +96,8 @@ pub async fn start(
     }
     let route = serde_json::from_slice(&reply).map_err(|_| "Invalid Iroh host response")?;
     state.install_iroh_host(route)?;
-    let turn_bytes = Arc::<AtomicU64>::default();
-    let told = turn_bytes.clone();
+    let asked = Arc::<AtomicU64>::default();
+    let asks = asked.clone();
     tokio::spawn(async move {
         loop {
             let mut line = Vec::new();
@@ -112,11 +105,10 @@ pub async fn start(
                 return;
             }
             let line: serde_json::Value = serde_json::from_slice(&line).unwrap_or_default();
-            if let Some(bytes) = line["turn_bytes"].as_u64() {
-                told.fetch_max(bytes, Ordering::AcqRel);
+            if line["turn_missing"] == true {
+                asks.fetch_add(1, Ordering::AcqRel);
             }
         }
     });
-    let now = Instant::now();
-    Ok(Host { process: child, turn_bytes, counted: 0, look: now, renew: now })
+    Ok(Host { process: child, asked, answered: 0, not_before: Instant::now() })
 }

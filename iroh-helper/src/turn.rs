@@ -52,6 +52,8 @@ const LAST_CHANNEL: u16 = 0x4fff;
 pub(crate) const STUCK: Duration = Duration::from_secs(4);
 /// The address is given back when nobody used it for this long.
 const UNUSED: Duration = Duration::from_secs(120);
+/// Friends' packets which are still on their way come this long at most.
+const LEAVING: Duration = Duration::from_millis(500);
 
 /// What a TURN server wants to know. The password is never printed.
 #[derive(Clone, PartialEq, Eq, Deserialize)]
@@ -63,6 +65,9 @@ pub struct Server {
     pub password: String,
     /// The sign-in works this long after it was handed over.
     pub valid_secs: u64,
+    /// No more than this goes through it, both ways together. A further server
+    /// adds its own.
+    pub most_bytes: u64,
 }
 
 impl std::fmt::Debug for Server {
@@ -214,9 +219,31 @@ struct Shared {
     now: RwLock<Option<Arc<Allocation>>>,
     wanted: Notify,
     given_back: Notify,
+    /// Every friend is to leave the borrowed address now.
+    leave: Notify,
     /// Somebody is stuck and there is no server to ask.
     missing: AtomicBool,
     bytes: AtomicU64,
+    /// Where `bytes` must stop, and where the next server is asked for.
+    most: AtomicU64,
+    /// The end begins a little earlier, so that friends change over in peace.
+    end: AtomicU64,
+    soon: AtomicU64,
+}
+
+impl Shared {
+    fn left(&self) -> u64 {
+        self.most.load(Ordering::Acquire).saturating_sub(self.bytes.load(Ordering::Acquire))
+    }
+    /// Counts a packet. Near the end the address is given back.
+    fn count(&self, data: usize) {
+        let bytes = data as u64 + HEADERS;
+        let before = self.bytes.fetch_add(bytes, Ordering::AcqRel);
+        let end = self.end.load(Ordering::Acquire);
+        if before < end && before + bytes >= end {
+            self.given_back.notify_one();
+        }
+    }
 }
 
 /// A TURN server is paid by what it sends: the packet and its headers.
@@ -365,7 +392,7 @@ impl Allocation {
                 let (Some(peer), Some(data)) = (message.address(A_PEER), message.get(A_DATA)) else { continue };
                 (peer, data)
             };
-            shared.bytes.fetch_add(data.len() as u64 + HEADERS, Ordering::Relaxed);
+            shared.count(data.len());
             let _ = to.try_send((peer, Bytes::copy_from_slice(data)));
         }
     }
@@ -426,6 +453,23 @@ impl Allocation {
         }
     }
 
+    /// Gives the address back, so that nothing more is passed on to us. Said a
+    /// few times, because nobody listens for the answer any more.
+    async fn close(&self) {
+        let login = self.login.lock().unwrap().clone();
+        for _ in 0..3 {
+            let Ok(id) = number() else { return };
+            let bytes = Message::new(REFRESH, &id)
+                .add(A_LIFETIME, &[0; 4])
+                .add(A_USERNAME, login.username.as_bytes())
+                .add(A_REALM, &login.realm)
+                .add(A_NONCE, &login.nonce)
+                .sign(&login.key);
+            let _ = self.socket.send(&bytes).await;
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    }
+
     fn frame(&self, friend: SocketAddrV4, data: &[u8]) -> Vec<u8> {
         if let Some(channel) = self.channels.read().unwrap().get(&friend) {
             let mut bytes = Vec::with_capacity(4 + data.len());
@@ -475,24 +519,40 @@ impl Default for Turn {
 }
 
 impl Turn {
-    /// The server for the next address. One in use stays until it is unused;
-    /// none gives it back at once.
+    /// The server for the next address, which also lets that much more through.
+    /// One in use stays until it is unused; none gives it back at once.
     pub fn set_server(&self, server: Option<Server>) {
-        let some = server.is_some();
-        *self.server.lock().unwrap() = server.map(|server| (server, Instant::now()));
-        if !some {
-            self.shared.given_back.notify_waiters();
-        } else if self.shared.missing.swap(false, Ordering::AcqRel) {
-            self.shared.wanted.notify_one();
+        let shared = &self.shared;
+        let Some(server) = server else {
+            self.server.lock().unwrap().take();
+            shared.most.store(0, Ordering::Release);
+            shared.end.store(0, Ordering::Release);
+            shared.given_back.notify_one();
+            return;
+        };
+        let most = server.most_bytes;
+        *self.server.lock().unwrap() = Some((server, Instant::now()));
+        let new = shared.bytes.load(Ordering::Acquire) + shared.left() + most;
+        shared.most.store(new, Ordering::Release);
+        shared.end.store(new - (most / 20).min(50_000_000), Ordering::Release);
+        shared.soon.store(new - most / 2, Ordering::Release);
+        if shared.missing.swap(false, Ordering::AcqRel) {
+            shared.wanted.notify_one();
         }
     }
     fn server(&self) -> Option<Server> {
+        if self.shared.bytes.load(Ordering::Acquire) >= self.shared.end.load(Ordering::Acquire) {
+            return None;
+        }
         let server = self.server.lock().unwrap();
         server.as_ref().filter(|(server, since)| since.elapsed().as_secs() < server.valid_secs).map(|(server, _)| server.clone())
     }
+    fn in_use(&self) -> bool {
+        self.shared.now.read().unwrap().is_some()
+    }
     /// A friend is stuck on iroh's relay.
     pub fn want(&self) {
-        if self.shared.now.read().unwrap().is_some() {
+        if self.in_use() {
             return;
         }
         if self.server().is_some() {
@@ -501,19 +561,18 @@ impl Turn {
             self.shared.missing.store(true, Ordering::Release);
         }
     }
-    /// A friend is stuck and `set_server` would help.
+    /// `set_server` would help: a friend is stuck, or half of the last is used.
     pub fn missing(&self) -> bool {
         self.shared.missing.load(Ordering::Acquire)
-    }
-    /// Bytes carried so far, both ways, as the TURN server counts them.
-    pub fn bytes(&self) -> u64 {
-        self.shared.bytes.load(Ordering::Relaxed)
+            || self.in_use() && self.shared.bytes.load(Ordering::Acquire) >= self.shared.soon.load(Ordering::Acquire)
     }
     /// Borrows an address whenever one is wanted and offers it as the endpoint's.
     pub async fn run(self, endpoint: Endpoint) {
         loop {
             self.shared.wanted.notified().await;
             let Some(server) = self.server() else { continue };
+            // An old word to give back is not about this one.
+            let _ = timeout(Duration::ZERO, self.shared.given_back.notified()).await;
             iroh::outside::watch(true);
             let ended = match Allocation::open(&server).await {
                 Ok(allocation) => {
@@ -528,7 +587,10 @@ impl Turn {
                         _ = self.shared.given_back.notified() => Ok(()),
                     };
                     endpoint.remove_external_addr(&address).await;
+                    self.shared.leave.notify_waiters();
+                    let _ = timeout(LEAVING, allocation.receive(&self.shared, &self.to)).await;
                     self.shared.now.write().unwrap().take();
+                    allocation.close().await;
                     ended
                 }
                 Err(error) => {
@@ -620,6 +682,9 @@ impl CustomSender for Sending {
         };
         // Without an address the packet is lost, and QUIC finds another way.
         let Some(allocation) = self.0.now.read().unwrap().clone() else { return Poll::Ready(Ok(())) };
+        if self.0.left() == 0 {
+            return Poll::Ready(Ok(()));
+        }
         if allocation.socket.poll_send_ready(cx)?.is_pending() {
             return Poll::Pending;
         }
@@ -627,7 +692,7 @@ impl CustomSender for Sending {
         for packet in transmit.contents.chunks(transmit.segment_size.unwrap_or(transmit.contents.len()).max(1)) {
             // Refused by the system: lost, as anywhere on the way.
             if allocation.socket.try_send(&allocation.frame(friend, packet)).is_ok() {
-                self.0.bytes.fetch_add(packet.len() as u64 + HEADERS, Ordering::Relaxed);
+                self.0.count(packet.len());
             }
         }
         Poll::Ready(Ok(()))
@@ -639,7 +704,13 @@ pub async fn watch(connection: iroh::endpoint::Connection, turn: Turn) {
     let mut since = None;
     let mut look = tokio::time::interval(Duration::from_secs(1));
     while connection.close_reason().is_none() {
-        look.tick().await;
+        tokio::select! {
+            _ = look.tick() => {}
+            _ = turn.shared.leave.notified() => {
+                connection.paths().iter().filter(|path| !path.is_ip() && !path.is_relay()).for_each(|path| path.close());
+                since = None;
+            }
+        }
         if !connection.paths().iter().any(|path| path.is_selected() && path.is_relay()) {
             since = None;
         } else if since.get_or_insert_with(Instant::now).elapsed() >= STUCK {

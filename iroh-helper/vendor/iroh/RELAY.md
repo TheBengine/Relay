@@ -35,6 +35,8 @@ It needs vendor/netwatch, and is called from remote_state.rs (a new round) and
 transports/ip.rs (sending and receiving).
 src/outside.rs tells the helper which outside addresses iroh sends to (called
 from transports/ip.rs). A TURN server only lets in addresses it has been told
-about, and src/turn.rs of the helper passes these on.
+about, and src/turn.rs of the helper passes these on. Path::close in
+remote_state/path_watcher.rs closes one path, before a borrowed address is given
+back.
 Remove this patch when upgrading to a version
 that provides periodic path selection, and rerun the helper tests.

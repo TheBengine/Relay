@@ -19,7 +19,7 @@ Edit `.env`:
 | `RELAY_AUTO_BACKUP_HOURS`, `RELAY_AUTO_BACKUP_KEEP` | Snapshot interval (0 turns it off) and how many to keep |
 | `RELAY_GIPHY_API_KEY` | Optional GIF search through the server |
 | `RELAY_TURN_KEY_ID`, `RELAY_TURN_KEY_TOKEN` | Optional key for Cloudflare's TURN service, see [When no direct connection is possible](#when-no-direct-connection-is-possible) |
-| `RELAY_TURN_MONTHLY_GB` | Relay stops using TURN after this many GB in a month (900) |
+| `RELAY_TURN_MONTHLY_GB` | Relay hands out no more than this many GB in 31 days (900, 950 at most) |
 | `RELAY_UPDATE_CHECK` | `1` checks GitHub once a day for a newer release |
 
 Start it:
@@ -70,16 +70,22 @@ Voice, pictures and messages stay encrypted end to end; the operator of the TURN
 server sees addresses, times and amounts.
 
 Relay uses Cloudflare Realtime TURN. Its first 1,000 GB a month are free, and
-what comes after is billed. Relay counts what it uses and stops at
-`RELAY_TURN_MONTHLY_GB`. The count comes from the hosts themselves, so set it
-below the free amount, and share the amount out if several servers use one key.
+what comes after is billed. Relay stops before that: a host gets 1 GB at a time,
+the server counts it before handing it out, and the host's helper stops when it is
+used. At `RELAY_TURN_MONTHLY_GB` in the last 31 days, for everybody together,
+nothing more is handed out, and friends go back to iroh's relay by themselves.
+Both directions count, though Cloudflare bills only what it sends to the host.
+Share the amount out if several servers use one key. Someone who changes their own
+copy of Relay can ignore the 1 GB, so do not add a payment method if a bill must
+be impossible.
 Without a key nothing changes. A server that signs people in also hands short-lived
 access, never the key itself, to its signed-in members who host from their own PC.
 
 To try TURN on one hosting PC without a service, write a sign-in to a file with
 `python scripts/turn-signin.py turn-key.txt turn.json` and start Relay with
 `RELAY_TURN_FILE` set to its full path. A sign-in from another TURN provider works
-in the same file. Nothing is counted then, so watch the provider's own numbers.
+in the same file. It carries `most_bytes` and then stops.
+Relay removes the file when it takes it, so each one counts once.
 
 ## Camera and screen sharing
 

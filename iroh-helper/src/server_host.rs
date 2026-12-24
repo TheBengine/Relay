@@ -72,14 +72,14 @@ pub async fn run(network: Network) -> Result<()> {
     writeln!(std::io::stdout(), "{ready}")?;
     std::io::stdout().flush()?;
     let turn = host.turn().cloned();
-    let counting = turn.clone().map(|turn| {
+    let asking = turn.clone().map(|turn| {
         tokio::spawn(async move {
-            let mut told = 0;
             loop {
-                tokio::time::sleep(Duration::from_secs(60)).await;
-                if turn.bytes() != told {
-                    told = turn.bytes();
-                    let _ = writeln!(std::io::stdout(), "{}", serde_json::json!({"turn_bytes":told}));
+                tokio::time::sleep(Duration::from_secs(1)).await;
+                if turn.missing() {
+                    let _ = writeln!(std::io::stdout(), "{}", serde_json::json!({"turn_missing":true}));
+                    // Time for an answer, so that one need is one request.
+                    tokio::time::sleep(Duration::from_secs(20)).await;
                 }
             }
         })
@@ -100,8 +100,8 @@ pub async fn run(network: Network) -> Result<()> {
         }
     })
     .await;
-    if let Some(counting) = counting {
-        counting.abort();
+    if let Some(asking) = asking {
+        asking.abort();
     }
     let _ = tokio::time::timeout(Duration::from_secs(3), host.stop()).await;
     Ok(())
