@@ -166,6 +166,10 @@ jobs:
             ~/.cargo/git
             ${{ runner.temp }}/relay-web-ui/fluxer/**/target
           key: web-ui-${{ hashFiles('scripts/build-web-ui.sh') }}
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/relay-web-ui/window-tools
+          key: window-tools-${{ hashFiles('ui/window/scripts/ship.sh') }}
       - run: scripts/build-web-ui.sh --out "$RUNNER_TEMP/web" --archive "$RUNNER_TEMP/web.zip" --work "$RUNNER_TEMP/relay-web-ui"
       - run: python3 scripts/test-copy.py put "$RUNNER_TEMP/web.zip"
 

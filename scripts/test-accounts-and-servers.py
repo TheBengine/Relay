@@ -635,6 +635,8 @@ def make_a_server(bench, start):
 
     def host(owner):
         steps = owner.steps
+        # The address says /channels for a moment before it is known that nobody is signed in.
+        steps.until("the window", lambda: steps.has("Continue as guest") or steps.has("Create server"), 60)
         if steps.page.evaluate("!location.pathname.startsWith('/channels')"):
             steps.click("Continue as guest", seconds=60)
             steps.click("Host a server on this PC")
@@ -876,8 +878,10 @@ def fast_typing(page, rounds=8, word="snacks"):
     clean = r"?.replace(/[\u200b\ufeff\n]/g, '')"
     lost = []
     # The next picture comes late, as on a slow PC: what waits for it comes after the letters.
-    page.evaluate("window.__frame = requestAnimationFrame;"
-                  "window.requestAnimationFrame = call => (setTimeout(() => __frame(call), 60), 0)")
+    # What gave up waiting is not called, as in the browser itself.
+    page.evaluate("window.__frame = requestAnimationFrame; window.__unframe = cancelAnimationFrame;"
+                  "window.requestAnimationFrame = call => setTimeout(() => __frame(call), 60);"
+                  "window.cancelAnimationFrame = id => clearTimeout(id)")
     for number in range(rounds):
         for way, (shortcut, field, what, before) in ways.items():
             page.evaluate(f"{composer}.focus()")
@@ -899,7 +903,7 @@ def fast_typing(page, rounds=8, word="snacks"):
                 page.evaluate(f"{composer}.focus()")
                 for _ in rest:
                     press("Backspace", 8)
-    page.evaluate("window.requestAnimationFrame = window.__frame")
+    page.evaluate("window.requestAnimationFrame = window.__frame; window.cancelAnimationFrame = window.__unframe")
     return lost
 
 

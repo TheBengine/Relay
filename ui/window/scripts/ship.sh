@@ -25,3 +25,4 @@ fi
 rm -rf "$work/window-app"
 PATH="$tools:$PATH" RW_HOME=/nowhere scripts/build.sh app --release --out "$work/window-app"
 python3 scripts/page.py "$web" "$work/window-app" "$web" app
+python3 scripts/licences.py "$web/NOTICE-libraries.txt"
