@@ -10,6 +10,7 @@ may touch lines the other areas changed. Each place is marked
 | `002-password-and-devices.patch` | Password change, the list of signed-in devices and Enter in dialogs |
 | `003-letters-typed-at-once.patch` | Letters typed right after opening the quick switcher, a list with a search field or a message for editing are kept |
 | `004-calls-between-friends.patch` | Calls are offered only to friends; the call buttons in a conversation with anyone else are grey and say why |
+| `005-calls-that-ring.patch` | While a call rings the window waits as long as Relay does; declined, it stops at once; hanging up, mute and deafen reach Relay before the call is up; a friend in another call is named as such (`relay/voice/RelayCallAttempt.ts`) |
 
 **Hidden features** go through `relayOffers('<name>')` in
 `ui/fluxer/relay/guild_admin/RelayGuildAdmin.ts`. It always answers no; the names

@@ -27,6 +27,13 @@ interface Inventory {
 
 export const DEFAULT_DEVICE = 'default';
 
+/** Old profiles saved a device by its name. The id of the one device with that name, else what was saved. */
+export function savedDeviceId(devices: ReadonlyArray<{id: string; label: string}>, saved: string): string {
+	if (devices.some((device) => device.id === saved)) return saved;
+	const named = devices.filter((device) => device.label === saved);
+	return named.length === 1 ? named[0]!.id : saved;
+}
+
 const MEDIA_KINDS: Record<RelayDeviceKind, MediaDeviceKind> = {
 	input: 'audioinput',
 	output: 'audiooutput',
@@ -82,7 +89,11 @@ export class RelayDevices {
 	/** The saved microphone or speaker, also while it is not connected. */
 	selected(kind: 'input' | 'output'): string {
 		const id = kind === 'input' ? this.inventory.selectedAudioInputId : this.inventory.selectedAudioOutputId;
-		return id || DEFAULT_DEVICE;
+		if (!id) return DEFAULT_DEVICE;
+		return savedDeviceId(
+			this.listed(kind).map((device) => ({id: device.deviceId, label: device.label})),
+			id,
+		);
 	}
 
 	/** Used at once, also in a running call, and saved. */

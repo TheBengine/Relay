@@ -10,6 +10,7 @@ import ParticipantVolume from '@app/features/voice/state/ParticipantVolume';
 import {ME} from '@fluxer/constants/src/AppConstants';
 import type {Room, RoomOptions} from 'livekit-client';
 import {RelayHost} from '../host/RelayHost';
+import {RelayCallAttempt, type RelayCallAttemptActions} from './RelayCallAttempt';
 import {relayCallState} from './RelayCallState';
 import {RelayFrameTracks, type SharedBufferSource} from './RelayFrameTracks';
 import type {RelayHostLike} from './RelayHostLike';
@@ -61,6 +62,11 @@ export function relayHost(): RelayHostLike {
 }
 
 export {isRelayShell} from './RelayShell';
+
+/** For the `relay-patch` in MediaEngineFacade. */
+export function createRelayCallAttempt(actions: RelayCallAttemptActions): RelayCallAttempt {
+	return new RelayCallAttempt(relayCallState, relayHost, actions);
+}
 
 /** For the `relay-patch` in VoiceEngineV2AppConnectionHostAdapter. */
 export function createRelayVoiceRoomForApp(roomOptions: RoomOptions, target: RelayVoiceTarget): Room {

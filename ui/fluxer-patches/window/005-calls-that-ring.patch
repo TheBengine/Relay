@@ -1,0 +1,151 @@
+diff --git a/fluxer_app/src/features/voice/commands/CallCommands.ts b/fluxer_app/src/features/voice/commands/CallCommands.ts
+--- a/fluxer_app/src/features/voice/commands/CallCommands.ts
++++ b/fluxer_app/src/features/voice/commands/CallCommands.ts
+@@ -20,6 +20,7 @@
+ 
+ interface CallEligibilityResponse {
+ 	ringable: boolean;
++	busy?: boolean; // relay-patch: in another call
+ }
+ 
+ interface CallRingRequest {
+diff --git a/fluxer_app/src/features/voice/components/alerts/CallNotRingableModal.tsx b/fluxer_app/src/features/voice/components/alerts/CallNotRingableModal.tsx
+--- a/fluxer_app/src/features/voice/components/alerts/CallNotRingableModal.tsx
++++ b/fluxer_app/src/features/voice/components/alerts/CallNotRingableModal.tsx
+@@ -14,12 +14,17 @@
+ 	message: 'Private calls are between friends. Add this person as a friend first, or meet in a voice channel.',
+ 	comment: 'Body of the unable-to-start-call modal. Tone stays plain.',
+ });
+-export const CallNotRingableModal = observer(() => {
++// relay-patch: Relay knows when a friend is in another call
++const THIS_PERSON_IS_ALREADY_IN_A_CALL_DESCRIPTOR = msg({
++	message: 'This person is already in a call. Try again when they have left it.',
++	comment: 'Body of the unable-to-start-call modal when the other person is in another call.',
++});
++export const CallNotRingableModal = observer(({busy = false}: {busy?: boolean}) => {
+ 	const {i18n} = useLingui();
+ 	return (
+ 		<GenericErrorModal
+ 			title={i18n._(UNABLE_TO_START_CALL_DESCRIPTOR)}
+-			message={i18n._(THIS_USER_IS_NOT_AVAILABLE_TO_RECEIVE_CALLS_DESCRIPTOR)}
++			message={i18n._(busy ? THIS_PERSON_IS_ALREADY_IN_A_CALL_DESCRIPTOR : THIS_USER_IS_NOT_AVAILABLE_TO_RECEIVE_CALLS_DESCRIPTOR)}
+ 			data-flx="voice.call-not-ringable-modal.generic-error-modal"
+ 		/>
+ 	);
+diff --git a/fluxer_app/src/features/voice/engine/MediaEngineFacade.ts b/fluxer_app/src/features/voice/engine/MediaEngineFacade.ts
+--- a/fluxer_app/src/features/voice/engine/MediaEngineFacade.ts
++++ b/fluxer_app/src/features/voice/engine/MediaEngineFacade.ts
+@@ -154,6 +154,7 @@
+ 	type ScreenShareReconnectSnapshot,
+ 	shouldRestoreScreenShareAfterReconnect,
+ } from '@app/features/voice/engine/v2/VoiceEngineV2AppScreenShareExecutionAdapter';
++import {createRelayCallAttempt} from '@app/relay/voice/RelayVoiceAppBinding'; // relay-patch
+ import {selectVoiceEngineV2AppSyncSelfMuteForVoiceStatePayload} from '@app/features/voice/engine/v2/VoiceEngineV2AppSelectors';
+ import {VoiceEngineV2AppSourceLifecycleBridge} from '@app/features/voice/engine/v2/VoiceEngineV2AppSourceLifecycleBridge';
+ import {VoiceEngineV2AppStatsHostAdapter} from '@app/features/voice/engine/v2/VoiceEngineV2AppStatsHostAdapter';
+@@ -379,6 +380,14 @@
+ 	private terminalUnloadVoiceDisconnectSent = false;
+ 	private voiceEngineV2EstablishedConnectionKey: string | null = null;
+ 	private lastVoiceConnectFailed = false;
++	// relay-patch: Relay rings and joins by itself and says how far it is
++	private readonly relayCallAttempt = createRelayCallAttempt({
++		wait: () => voiceEngineV2AppConnectionHostAdapter.relayWaitForAnswer(),
++		joinTimeStarts: () => voiceEngineV2AppConnectionHostAdapter.relayRestartVoiceServerTimeout(),
++		over: () => {
++			if (voiceEngineV2AppConnectionHostAdapter.connecting) void this.disconnectFromVoiceChannel('server');
++		},
++	});
+ 
+ 	constructor() {
+ 		super();
+@@ -1341,6 +1350,7 @@
+ 			});
+ 			await this.disconnectForChannelMove('user');
+ 		}
++		if (isRelayShell()) this.relayCallAttempt.begin(); // relay-patch
+ 		if (!voiceEngineV2AppConnectionHostAdapter.startConnection(guildId, channelId)) return;
+ 		const initialViewerStreamKeys = replaceWatchedStreamKeys(options.initialViewerStreamKeys ?? [], {
+ 			sync: false,
+@@ -1450,7 +1460,9 @@
+ 			VoiceSessionRestore.clearSnapshot();
+ 			VoiceP2pConsent.clear();
+ 		}
+-		if (reason !== 'server' && connectionId) {
++		// relay-patch: a call that rings has no connection id yet, and Relay would
++		// ring on and join later with an open microphone
++		if (reason !== 'server' && (connectionId || (isRelayShell() && connecting))) {
+ 			sendVoiceStateDisconnect(guildId, connectionId);
+ 		}
+ 		if (!StageStartDraft.silencesVoice) SoundCommands.playSound(SoundType.VoiceDisconnect);
+@@ -2107,6 +2119,15 @@
+ 
+ 	private async reconcileLocalAudioState(reason: string): Promise<void> {
+ 		const {channelId, connectionId} = voiceEngineV2AppConnectionHostAdapter.connectionState;
++		if (channelId && !connectionId && isRelayShell() && this.relayCallAttempt.underWay) {
++			// relay-patch: mute and deafen pressed while it rings or joins
++			sendVoiceStateConnect(
++				voiceEngineV2AppConnectionHostAdapter.guildId,
++				channelId,
++				LocalVoiceState.getViewerStreamKeys(),
++			);
++			return;
++		}
+ 		if (!channelId || !connectionId) {
+ 			logger.debug('Skipping local audio reconciliation without an active voice connection', {
+ 				reason,
+diff --git a/fluxer_app/src/features/voice/engine/VoiceChannelConnector.tsx b/fluxer_app/src/features/voice/engine/VoiceChannelConnector.tsx
+--- a/fluxer_app/src/features/voice/engine/VoiceChannelConnector.tsx
++++ b/fluxer_app/src/features/voice/engine/VoiceChannelConnector.tsx
+@@ -214,8 +214,9 @@
+ 	socket.updateVoiceStateExplicit({
+ 		guild_id: guildId,
+ 		channel_id: null,
+-		self_mute: true,
+-		self_deaf: true,
++		// relay-patch: with no connection id Relay takes these for the person's own buttons
++		self_mute: isRelayShell() && !connectionId ? getEffectiveSelfMute() : true,
++		self_deaf: isRelayShell() && !connectionId ? LocalVoiceState.getSelfDeaf() : true,
+ 		self_video: false,
+ 		self_stream: false,
+ 		viewer_stream_keys: [],
+diff --git a/fluxer_app/src/features/voice/engine/v2/VoiceEngineV2AppConnectionHostAdapter.ts b/fluxer_app/src/features/voice/engine/v2/VoiceEngineV2AppConnectionHostAdapter.ts
+--- a/fluxer_app/src/features/voice/engine/v2/VoiceEngineV2AppConnectionHostAdapter.ts
++++ b/fluxer_app/src/features/voice/engine/v2/VoiceEngineV2AppConnectionHostAdapter.ts
+@@ -1159,6 +1159,19 @@
+ 		}
+ 	}
+ 
++	// relay-patch: while a private call rings, no answer is not a failure
++	relayWaitForAnswer(): void {
++		if (!this.connectionState.connecting) return;
++		this.clearVoiceServerTimeout();
++	}
++
++	// relay-patch: the call was taken; joining gets its whole time from now
++	relayRestartVoiceServerTimeout(): void {
++		const {connecting, guildId, channelId} = this.connectionState;
++		if (!connecting || !channelId) return;
++		this.scheduleVoiceServerTimeout(guildId, channelId);
++	}
++
+ 	private clearVoiceServerTimeout(): void {
+ 		this.voiceServerTimeoutSub?.unsubscribe();
+ 		this.voiceServerTimeoutSub = null;
+diff --git a/fluxer_app/src/features/voice/utils/CallUtils.tsx b/fluxer_app/src/features/voice/utils/CallUtils.tsx
+--- a/fluxer_app/src/features/voice/utils/CallUtils.tsx
++++ b/fluxer_app/src/features/voice/utils/CallUtils.tsx
+@@ -65,10 +65,11 @@
+ 
+ async function checkAndStartCall(i18n: I18n, channelId: string, silent: boolean): Promise<boolean> {
+ 	try {
+-		const {ringable} = await CallCommands.checkCallEligibility(channelId);
+-		if (!ringable) {
++		const {ringable, busy} = await CallCommands.checkCallEligibility(channelId);
++		// relay-patch: busy
++		if (!ringable || busy) {
+ 			ModalCommands.push(
+-				modal(() => <CallNotRingableModal data-flx="voice.call-utils.check-and-start-call.call-not-ringable-modal" />),
++				modal(() => <CallNotRingableModal busy={busy === true} data-flx="voice.call-utils.check-and-start-call.call-not-ringable-modal" />),
+ 			);
+ 			return false;
+ 		}
