@@ -15,19 +15,28 @@ use ::state::channel::channel_utils::is_system_dm_channel;
 use ::state::input::keybind_commands::KeybindCommand;
 use ::state::slots::{AccountGateFlow, ACCOUNT_GATE_FLOW};
 use ::state::user::account_gates::{can_perform, AccountGateResult};
-use ::state::{call_state, local_voice_state, users, Channel};
+use ::state::{call_state, local_voice_state, relationships, users, Channel};
 use view::prelude::*;
 
 #[derive(Clone)]
 enum Block {
     No,
     SystemDm,
+    NotFriends,
     Account(AccountGateResult),
+}
+
+pub(crate) fn is_between_strangers(channel: &Channel) -> bool {
+    // A call that runs can be joined and left.
+    channel.is_dm() && !call_state().has_active_call(channel.id) && !channel.recipient_ids.iter().any(|user| relationships().can_call(*user))
 }
 
 fn resolve_call_button_block(channel: &Channel) -> Block {
     if is_system_dm_channel(channel) {
         return Block::SystemDm;
+    }
+    if is_between_strangers(channel) {
+        return Block::NotFriends;
     }
     let action = if channel.is_dm() { tier_gated_actions::CALL } else { tier_gated_actions::GROUP_CALL };
     let gate = can_perform(users().get_current_user().as_deref(), action, false);
@@ -68,7 +77,7 @@ fn now(channel: &Channel) -> Now {
 fn enter_call(block: &Block, channel: Id, has_active_call: bool, kind: CallKind) {
     if has_active_call {
         join_call(channel);
-    } else if !matches!(block, Block::SystemDm) {
+    } else if !matches!(block, Block::SystemDm | Block::NotFriends) {
         request_start_call(channel, false, kind);
     }
 }
@@ -88,11 +97,12 @@ fn hint() -> Option<Str> {
 pub fn VoiceCallButton(channel: Rc<Channel>) -> Node {
     let Now { block, is_in_call, has_active_call, participant_count } = now(&channel);
     let id = channel.id;
-    let is_system = matches!(block, Block::SystemDm);
+    let is_disabled = matches!(block, Block::SystemDm | Block::NotFriends);
     let (label, tooltip_hint) = match &block {
         Block::SystemDm => (tr!("System DMs cannot host voice calls"), None),
         _ if participant_count > 0 && has_active_call && is_in_call => (tr!("Leave voice call"), None),
         _ if participant_count > 0 && has_active_call => (tr!("Join voice call"), None),
+        Block::NotFriends => (tr!("Private calls are between friends"), None),
         Block::Account(gate) => (account_gate_reason(gate), None),
         Block::No if is_in_call => (tr!("Leave voice call"), None),
         Block::No if has_active_call => (tr!("Join voice call"), None),
@@ -108,7 +118,7 @@ pub fn VoiceCallButton(channel: Rc<Channel>) -> Node {
     };
     jsx! {
         <ChannelHeaderIcon icon={PhoneIcon::ICON} label={label} tooltipHint={tooltip_hint} isSelected={is_in_call} onClick={on_click}
-            disabled={is_system} aria-pressed={is_in_call} keybindAction={KeybindCommand::VoiceStartDmCall}
+            disabled={is_disabled} aria-pressed={is_in_call} keybindAction={KeybindCommand::VoiceStartDmCall}
             data-flx="channel.channel-header-components.call-buttons.voice-call-button.channel-header-icon.click" />
     }
 }
@@ -117,7 +127,7 @@ pub fn VoiceCallButton(channel: Rc<Channel>) -> Node {
 pub fn VideoCallButton(channel: Rc<Channel>) -> Node {
     let Now { block, is_in_call, has_active_call, participant_count } = now(&channel);
     let id = channel.id;
-    let is_system = matches!(block, Block::SystemDm);
+    let is_disabled = matches!(block, Block::SystemDm | Block::NotFriends);
     let self_video = is_in_call && local_voice_state().get_self_video();
     let (label, tooltip_hint) = match &block {
         Block::SystemDm => (tr!("System DMs cannot host video calls"), None),
@@ -126,6 +136,7 @@ pub fn VideoCallButton(channel: Rc<Channel>) -> Node {
         _ if participant_count > 0 && has_active_call => {
             (tr!("{count, plural, one {Join video call (# participant)} other {Join video call (# participants)}}", count = participant_count), None)
         }
+        Block::NotFriends => (tr!("Private calls are between friends"), None),
         Block::Account(gate) => (account_gate_reason(gate), None),
         Block::No if has_active_call => (tr!("Join video call"), None),
         Block::No => (tr!("Start video call"), hint()),
@@ -145,7 +156,7 @@ pub fn VideoCallButton(channel: Rc<Channel>) -> Node {
     };
     jsx! {
         <ChannelHeaderIcon icon={VideoCameraIcon::ICON} label={label} tooltipHint={tooltip_hint} isSelected={self_video} onClick={on_click}
-            disabled={is_system} aria-pressed={self_video}
+            disabled={is_disabled} aria-pressed={self_video}
             data-flx="channel.channel-header-components.call-buttons.video-call-button.channel-header-icon.click" />
     }
 }

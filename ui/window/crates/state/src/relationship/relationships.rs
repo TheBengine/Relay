@@ -53,6 +53,10 @@ impl RelationshipsStore {
         self.relationships.get(&relationship_id)
     }
 
+    /// Relay's private calls are between friends (`relayCanCall` in PrivateCallMenuUtils.ts).
+    pub fn can_call(&self, user_id: Id) -> bool {
+        self.get_relationship(user_id).is_some_and(|relationship| relationship.kind == relationship_types::FRIEND)
+    }
     pub fn relationship_list(&self) -> Vec<Rc<Relationship>> {
         self.relationships.values()
     }

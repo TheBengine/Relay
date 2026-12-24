@@ -30,6 +30,10 @@ const LOGGER: Logger = Logger::new("DMMenuData");
 
 /// voice/utils/PrivateCallMenuUtils.ts
 pub fn has_active_direct_call_with_user(user_id: Id) -> bool {
+    // Hides every "Start voice call" for people who are not friends, as in the present window.
+    if !relationships().can_call(user_id) {
+        return true;
+    }
     let dms = channels().dm_channels();
     let calls = dms.iter().any(|channel| {
         channel.is_dm() && channel.recipient_ids.contains(&user_id) && slots::ACTIVE_CALL.call(channel.id)

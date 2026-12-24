@@ -117,6 +117,10 @@ fn copy_device_id(id: &Str, on_close: &Callback) -> MenuEntry {
 }
 
 fn has_active_direct_call_with_user(user: Id) -> bool {
+    // Hides every "Start voice call" for people who are not friends, as in the present window.
+    if !relationships().can_call(user) {
+        return true;
+    }
     let conversations = channels().dm_channels();
     let has = conversations
         .iter()

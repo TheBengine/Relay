@@ -9,7 +9,7 @@ use host::log::Logger;
 use state::channel::private_channel_commands;
 use state::user::account_tier_prompt::prompt_for_account_tier;
 use state::user::account_gates::AccountGateResult;
-use state::{channels, runtime_config, slots};
+use state::{channels, relationships, runtime_config, slots};
 use ui::commands::modal_commands::{self, modal};
 use ui::dialogs::alerts::show_dm_action_error_modal;
 use ui::dialogs::ConfirmModal;
@@ -64,6 +64,10 @@ pub fn start_call_with_user(user_id: Id) {
 }
 
 pub fn has_active_direct_call_with_user(user_id: Id) -> bool {
+    // Hides every "Start voice call" for people who are not friends, as in the present window.
+    if !relationships().can_call(user_id) {
+        return true;
+    }
     let conversations = channels().dm_channels();
     let has_call = conversations.iter().any(|channel| {
         channel.is_dm() && channel.recipient_ids.contains(&user_id) && slots::ACTIVE_CALL.call(channel.id)

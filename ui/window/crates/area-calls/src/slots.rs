@@ -7,7 +7,7 @@ use crate::menus::{copy_voice_diagnostics, voice_participant_menu_item};
 use crate::commands::{call_commands, call_utils, join_voice, voice_state_commands};
 use crate::components::call_view::compact_call_view::channel_compact_call_surface;
 use crate::components::call_view::stream_header_info::CompactVoiceCallStreamHeaderInfo;
-use crate::components::call_buttons::{VideoCallButton, VoiceCallButton};
+use crate::components::call_buttons::{is_between_strangers, VideoCallButton, VoiceCallButton};
 use crate::components::call_view::voice_call_view;
 use crate::components::direct_call::use_direct_call;
 use crate::components::incoming_call::IncomingCallManager;
@@ -61,6 +61,8 @@ fn voice_command(command: VoiceCommand) {
         }
         VoiceCommand::Connect { guild, channel } => media_engine().connect_to_voice_channel(guild, channel, ConnectOptions::default()),
         VoiceCommand::Disconnect => media_engine().disconnect_from_voice_channel(DisconnectReason::User),
+        VoiceCommand::StartCall { channel, .. }
+            if untracked(|| channels().get_channel(channel).is_some_and(|channel| is_between_strangers(&channel))) => {}
         VoiceCommand::StartCall { channel, silent } => call_utils::request_start_call(channel, silent, call_utils::CallKind::Voice),
         VoiceCommand::AcceptCall(channel) => call_commands::join_call(channel),
         VoiceCommand::DeclineCall(channel) => call_commands::reject_call(channel),
