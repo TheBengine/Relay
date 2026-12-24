@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/invite/components/modals/InviteModal.tsx, as it is for Relay's communities.
-// Left out: the list of friends to send to, invitations without an end, vanity addresses
+// and useRelayInviteSender of fluxer_app/src/relay/guild_admin/RelaySendInvite.ts
+// Left out: groups, invitations without an end, vanity addresses
 
 use crate::channel::channel_icon::ChannelIcon;
 use base::wire::Invite;
@@ -9,17 +10,23 @@ use css::InviteModal as styles;
 use css::SelectorModalStyles as selector_styles;
 use host::http::{self, Error};
 use host::log::Logger;
-use icons::{WarningCircleIcon, WarningIcon};
+use icons::{MagnifyingGlassIcon, WarningCircleIcon, WarningIcon, Weight};
 use serde_json::{json, Value};
 use state::app::endpoints;
+use shared::recipient_list::{use_recipient_items, LinkSending, RecipientItem, RecipientKind, RecipientList};
+use state::messaging::dm_action_error::show_dm_action_error_modal;
 use state::relay::relay_guild_admin::{relay_copy_invite, relay_invite_limits_choosable, relay_invite_terms};
-use state::{channels, guilds, slots, streamer_mode, Channel, Guild};
+use state::relay::relay_send_invite::relay_send_invite;
+use state::{channels, guild_members, guilds, slots, streamer_mode, Channel, Guild};
+use std::collections::BTreeSet;
 use std::future::Future;
 use std::pin::Pin;
 use std::rc::Rc;
 use ui::combobox::{Combobox, ComboboxOption};
 use ui::commands::modal_commands;
+use ui::components::form::Input;
 use ui::components::spinner::Spinner;
+use ui::dialogs::alerts::show_generic_error_modal;
 use ui::dialogs::shared::CopyLinkSection;
 use ui::dialogs::{modal, ModalSize};
 use ui::stepped_carousel::SteppedCarousel;
@@ -103,27 +110,39 @@ fn subtitle(channel: &Rc<Channel>, invites_disabled: bool) -> Node {
     }
 }
 
-#[component]
-fn CopyHint(guild: Id, applied: Limits, on_edit: Callback) -> Node {
-    let notice = if slots::RELAY_KIND_NOTICE.is_filled() { slots::RELAY_KIND_NOTICE.call((guild, 0)) } else { Node::Empty };
+/// `useRelayInviteSender`: Relay makes and sends an invitation for each friend.
+fn use_relay_invite_sender(guild: Id) -> LinkSending {
+    let sending_to = use_state(Rc::<BTreeSet<Id>>::default);
+    let sent_to = use_state(Rc::<BTreeSet<Id>>::default);
+    let send = Callback::new(move |item: RecipientItem| {
+        let user = item.user.id;
+        sending_to.update(|ids| { Rc::make_mut(ids).insert(user); });
+        view::spawn(async move {
+            match relay_send_invite(guild, user, item.channel_id).await {
+                Ok(()) => sent_to.update(|ids| { Rc::make_mut(ids).insert(user); }),
+                Err(error) if error.code.is_some() => show_dm_action_error_modal(&error),
+                Err(_) => show_generic_error_modal(None, tr!("Couldn't send invite. Try again.")),
+            }
+            sending_to.update(|ids| { Rc::make_mut(ids).remove(&user); });
+        });
+    });
+    LinkSending { sending_to: sending_to.get(), sent_to: sent_to.get(), send }
+}
+
+/// What the copied invitation allows; only an open community has options to edit.
+fn terms(guild: Id, applied: Limits, edit: impl Fn() + 'static) -> Node {
     jsx! {
-        <div data-flx="invite.invite-modal.relay-copy-hint" className={styles::detailedView}>
-            {notice}
-            <p className={styles::expirationText}>
-                <Trans>"Copy the invitation below and send it to your friend in any chat."</Trans>
-                {" "}
-                {relay_invite_terms(guild, applied.uses, applied.age)}
-                {relay_invite_limits_choosable(guild).then(|| jsx! {
-                    <>
-                        {" "}
-                        <button type="button" onClick={move || on_edit.run()} className={styles::editLink}
-                            data-flx="invite.invite-modal.relay-edit-link">
-                            <Trans>"Edit invite link"</Trans>
-                        </button>
-                    </>
-                })}
-            </p>
-        </div>
+        <p className={styles::expirationText} data-flx="invite.invite-modal.relay-terms">
+            {relay_invite_terms(guild, applied.uses, applied.age)}
+            {relay_invite_limits_choosable(guild).then(|| jsx! {
+                <>
+                    {" "}
+                    <button type="button" onClick={edit} className={styles::editLink} data-flx="invite.invite-modal.relay-edit-link">
+                        <Trans>"Edit invite link"</Trans>
+                    </button>
+                </>
+            })}
+        </p>
     }
 }
 
@@ -171,6 +190,13 @@ fn InviteModalContent(channel: Rc<Channel>, guild: Rc<Guild>) -> Node {
             }
         })
     });
+    let search = use_state(Str::default);
+    let sending = use_relay_invite_sender(guild_id);
+    let all = use_recipient_items();
+    let has_friends = !all.is_empty();
+    // An invitation is for one person, so groups are not offered.
+    let is_outside = |item: &RecipientItem| item.kind != RecipientKind::GroupDm && guild_members().get_member(guild_id, item.user.id).is_none();
+    let recipients: Vec<_> = all.into_iter().filter(is_outside).collect();
     let is_editing = editing.get();
     let hides_links = streamer_mode().should_hide_invite_links();
     let title = if is_editing { tr!("Invite link settings") } else { tr!("Invite friends to {guildName}", guildName = guild.name.clone()) };
@@ -185,7 +211,13 @@ fn InviteModalContent(channel: Rc<Channel>, guild: Rc<Guild>) -> Node {
             </div>
         }
     } else {
-        jsx! { <CopyHint guild={guild_id} applied={applied.get()} on_edit={move || editing.set(true)} /> }
+        let empty = if has_friends { jsx! { <Trans>"Your friends are already in this community."</Trans> } } else { Node::Empty };
+        jsx! {
+            <RecipientList recipients={recipients} sendingTo={sending.sending_to} sentTo={sending.sent_to} onSend={sending.send}
+                defaultButtonLabel={tr!("Invite")} sentButtonLabel={tr!("Sent")} buttonClassName={styles::inviteButton}
+                scrollerKey="invite-modal-friend-list-scroller" searchQuery={search.get()}
+                onSearchQueryChange={move |query: Str| search.set(query)} showSearchInput={false} emptyText={empty} />
+        }
     };
     let content = if loading.get() {
         jsx! { <div className={styles::loadingContainer} data-flx="invite.invite-modal.loading-container"><Spinner data-flx="invite.invite-modal.spinner" /></div> }
@@ -222,15 +254,35 @@ fn InviteModalContent(channel: Rc<Channel>, guild: Rc<Guild>) -> Node {
         jsx! {
             <modal::Footer className={selector_styles::selectorFooter} data-flx="invite.invite-modal.modal-footer--2">
                 <CopyLinkSection label={label} value={value} onCopy={copy} copyDisabled={hides_links} onClick={select}
-                    placeholder={tr!("Invite link")} />
+                    placeholder={tr!("Invite link")}>
+                    {terms(guild_id, applied.get(), move || editing.set(true))}
+                </CopyLinkSection>
             </modal::Footer>
         }
     };
     let disabled = guild.has_feature("INVITES_DISABLED");
+    let header = || {
+        // Said before inviting someone to a community that is not end-to-end encrypted.
+        let says_kind = relay_invite_limits_choosable(guild_id) && slots::RELAY_KIND_NOTICE.is_filled();
+        let glass = jsx! {
+            <MagnifyingGlassIcon size={rem_from_px(20)} weight={Weight::Bold} className={selector_styles::searchIcon}
+                data-flx="invite.invite-modal.magnifying-glass-icon" />
+        };
+        jsx! {
+            <>
+                {subtitle(&channel, disabled)}
+                {says_kind.then(|| slots::RELAY_KIND_NOTICE.call((guild_id, "margin-top", 12)))}
+                <div className={selector_styles::headerSearch} data-flx="invite.invite-modal.div">
+                    <Input value={search.get()} onChange={move |event: AnyEvent| search.set(event.value().into())} placeholder={tr!("Search friends")}
+                        leftIcon={glass} className={selector_styles::headerSearchInput} data-flx="invite.invite-modal.input.set-search-query" />
+                </div>
+            </>
+        }
+    };
     jsx! {
-        <modal::Root size={ModalSize::Small} centered data-flx="invite.invite-modal.modal-root--2">
+        <modal::Root size={ModalSize::Small} centered className={selector_styles::selectorRoot} data-flx="invite.invite-modal.modal-root--2">
             <modal::Header title={title} data-flx="invite.invite-modal.modal-header--2">
-                {(!is_editing).then(|| subtitle(&channel, disabled))}
+                {(!is_editing).then(header)}
             </modal::Header>
             <modal::Content className={selector_styles::selectorContent} data-flx="invite.invite-modal.modal-content">{content}</modal::Content>
             {footer}

@@ -10,4 +10,4 @@ part() {
 	timeout 900 scripts/between.sh "$N-$p" "${who[@]}" -- --only $only > "compare/out/between/$N-$p.txt" 2>&1
 }
 export -f part; mkdir -p compare/out/between
-i=0; for p in ${PARTS:-friends dm group call away two}; do echo "$i $p"; i=$((i + 1)); done | xargs -P "${JOBS:-3}" -L 1 bash -c 'part $0 $1'
+i=0; for p in ${PARTS:-friends dm group call away two invite}; do echo "$i $p"; i=$((i + 1)); done | xargs -P "${JOBS:-3}" -L 1 bash -c 'part $0 $1'

@@ -6,7 +6,7 @@ const fs = require('fs'), path = require('path'), {execFileSync, spawnSync} = re
 const [A, B, only = ''] = process.argv.slice(2).filter(x => !x.startsWith('--')), pics = process.argv.includes('--pictures');
 const names = []; const walk = (d, b = '') => { for (const e of fs.readdirSync(d, {withFileTypes: true})) e.isDirectory() ? walk(d + '/' + e.name, b + e.name + '/') : e.name.endsWith('.html') && names.push(b + e.name.slice(0, -5)); }; walk(A);
 const lines = f => fs.readFileSync(f, 'utf8')
-	.replace(/<head[\s\S]*?<\/head>/i, '').replace(/<(script|style|noscript)\b[\s\S]*?<\/\1>/gi, '').replace(/<div[^>]*id="fluxer-boot-end"[^>]*><\/div>/g, '')
+	.replace(/<head[\s\S]*?<\/head>/i, '').replace(/(github\.io\/Relay\/#)v=[^") ]*/g, '$1INVITATION').replace(/<(script|style|noscript)\b[\s\S]*?<\/\1>/gi, '').replace(/<div[^>]*id="fluxer-boot-end"[^>]*><\/div>/g, '')
 	// The picture of somebody without one follows from their id, and ids are new on every start.
 	.replace(/<img[^>]*data-flx="ui\.base-avatar\.image"[^>]*>/g, m => m.replace(/src="\/assets\/[0-9a-f]+\.png"/, 'src="DEFAULT"'))
 	.replace(/<image[^>]*data-flx="app\.group-dm-avatar\.image[^"]*"[^>]*>/g, m => m.replace(/href="\/assets\/[0-9a-f]+\.png"/, 'href="DEFAULT"'))

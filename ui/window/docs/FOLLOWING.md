@@ -64,3 +64,4 @@ the reply mention preference across a reload.
 | `RelayCallNotices.ts`: whoever rings hears that nobody answered, also before their first call (PR 113) | slot `START_CALL_NOTICES` |
 | Channels never read on this PC are marked as read (PR 116), the window waits for this PC's own server (PR 115) | in the bridge |
 | Letters typed at once in the quick switcher and when editing, one page load at a start (PR 118) | the letters were repaired here first; the page load is in Relay itself |
+| `guild_admin/012`, the new `guild_admin/004`, `RelaySendInvite.ts` and `relayInvitationAction` (PR 122): "Invite" beside a friend, in the menus of a person too, and a click on a Relay invitation | written 24 December: `area-channels/src/invite/`, `state/src/relay/relay_send_invite.rs`, `relay_invitation_action`; 22 steps between three people (`steps-between.js`, `invite/`) in both windows from `05cc89c6`: the same but for "Forward", which was not taken over yet |

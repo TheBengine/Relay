@@ -44,17 +44,15 @@ pub fn RelayKindMark(guild: Id, size: u32) -> Node {
     }
 }
 
-/// The same in words, for settings and the invite window.
+/// The same in words, for settings and the invite window; `side` is `margin-top` or `margin-bottom`.
 #[component]
-pub fn RelayKindNotice(guild: Id, margin_bottom: u32) -> Node {
+pub fn RelayKindNotice(guild: Id, side: &'static str, margin: u32) -> Node {
     let Some(kind) = relay_kind(guild) else { return Node::Empty };
     let mut style = style! {
         "display" => "flex", "gap" => "10px", "align-items" => "flex-start", "padding" => "10px 12px", "border-radius" => "8px",
         "border" => format!("1px solid {}", color(kind)), "background" => "var(--background-secondary, transparent)",
     };
-    if margin_bottom > 0 {
-        style = style.with("margin-bottom", format!("{margin_bottom}px"));
-    }
+    style = style.with(side, format!("{margin}px"));
     let words = style! { "display" => "flex", "flex-direction" => "column", "gap" => "2px", "min-width" => "0" };
     let about = style! { "color" => "var(--text-secondary)", "font-size" => "0.875rem", "line-height" => "1.4" };
     jsx! {

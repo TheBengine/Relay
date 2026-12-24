@@ -87,7 +87,7 @@ pub fn GuildOverviewTab(guild_id: Id) -> Node {
     let shown_name = name.get().unwrap_or(saved_name);
     jsx! {
         <div className={styles::container} data-flx="guild.guild-tabs.guild-overview-tab.container">
-            {slots::RELAY_KIND_NOTICE.call((guild_id, 24))}
+            {slots::RELAY_KIND_NOTICE.call((guild_id, "margin-bottom", 24))}
             <Form onSubmit={save} data-flx="guild.guild-tabs.guild-overview-tab.form.save">
                 <SettingsSection title={said(tr!("Branding"))}>
                     <div className={styles::brandingContent} data-flx="guild.guild-tabs.guild-overview-tab.branding-section.branding-content">

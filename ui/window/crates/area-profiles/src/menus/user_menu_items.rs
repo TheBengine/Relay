@@ -10,7 +10,7 @@ use base::constants::user_constants::relationship_types;
 use base::{tr, Id};
 use state::component_bus::INSERT_MENTION;
 use state::messaging::message_commands::can_report_message;
-use state::slots::{self, RecordDebug, ReportAbout, ReportMessage};
+use state::slots::{self, InviteToCommunity, RecordDebug, ReportAbout, ReportMessage};
 use state::user::nickname_utils::get_nickname;
 use state::user::user_profile_commands::open_user_profile;
 use state::{runtime_config, Message, User};
@@ -118,9 +118,15 @@ pub fn InviteToCommunityMenuItem(user: Rc<User>, on_close: Callback) -> Node {
                 if is_sending.get() {
                     return;
                 }
-                is_sending.set(true);
-                slots::INVITE_TO_COMMUNITY.call((user_id, invitation.clone()));
-                on_close.run();
+                slots::INVITE_TO_COMMUNITY.call(InviteToCommunity {
+                    user: user_id,
+                    community: invitation.clone(),
+                    on_begin: Callback::new(move |()| is_sending.set(true)),
+                    on_done: Callback::new(with!((on_close) move |()| {
+                        is_sending.set(false);
+                        on_close.run();
+                    })),
+                });
             });
             jsx! {
                 <MenuItem key={candidate.guild} icon={icon} onClick={send} disabled={is_sending.get()} closeOnSelect={false}>
