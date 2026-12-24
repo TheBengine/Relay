@@ -21,6 +21,7 @@ export interface LocalParticipantLike {
 	setCameraEnabled(enabled: boolean, options?: {deviceId?: unknown}, ...rest: Array<unknown>): Promise<unknown>;
 	setScreenShareEnabled(enabled: boolean, ...rest: Array<unknown>): Promise<unknown>;
 	publishTrack(...args: Array<unknown>): Promise<unknown>;
+	unpublishTrack(...args: Array<unknown>): Promise<unknown>;
 }
 
 export const RELAY_NO_PAGE_MEDIA = 'Relay sends sound and video from its own engine, not from this window.';
@@ -63,6 +64,10 @@ export function guardRelayLocalParticipant(
 		});
 	};
 	own.publishTrack = () => Promise.reject(new Error(RELAY_NO_PAGE_MEDIA));
+	// Our own tiles follow what Rust sends (RelayVoiceEngine.syncOwn). Fluxer
+	// takes the camera's track away before it starts another camera; Rust changes
+	// camera under the same tile, so taking it away would leave the tile empty.
+	own.unpublishTrack = () => Promise.resolve(undefined);
 	const getter = (read: () => boolean) => ({configurable: true, enumerable: false, get: read});
 	Object.defineProperties(participant, {
 		isMicrophoneEnabled: getter(() => local().microphone),
