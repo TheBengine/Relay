@@ -7,3 +7,4 @@
 7: what the page saw of the keys
 8: the mouse hits what it is meant to
 9: the larger screen first, so that the whole window is on it
+10: the emoji panel, opened twice
