@@ -40,6 +40,7 @@ groups          Two friends in a group: each reads what the other writes there,
 upkeep          The owner renames an emoji: the new name stays, with no error.
                 Each start of Relay uses one connection to its window, and when
                 that one breaks the next takes over and messages keep coming.
+                Letters typed at once after Ctrl+K or on editing are all kept.
 
 What it stands in for: the account service is a small one of its own (a real one
 shows a web page to type in), iroh runs in its loopback mode, and
@@ -841,6 +842,59 @@ def make_a_server(bench, start):
             shutil.copy(log, bench.out)
 
 
+def fast_typing(page, rounds=8, word="snacks"):
+    """Types right after opening the quick switcher and after starting to edit
+    a message, and tells what did not end up whole in the right field."""
+    def press(key, code, modifiers=0, text=None):
+        for kind in ("keyDown", "keyUp"):
+            extra = {"text": text} if text and kind == "keyDown" else {}
+            page.call("Input.dispatchKeyEvent", type=kind, key=key, windowsVirtualKeyCode=code, modifiers=modifiers,
+                      code=f"Key{key.upper()}" if len(key) == 1 else key, **extra)
+
+    def look(script, wanted):
+        for _ in range(60):
+            if page.evaluate(script) == wanted:
+                return True
+            time.sleep(0.05)
+        return False
+
+    ways = {
+        "the quick switcher": (("k", 75, 2), "document.querySelector('input[data-flx^=\"search.quick-switcher\"]')", "value", ""),
+        "editing a message": (("ArrowUp", 38), "document.querySelector('[data-message-id] [contenteditable=true]')",
+                              "innerText", ui.REPLY),
+    }
+    composer = ("[...document.querySelectorAll('[contenteditable=true][data-flx*=lexical-composer-input]')]"
+                ".find(node => !node.closest('[data-message-id]'))")
+    clean = r"?.replace(/[\u200b\ufeff\n]/g, '')"
+    lost = []
+    # The next picture comes late, as on a slow PC: what waits for it comes after the letters.
+    page.evaluate("window.__frame = requestAnimationFrame;"
+                  "window.requestAnimationFrame = call => (setTimeout(() => __frame(call), 60), 0)")
+    for number in range(rounds):
+        for way, (shortcut, field, what, before) in ways.items():
+            page.evaluate(f"{composer}.focus()")
+            time.sleep(0.1 + number % 5 * 0.02)
+            press(*shortcut)
+            time.sleep(number % 4 * 0.02)
+            for letter in word:
+                press(letter, ord(letter.upper()), text=letter)
+            if not look(f"{field}?.{what}{clean}", before + word):
+                lost.append(f"{way} held {page.evaluate(f'{field}?.{what}')!r}")
+            for _ in range(20):  # The first one only empties the quick switcher.
+                if not page.evaluate(f"Boolean({field})"):
+                    break
+                press("Escape", 27)
+                time.sleep(0.1)
+            rest = page.evaluate(f"{composer}.innerText{clean}")
+            if rest:
+                lost.append(f"{way} left {rest!r} in the channel's field")
+                page.evaluate(f"{composer}.focus()")
+                for _ in rest:
+                    press("Backspace", 8)
+    page.evaluate("window.requestAnimationFrame = window.__frame")
+    return lost
+
+
 def upkeep(bench, start):
     server = bench.server(start, "upkeep-server")
     server.seed()
@@ -881,6 +935,12 @@ def upkeep(bench, start):
         if len(pc.connections()) != 2:
             steps.stop(f"connecting again took more than one connection: {pc.connections()}")
         steps.done("connected-again")
+
+        # Somebody who types at once, on a slow PC: no letter may get lost.
+        lost = fast_typing(steps.page)
+        if lost:
+            steps.stop("typing at once lost letters:\n  " + "\n  ".join(lost))
+        steps.done("typed-at-once")
 
         steps.click(ui.COMMUNITY)
         steps.click("Community settings")

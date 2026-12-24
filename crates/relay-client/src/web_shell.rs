@@ -559,7 +559,6 @@ fn page_message(
         }
         (Some("ws.reset"), _) => {
             crate::page_watch::report(crate::page_watch::Event::Loading);
-            crate::client_log::mark("page script begins");
             send(HostEvent::WsReset);
         }
         (Some("ws.open"), Some(conn)) => {
@@ -623,7 +622,6 @@ pub(crate) fn run(launch: crate::invitation_launch::Launch, previous: crate::cli
             return 2;
         }
     };
-    crate::client_log::mark("options read");
     let config = config_dir();
     if let Err(error) = std::fs::create_dir_all(&config) {
         crate::start_problem::fatal(&format!("It cannot use its data folder: {error}"));
@@ -909,9 +907,7 @@ mod window {
             .path_and_query()
             .map(|value| value.as_str().to_owned())
             .unwrap_or_else(|| "/".to_owned());
-        crate::client_log::mark(format!("asked {path_and_query}"));
-        let traced = path_and_query.clone();
-        let reply = Box::new(move |reply: HttpReply| { crate::client_log::mark(format!("bridge answers {traced}")); match reply {
+        let reply = Box::new(move |reply: HttpReply| match reply {
             // Files are read off the bridge thread so a large one cannot hold
             // up the gateway.
             HttpReply::File(path) => {
@@ -937,7 +933,6 @@ mod window {
                         ),
                         None => answer(404, "text/plain; charset=utf-8", Vec::new()),
                     });
-                    crate::client_log::mark("page handed over");
                 });
             }
             HttpReply::Json(response) => {
@@ -957,7 +952,7 @@ mod window {
                 );
                 responder.respond(response);
             }
-        } });
+        });
         // If the bridge is gone the closure is dropped with the event and the
         // page's request fails, which is all that can be done then.
         send(
@@ -1332,7 +1327,6 @@ mod window {
                         return;
                     }
                 }
-                let _span = crate::client_log::span("open webview", 0); crate::client_log::mark("open webview begins");
                 match self.open(ctx) {
                     Ok(view) => {
                         watch_browser(&view, ctx.clone());
@@ -1551,8 +1545,7 @@ mod window {
 
     impl eframe::App for App {
         fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-            let _span = crate::client_log::span("update", 20);
-            { let _s = crate::client_log::span("look_after", 20); self.look_after(ctx); }
+            self.look_after(ctx);
             self.fill_window();
             ctx.input(|input| {
                 let viewport = input.viewport();
@@ -1639,7 +1632,6 @@ mod window {
             self.focused = focused;
             while let Ok(script) = self.scripts.try_recv() {
                 if let Some(view) = &self.view {
-                    let _s = crate::client_log::span("evaluate_script", 10);
                     let _ = view.evaluate_script(&script);
                 }
             }
@@ -1734,12 +1726,10 @@ mod window {
         let ending = Arc::new(AtomicBool::new(false));
         let bridge = Arc::new(Mutex::new(None::<std::thread::JoinHandle<()>>));
         let bridge_thread = bridge.clone();
-        crate::client_log::mark("run_native");
         let result = eframe::run_native(
             "Relay",
             options,
             Box::new(move |cc| {
-                crate::client_log::mark("window made");
                 // A window hidden behind the icon by the clock has a paused
                 // render loop; this wakes it at once for a notification
                 // click or a second start of Relay.
@@ -1829,7 +1819,6 @@ mod window {
                 if proof_port().is_some() {
                     cloak(&parent);
                 }
-                crate::client_log::mark("app made");
                 Box::new(App {
                     parent: Parent(parent),
                     context: wry::WebContext::new(Some(profile)),
