@@ -180,6 +180,9 @@ Different on purpose or by the present window's own faults:
 
 ## Faults of the present window seen on the way
 
+- Headless on Linux neither window tells the server what was read: after opening `general` and writing in it, the server still counts
+  41 unread for that person, and after a reload the channel is marked unread. Perhaps only because no real window has the focus;
+  not tried on a PC.
 - Its first connection fails in every run (Linux and Windows): "Gateway zstd-stream decompression failed", then it connects again without
   compression. It costs one connection at each sign-in. This window does not do it.
 - Joining a call without a sound card: Rust says once "Microphone format: ... Relay will retry your selected devices." The source
