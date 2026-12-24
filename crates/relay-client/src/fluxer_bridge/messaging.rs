@@ -4403,7 +4403,8 @@ pub(super) fn send_text(core: &mut Core, ticket: Ticket, channel: &str, content:
     queue_send(
         core,
         outbox::Draft {
-            origin,
+            server_id: origin.server_id.clone(),
+            origin: Some(origin),
             target: target_of(&here),
             content,
             attachment_ids: Vec::new(),
