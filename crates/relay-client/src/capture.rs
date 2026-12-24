@@ -1305,7 +1305,11 @@ mod native_windows {
 
     pub(super) fn enumerate() -> Result<Vec<CaptureSource>, String> {
         unsafe extern "system" fn visit(hwnd: HWND, data: LPARAM) -> BOOL {
-            if !IsWindowVisible(hwnd).as_bool() || IsIconic(hwnd).as_bool() {
+            // The shell window is the desktop itself ("Program Manager").
+            if !IsWindowVisible(hwnd).as_bool()
+                || IsIconic(hwnd).as_bool()
+                || hwnd == GetShellWindow()
+            {
                 return BOOL(1);
             }
             let mut cloaked = 0u32;

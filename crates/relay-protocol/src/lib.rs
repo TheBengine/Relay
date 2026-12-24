@@ -1014,6 +1014,12 @@ pub struct VoiceJoin {
     /// in `VoiceMember::features`. Older servers ignore the field.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub features: Vec<String>,
+    /// The microphone is off from the start, so that nobody sees it open until
+    /// the first `VoiceState` arrives. Older servers ignore both fields.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub muted: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub deafened: bool,
 }
 
 /// Explicit user-confirmed replacement of one exact voice admission.

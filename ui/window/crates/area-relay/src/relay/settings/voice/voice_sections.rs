@@ -52,6 +52,15 @@ fn device_options(list: &[Device], saved: Option<&Str>) -> Vec<FlowOption> {
     options
 }
 
+/// Older versions of Relay saved the name of the device. Relay uses the device when only one has that name.
+fn listed(list: &[Device], saved: Option<Str>) -> Option<Str> {
+    let mut named = list.iter().filter(|device| device.label == saved);
+    match (named.next(), named.next()) {
+        (Some(device), None) => Some(device.name.clone()),
+        _ => saved,
+    }
+}
+
 /// The PC's microphones and speakers, asked for again when the window comes to the front.
 fn use_devices() -> Rc<DeviceList> {
     let devices = use_state(|| Rc::new(DeviceList::default()));
@@ -89,7 +98,8 @@ pub fn InputOutputSection(snapshot: Rc<AudioSnapshot>, catalog: Rc<AudioCatalog>
     let devices = use_devices();
     let audio = relay_audio();
     let draft = &snapshot.draft;
-    let (input, output) = (draft.text("input_device"), draft.text("output_device"));
+    let input = listed(&devices.inputs, draft.text("input_device"));
+    let output = listed(&devices.outputs, draft.text("output_device"));
     let bluetooth = devices.outputs.iter().any(|device| Some(&device.name) == output.as_ref() && device.bluetooth);
     let device = |field: &'static str| {
         move |value: Str| audio.set(json!({ field: (!value.is_empty()).then_some(value) }))

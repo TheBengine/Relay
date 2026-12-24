@@ -31,6 +31,9 @@ async fn check_and_start_call(channel: Id, silent: bool) {
         Ok(answer) if !answer.ringable => push(modal(|| {
             jsx! { <GenericErrorModal title={tr!("Unable to start call")} message={tr!("Private calls are between friends. Add this person as a friend first, or meet in a voice channel.")} /> }
         })),
+        Ok(answer) if answer.busy => push(modal(|| {
+            jsx! { <GenericErrorModal title={tr!("Unable to start call")} message={tr!("This person is already in a call. Try again when they have left it.")} /> }
+        })),
         Ok(_) => {
             start_call(channel, silent);
             if silent {

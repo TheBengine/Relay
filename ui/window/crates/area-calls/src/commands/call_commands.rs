@@ -28,6 +28,9 @@ thread_local! { static PENDING_RING: RefCell<Option<PendingRing>> = const { RefC
 pub struct CallEligibility {
     #[serde(default)]
     pub ringable: bool,
+    /// Already in a call: the server would refuse, after this person had left the room they are in.
+    #[serde(default)]
+    pub busy: bool,
 }
 
 pub async fn check_call_eligibility(channel: Id) -> Result<CallEligibility, http::Error> {

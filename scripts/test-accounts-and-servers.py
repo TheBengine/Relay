@@ -387,6 +387,56 @@ def relay_account(bench, start):
         steps.done("same-account-with-its-friends")
 
 
+def private_calls(friends, mira, mira_id, noor_id, one, other):
+    """Mira calls Noor from their conversation; her window and her Relay must agree all the way."""
+    steps, them = one.steps, other.steps
+    failed = "Couldn't connect to voice"
+
+    def seats():
+        members = friends.call("GET", "/api/bootstrap", mira)["voice_members"]
+        return {member["user"]["id"]: member["muted"] for member in members}
+
+    def call():
+        steps.until("a button to call with", lambda: not steps.has("Connecting…"), 5)
+        steps.click("Start voice call")
+        steps.see("Start a voice call?")
+        steps.click("Start voice call", last=True)
+        them.see("Decline")
+
+    # The panel does not wait on after the no.
+    steps.until("the end of the call that was declined", lambda: not steps.has("Connecting…"), 3)
+
+    # Hanging up while it rings ends the ringing at once.
+    call()
+    steps.click("Disconnect")
+    them.until("the end of the ringing", lambda: not them.has("Decline"), 8)
+    steps.done("hung-up-while-ringing")
+
+    # Answered after more than 20 seconds, and muted meanwhile.
+    call()
+    steps.click("Mute microphone", last=True)
+    asked = time.time()
+    while time.time() < asked + 24:
+        if steps.has(failed):
+            sys.exit("FAILED: the window gave up a call that was still ringing")
+        time.sleep(0.5)
+    them.click("Accept")
+    them.click("Skip")
+    steps.until("both in the call", lambda: {mira_id, noor_id} <= set(seats()), 60)
+    if not seats()[mira_id]:
+        sys.exit("FAILED: the microphone was muted while it rang and is open in the call")
+    steps.see("In voice chat", 60)
+    steps.done("answered-late")
+
+    # One hangs up: over for both, and no fault.
+    them.click("Disconnect")
+    steps.until("the end of the call", lambda: not steps.has("In voice chat"), 8)
+    if steps.has("Your call ended or moved"):
+        sys.exit("FAILED: a call that the other person ended is shown as a fault")
+    steps.until("empty seats", lambda: not seats(), 10)
+    steps.done("the-other-hung-up")
+
+
 def groups(bench, start):
     service = AccountService(bench.folder)
     where = {"RELAY_ACCOUNT_ISSUER": service.issuer, "RELAY_ACCOUNT_COMMUNITY_URL": "http://127.0.0.1:PORT"}
@@ -484,6 +534,8 @@ def groups(bench, start):
         other.steps.click("Decline")
         steps.see("The call was not answered.")
         steps.done("nobody-answered")
+        if steps.page.evaluate("Boolean(document.querySelector('[src*=\"assets/own-\"], [href*=\"assets/own-\"]'))"):
+            private_calls(friends, mira, mira_id, noor_id, one, other)
 
 
 def server_account(bench, start):

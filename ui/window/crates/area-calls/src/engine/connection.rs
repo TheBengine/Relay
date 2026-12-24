@@ -5,6 +5,7 @@
 // Relay's voice engine connects by itself, outside the window. So the answer of the server is the connection here:
 // there is no room that could fail, and no change of region.
 
+use crate::relay::call_state::{relay_call_state, RelayCallPhase};
 use base::{Id, Str};
 use host::gateway::event::VoiceServer;
 use host::log::Logger;
@@ -159,12 +160,22 @@ impl Connection {
             if self.attempt.get() != attempt || !state.connecting {
                 return;
             }
+            // A private call rings for as long as the server lets it; `answered` counts anew.
+            if untracked(|| relay_call_state().phase()) == RelayCallPhase::Ringing {
+                self.schedule_server_timeout();
+                return;
+            }
             LOGGER.warn("the server did not say where the call is");
             self.fail();
-            if let Some(connection) = &state.connection {
-                super::voice_channel_connector::send_voice_state_disconnect(state.guild, Some(connection));
-            }
+            // Always: Relay must not go on into a call that this window has given up.
+            super::voice_channel_connector::send_voice_state_disconnect(state.guild, state.connection.as_ref());
         }));
+    }
+    /// The private call rang and was answered: the joining begins only now.
+    pub(super) fn answered(&'static self) {
+        if untracked(|| self.with(|state| state.connecting)) {
+            self.schedule_server_timeout();
+        }
     }
     fn clear_waiting(&self) {
         self.server_timeout.take();
@@ -371,5 +382,22 @@ mod tests {
         assert!(call.connect_failed() && !call.with(|state| state.connecting) && call.should_auto_reconnect());
         pass(30_001.0);
         assert!(!call.should_auto_reconnect());
+    }
+
+    #[test]
+    fn a_call_that_rings_long_does_not_fail() {
+        let call = connection();
+        let relay = relay_call_state();
+        relay.tell_phase("ringing");
+        assert!(call.start_connection(place(2)));
+        pass(44_000.0);
+        assert!(call.with(|state| state.connecting) && !call.connect_failed());
+        relay.tell_phase("joining");
+        call.answered();
+        pass(19_000.0);
+        assert!(!call.connect_failed(), "the joining has its own time");
+        assert!(call.accept_voice_server(&server(2, "a")) && call.connected());
+        pass(30_000.0);
+        assert!(call.connected());
     }
 }

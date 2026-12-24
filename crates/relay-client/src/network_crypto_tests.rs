@@ -4138,6 +4138,8 @@ fn actual_server_participant_call_freshness_reopen_request_retry_server_restart_
                     channel_id: channel.clone(),
                     device_id: Some(own.identity.device_id.clone()),
                     features: Vec::new(),
+                    muted: false,
+                    deafened: false,
                 },
             )
             .unwrap();

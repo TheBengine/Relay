@@ -79,6 +79,8 @@ pub(crate) fn open_context(
             device_id: Some(keys.local_device_id.clone()),
             open_revision: Some(revision),
             features: Vec::new(),
+            muted: false,
+            deafened: false,
         },
     )?;
     assert!(worker.connection.as_ref().unwrap().crypto.is_none());

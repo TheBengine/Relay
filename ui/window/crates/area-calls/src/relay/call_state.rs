@@ -162,6 +162,10 @@ impl RelayCallState {
         host::relay::invoke("call.setWhisperTargets", &json!({ "users": users })).await
     }
 
+    #[cfg(test)]
+    pub fn tell_phase(&self, phase: &str) {
+        self.apply(&json!({ "type": "state", "phase": phase }));
+    }
     fn apply(&self, event: &Value) {
         batch(|| match event.get("type").and_then(Value::as_str) {
             Some("state") => {

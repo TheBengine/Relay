@@ -259,6 +259,8 @@ impl Worker {
                         device_id: c.voice_device_id(),
                         open_revision: c.chat.open_revision(),
                         features: call_rotation::call_features(),
+                        muted: r.state.muted,
+                        deafened: r.state.deafened,
                     },
                     replace_session_id: (!cross).then_some(old_session),
                     state: r.state.clone(),

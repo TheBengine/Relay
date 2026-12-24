@@ -16,7 +16,7 @@ use super::voice_channel_connector::{is_channel_limit_allowed, send_voice_state_
 use super::voice_participant_identity::build_voice_participant_identity;
 use super::voice_self_join_chime::play_self_join_chime_once;
 use crate::alerts::voice_channel_full_modal::show_voice_channel_full_modal;
-use crate::relay::call_state::relay_call_state;
+use crate::relay::call_state::{relay_call_state, RelayCallPhase};
 use crate::relay::first_join::relay_before_first_join;
 use crate::relay::participants::participants;
 use crate::state::call_media_prefs::call_media_prefs;
@@ -178,7 +178,8 @@ impl MediaEngine {
             self.pending_user_move.set(None);
             stream_watch().replace(&[], false);
             self.stop_tracking();
-            if reason != DisconnectReason::Server && call.connection.is_some() {
+            // Also while a private call rings, which has no connection yet: Relay would join when it is answered.
+            if reason != DisconnectReason::Server && (call.connection.is_some() || call.connecting) {
                 send_voice_state_disconnect(call.guild, call.connection.as_ref());
             }
             play_sound(SoundType::VoiceDisconnect, false);
@@ -517,6 +518,18 @@ fn watch_for_the_end() {
     }
 }
 
+/// Relay rings and joins by itself. When it stops before the call stood (declined, not answered, refused), it said why.
+fn relay_went_on(now: RelayCallPhase, before: RelayCallPhase) {
+    use RelayCallPhase::{Idle, Joining, Ringing};
+    match (before, now) {
+        (Ringing | Joining, Idle) if connection().with(|state| state.connecting) => {
+            media_engine().disconnect_from_voice_channel(DisconnectReason::Server);
+        }
+        (Ringing, _) => connection().answered(),
+        _ => {}
+    }
+}
+
 pub fn start() {
     ::state::app::resettable_states::register("MediaEngine", || media_engine().handle_logout());
     watch_for_the_end();
@@ -536,10 +549,15 @@ pub fn start() {
         }
     })
     .forever();
+    rx::reaction(|| relay_call_state().phase(), relay_went_on).forever();
     rx::reaction(|| relay_call_state().error(), |message, _| {
         if let Some(message) = message {
             toast_commands::error(message);
             relay_call_state().clear_error();
+            // Refused before it rang or joined: nothing more will come.
+            if relay_call_state().phase() == RelayCallPhase::Idle && connection().with(|state| state.connecting) {
+                media_engine().disconnect_from_voice_channel(DisconnectReason::Server);
+            }
         }
     })
     .forever();

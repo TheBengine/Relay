@@ -41,3 +41,21 @@ async fn chosen_quality_is_forwarded_for_shared_sources_and_bounded() {
     let sender = members(&app, &viewer.token).await.into_iter().find(|m| m.user.id == admin.user.id).unwrap();
     assert!(sender.sharing && sender.chosen_screen.is_none());
 }
+
+/// Nobody sees a muted person's microphone open until the first state arrives.
+#[tokio::test]
+async fn a_muted_person_is_shown_muted_from_the_moment_they_join() {
+    let temp = tempfile::tempdir().unwrap();
+    let app = router(AppState::open(temp.path(), "muted-join", 0).unwrap());
+    let admin = signup(&app, "Admin", "").await;
+    let voice = create_test_channel(&app, &admin, "voice", false).await;
+    for (join, silent) in [
+        (json!({"channel_id":voice,"muted":true,"deafened":true}), true),
+        (json!({"channel_id":voice}), false),
+    ] {
+        let (status, _) = request(&app, "POST", "/api/voice/join", Some(&admin.token), join).await;
+        assert_eq!(status, StatusCode::OK);
+        let seen = members(&app, &admin.token).await;
+        assert_eq!((seen[0].muted, seen[0].deafened), (silent, silent));
+    }
+}

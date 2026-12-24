@@ -676,6 +676,8 @@ impl Worker {
                                 channel_id: channel_id.clone(),
                                 device_id,
                                 features: call_rotation::call_features(),
+                                muted: self.live.silence[0].load(Ordering::SeqCst),
+                                deafened: self.live.silence[1].load(Ordering::SeqCst),
                             },
                         );
                         match ticket {
@@ -1735,6 +1737,8 @@ impl Worker {
                 device_id: Some(local_device.clone()),
                 open_revision: Some(revision),
                 features: Vec::new(),
+                muted: false,
+                deafened: false,
             },
         )?;
         let group = format!("server-managed:{server_id}/{channel}");

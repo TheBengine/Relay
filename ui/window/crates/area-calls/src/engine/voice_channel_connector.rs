@@ -15,11 +15,14 @@ pub fn send(update: &VoiceStateUpdate) -> bool {
 }
 
 pub fn send_voice_state_disconnect(guild: Option<Id>, connection: Option<&Str>) {
+    // Relay's own microphone switch follows a message without a connection, so it says what is true.
+    let local = |switch: bool| connection.is_some() || switch;
+    let (mute, deaf) = untracked(|| (local_voice_state().get_self_mute(), local_voice_state().get_self_deaf()));
     send(&VoiceStateUpdate {
         guild_id: guild,
         channel_id: None,
-        self_mute: true,
-        self_deaf: true,
+        self_mute: local(mute),
+        self_deaf: local(deaf),
         self_video: false,
         self_stream: false,
         viewer_stream_keys: Some(Vec::new()),

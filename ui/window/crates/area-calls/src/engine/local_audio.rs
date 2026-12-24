@@ -5,6 +5,9 @@
 use super::connection::connection;
 use super::gateway_writes::{gateway_writes, send_flags, GatewayVoiceState};
 use super::own_media::invoke;
+use super::stream_watch::stream_watch;
+use super::voice_channel_connector::send_voice_state_connect;
+use crate::relay::call_state::{relay_call_state, RelayCallPhase};
 use base::Str;
 use rx::untracked;
 use serde_json::json;
@@ -97,7 +100,12 @@ pub fn sync_local_voice_state_with_server(partial: VoiceStatePartial) {
 /// `reconcileLocalAudioState`: the microphone does what the buttons, keys, rights and the server say together.
 pub fn reconcile_local_audio_state() {
     let call = untracked(|| connection().state());
-    if call.channel.is_none() || call.connection.is_none() {
+    let Some(channel) = call.channel else { return };
+    if call.connection.is_none() {
+        // Relay rings or joins with what it was told first: a microphone muted since then must not begin open.
+        if call.connecting && matches!(untracked(|| relay_call_state().phase()), RelayCallPhase::Ringing | RelayCallPhase::Joining) {
+            send_voice_state_connect(call.guild, channel, untracked(|| stream_watch().keys()));
+        }
         return;
     }
     if call.connected {
