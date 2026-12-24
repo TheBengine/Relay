@@ -31,7 +31,7 @@ def start(folder, name):
         at.setdefault("opened" if what.startswith("open webview took") else what, int(when) - began)
     print({k: round(v) for k, v in at.items() if k in ("opened", "asked /", "page script begins")}, flush=True)
     time.sleep(1)
-    return at["asked /"] - at["opened"]
+    return at["asked /"] - at["opened"] if "asked /" in at and "opened" in at else None
 
 
 import winreg
@@ -46,12 +46,16 @@ VARIANTS = {
     "all": "--disable-features=msSmartScreenProtection --no-proxy-server --disable-background-networking --disable-component-update --disable-sync --no-first-run --disable-default-apps --disable-extensions",
 }
 found = {}
+with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+    start(folder, "warming up")
 for number in range(times):
     for name, arguments in VARIANTS.items():
         with winreg.CreateKeyEx(winreg.HKEY_LOCAL_MACHINE, WHERE, 0, winreg.KEY_ALL_ACCESS) as key:
             winreg.SetValueEx(key, "relay.exe", 0, winreg.REG_SZ, "--lang=en-GB " + arguments)
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
-            found.setdefault(name, []).append(start(folder, f"{name} {number}"))
+            took = start(folder, f"{name} {number}")
+            if took is not None:
+                found.setdefault(name, []).append(took)
 with winreg.CreateKeyEx(winreg.HKEY_LOCAL_MACHINE, WHERE, 0, winreg.KEY_ALL_ACCESS) as key:
     winreg.SetValueEx(key, "relay.exe", 0, winreg.REG_SZ, f"--lang=en-GB --log-net-log={out}\\net.json --trace-startup=*,disabled-by-default-network --trace-startup-file={out}\\trace.json --trace-startup-duration=5 --trace-startup-format=json")
 with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
