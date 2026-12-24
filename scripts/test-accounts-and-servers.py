@@ -58,6 +58,7 @@ import importlib.util
 import json
 import os
 import pathlib
+import re
 import secrets
 import shutil
 import signal
@@ -69,6 +70,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import uuid
 
 HERE = pathlib.Path(__file__).resolve().parent
 
@@ -482,6 +484,18 @@ def server_account(bench, start):
     server = bench.server(start, "accounts-server")
     server.seed()
     server.say(ui.HELLO)
+    # Written before Mira ever opens Relay on this PC.
+    server.call("POST", "/api/channels", server.alex, {"name": "news", "kind": "text"})
+    news = next(c["id"] for c in server.call("GET", "/api/bootstrap", server.alex)["channels"] if c["name"] == "news")
+    mira = server.call("GET", "/api/bootstrap", server.mira)["user"]["id"]
+    for number in range(30):
+        server.call("POST", "/api/messages", server.alex, {
+            "content": f"@Mira news number {number}", "client_id": uuid.uuid4().hex, "channel_id": news,
+            "mentions": [mira]})
+
+    def unread():
+        states = server.call("GET", "/api/bootstrap", server.mira)["read_states"]
+        return next(((state["unread_count"], state["mention_count"]) for state in states if state["channel_id"] == news), (0, 0))
 
     def new():
         with Pc(bench, "new-server-account") as pc:
@@ -527,6 +541,16 @@ def server_account(bench, start):
             pc.enter(ui.COMMUNITY)
             steps.see(ui.HELLO)
             steps.done("signed-in-with-my-messages")
+            if unread() != (30, 30):
+                steps.stop(f"the server counts {unread()} unread messages and mentions, not 30 of each")
+            steps.click("news")
+            steps.see("news number 29")
+            if re.search(r"since [^\n]*(2014|2015)", steps.page.evaluate("document.body.innerText")):
+                steps.stop("the unread messages are said to be from 2015")
+            steps.done("news-open")
+            steps.key("Escape", 27)
+            steps.until("the channel to count as read", lambda: unread() == (0, 0))
+            steps.done("news-read")
 
     both(new, old)
 

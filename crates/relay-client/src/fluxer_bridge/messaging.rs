@@ -3642,7 +3642,7 @@ fn ready_reads_many_channels_without_fetching_inactive_history() {
     let elapsed = start.elapsed();
     assert_eq!(entries.len(), 1000);
     assert!(entries[0]["last_message_id"].is_string());
-    assert!(entries[1]["last_message_id"].is_null());
+    assert_eq!(entries[1]["last_message_id"], "1");
     assert_eq!(loads.len(), 250);
     assert!(loads.iter().all(|(server, user, _)| server == "home" && user == "alice"));
     let copied_bytes: usize = s.cache.values().flatten().map(|m| m.content.len()).sum();
@@ -3753,7 +3753,8 @@ fn channel_newest_changed(core: &mut Core, server_id: &str, channel_id: &str) {
         event: "CHANNEL_UPDATE",
         data: value,
     });
-    // Where reading stopped, now that the page can know that message.
+    // Where reading stopped, now that the page can know that message. A
+    // community that connected after READY gets its marks only here.
     let Some(read) = server
         .read_states
         .iter()
@@ -3771,8 +3772,8 @@ fn channel_newest_changed(core: &mut Core, server_id: &str, channel_id: &str) {
             .cloned()
             .unwrap_or_default()
     });
-    if let Some(last) = readstate::last_read(read, &known) {
-        let message_id = message::snowflake(&scope, core.ids(), last);
+    let last = readstate::last_read(read, &known);
+    if let Some(message_id) = readstate::read_mark(&scope, core.ids(), read, last, None) {
         core.dispatch(relay_fluxer_bridge::Dispatch {
             event: "MESSAGE_ACK",
             data: json!({
