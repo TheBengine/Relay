@@ -355,7 +355,8 @@ impl Message {
     }
 }
 
-/// `equals` of the source: what shows. Reactions and votes live in their own stores.
+/// `equals` of the source: what shows. Reactions and votes live in their own stores. Previews and forwarded files are
+/// compared whole: Relay sends a picture's size a moment after the picture, and here nothing is drawn again without a difference.
 impl PartialEq for Message {
     fn eq(&self, other: &Self) -> bool {
         let reference = |reference: &Option<wire::MessageReference>| {
@@ -387,7 +388,7 @@ impl PartialEq for Message {
             && same(&self.mention_channels, &other.mention_channels, |a, b| {
                 a.id == b.id && a.r#type == b.r#type && a.name == b.name
             })
-            && same(&self.embeds, &other.embeds, |a, b| a.id == b.id)
+            && self.embeds == other.embeds
             && same(&self.attachments, &other.attachments, |a, b| {
                 a.id == b.id
                     && a.filename == b.filename
@@ -424,10 +425,8 @@ fn snapshots_equal(a: &wire::MessageSnapshot, b: &wire::MessageSnapshot) -> bool
         && a.timestamp == b.timestamp
         && a.mentions == b.mentions
         && a.mention_roles == b.mention_roles
-        && same(&list(&a.embeds), &list(&b.embeds), |a, b| a.id == b.id)
-        && same(&list(&a.attachments), &list(&b.attachments), |a, b| {
-            a.id == b.id && a.description.cloned() == b.description.cloned() && a.title.cloned() == b.title.cloned()
-        })
+        && a.embeds == b.embeds
+        && a.attachments == b.attachments
         && same(&list(&a.stickers), &list(&b.stickers), |a, b| a.id == b.id)
 }
 
@@ -463,4 +462,24 @@ fn mentions_current_user(
     let Some(guild) = guilds().get_guild(guild) else { return false };
     let Some(member) = guild_members().get_member(guild.id, me) else { return false };
     roles.iter().any(|role| member.has_role(*role))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_forwarded_picture_is_another_one_once_its_size_is_known() {
+        let forwarded = |size: &str| -> wire::Message {
+            serde_json::from_str(&format!(
+                r#"{{"id":"1","channel_id":"2","type":0,"content":"","timestamp":"2026-12-23T00:00:00Z",
+                "author":{{"id":"3","username":"bo","discriminator":"0001"}},"message_snapshots":[{{"type":0,"content":"",
+                "timestamp":"2026-12-23T00:00:00Z","attachments":[{{"id":"4","filename":"a.png","size":9,"flags":0{size}}}]}}]}}"#
+            ))
+            .unwrap()
+        };
+        let message = Message::with_options(&forwarded(""), MessageOptions { skip_user_cache: true, ..Default::default() });
+        assert!(message == message.with_updates(&forwarded("")));
+        assert!(message != message.with_updates(&forwarded(r#","width":640,"height":400"#)));
+    }
 }

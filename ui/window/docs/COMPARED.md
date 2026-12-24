@@ -42,7 +42,7 @@ where `window.ipc` does not exist; "read" means that both sides were compared in
 Everything the present window can send or keep was listed from its source by script and looked up in ours, on 23 Dec 2026:
 61 methods of `relay.invoke`, 271 kinds of requests to the server, the commands of the live connection, and every stored
 setting. Contents were read side by side. This table holds only what is missing. What Relay's bridge refuses or hides
-in the present window too (Fluxer's accounts, gifts, stages, forwarding, theme links and so on) is not counted.
+in the present window too (Fluxer's accounts, gifts, stages, theme links and so on) is not counted.
 
 | Missing | Source | Ours | What one notices |
 |---|---|---|---|

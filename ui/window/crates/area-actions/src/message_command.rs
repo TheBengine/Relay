@@ -33,8 +33,10 @@ pub(crate) fn register() {
     slots::REPLY_TO_MESSAGE.fill(|(message, channel)| request_message_reply(&message, channel, None));
     slots::MESSAGE_ABILITIES.fill(|(message, channel)| {
         let may = get_message_permissions(&message, channel);
-        // Relay has no forwarding, so only the shortcut opens that window (`relayOffers('forward')`).
-        MessageAbilities { can_reply: may.is_some_and(|may| may.can_send_messages), can_forward: false }
+        MessageAbilities {
+            can_reply: may.as_ref().is_some_and(|may| may.can_send_messages),
+            can_forward: may.is_some_and(|may| may.can_forward_message),
+        }
     });
     slots::MESSAGE_PERMISSIONS.fill(|(message, channel)| {
         get_message_permissions(&message, Some(channel)).map(|may| slots::MessagePermissions {

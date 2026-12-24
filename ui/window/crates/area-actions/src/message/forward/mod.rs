@@ -8,6 +8,7 @@ mod forward_destination_selection;
 mod forward_message_preview;
 mod forward_message_preview_content;
 mod forward_modal;
+mod relay_forward_notice;
 mod use_forward_destinations;
 
 pub use forward_modal::open_forward_modal;

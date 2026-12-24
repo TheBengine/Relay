@@ -37,7 +37,6 @@ const SINGLE_TYPE_SEARCH_LIMIT: usize = 50;
 struct ForwardMediaNeeds {
     has_age_restricted_media: bool,
     has_attachments: bool,
-    has_embeds: bool,
 }
 
 #[derive(Clone, PartialEq)]
@@ -71,7 +70,7 @@ impl ForwardDestinations {
     }
 }
 
-fn find_direct_message_channel(user_id: Id) -> Option<Rc<Channel>> {
+pub(super) fn find_direct_message_channel(user_id: Id) -> Option<Rc<Channel>> {
     let private = channels().get_private_channels();
     private.iter().find(|channel| channel.kind == channel_types::DM && channel.recipient_ids.contains(&user_id)).cloned()
 }
@@ -120,12 +119,12 @@ fn is_age_restricted_embed(embed: &Embed) -> bool {
 
 fn resolve_forward_media_needs(message: &Message, selection: &ForwardMediaSelection) -> ForwardMediaNeeds {
     let parts = ForwardedParts::of(message);
+    // What Relay sends has no previews: each community makes its own from the link.
     let (attachments, embeds) = (parts.selected_attachments(selection), parts.selected_embeds(selection));
     ForwardMediaNeeds {
         has_age_restricted_media: attachments.iter().any(|attachment| attachment.nsfw.or(false))
             || embeds.iter().any(|embed| is_age_restricted_embed(embed)),
         has_attachments: !attachments.is_empty(),
-        has_embeds: !embeds.is_empty(),
     }
 }
 
@@ -171,10 +170,6 @@ fn resolve_guild_channel_disable_reason(channel: &Channel, guild: Option<&Guild>
     if needs.has_attachments && !permission().can(Permissions::ATTACH_FILES, channel) {
         let label = format_permission_label(Permissions::ATTACH_FILES, false);
         return Some(tr!("You need the \"{attachFilesPermissionLabel}\" permission to attach files in this channel", attachFilesPermissionLabel = label));
-    }
-    if needs.has_embeds && !permission().can(Permissions::EMBED_LINKS, channel) {
-        let label = format_permission_label(Permissions::EMBED_LINKS, false);
-        return Some(tr!("You need the \"{embedLinksPermissionLabel}\" permission to embed links in this channel", embedLinksPermissionLabel = label));
     }
     (remaining > 0.0).then(|| tr!("Slowmode · wait {remaining}", remaining = format_slowmode_time(remaining, &get_formatting_locale())))
 }

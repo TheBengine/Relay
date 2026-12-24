@@ -4,8 +4,8 @@
 //! What only the bar and the menu of a message do with it.
 
 pub use crate::message_command::{
-    get_effective_content, request_copy_message_text, request_delete_message, request_mark_message_unread, request_message_pin,
-    request_message_reply, request_speak_message, start_message_edit, trigger_add_reaction,
+    get_effective_content, request_copy_message_text, request_delete_message, request_mark_message_unread,
+    request_message_forward, request_message_pin, request_message_reply, request_speak_message, start_message_edit, trigger_add_reaction,
 };
 pub use crate::message_permissions::{get_message_permissions, MessagePermissions};
 pub use crate::reactions::message_reactions::toggle_reaction;

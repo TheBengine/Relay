@@ -163,7 +163,8 @@ fn MessageActionBarCore(
     let may = &permissions;
     let is_sent = message.state == message_states::SENT;
     let shows_edit = message.is_user_message() && message.message_snapshots.is_none() && may.can_edit_message;
-    let can_reply = message.is_user_message() && !message.is_client_system_message() && may.can_send_messages;
+    let can_forward = message.is_user_message() && !message.is_client_system_message();
+    let can_reply = can_forward && may.can_send_messages;
     let emojis = use_quick_reaction_emojis(Some(&channel), 3, may.can_add_reactions && shows_quick && is_sent);
 
     use_effect((is_active, uses_keyboard), move || {
@@ -288,6 +289,7 @@ fn MessageActionBarCore(
     };
     let sent = || {
         let edit = with!((message) move |_| start_message_edit(&message));
+        let forward = with!((message, channel) move |_| request_message_forward(message.clone(), Some(channel.clone())));
         let thread = with!((message, channel) move |_| slots::OPEN_CREATE_THREAD.call((channel.clone(), Some(message.clone()))));
         let delete = with!((handle_delete) move |event: MouseEvent| handle_delete.call(event.shift_key()));
         let hides_more = shows_all && may.can_delete_message;
@@ -309,6 +311,7 @@ fn MessageActionBarCore(
             })}
             {shows_edit.then(|| button(tr!("Edit message"), jsx! { <EditMessageIcon size={20} /> }, false, Callback::new(edit)))}
             {(can_reply && !shows_edit).then(reply)}
+            {(can_forward && may.can_forward_message).then(|| button(tr!("Forward"), jsx! { <ForwardIcon size={20} /> }, false, Callback::new(forward)))}
             {may.can_create_thread.then(|| button(tr!("Create thread"), create_thread_icon(20), false, Callback::new(thread)))}
             {hides_more.then(|| button(tr!("Delete message"), jsx! { <DeleteIcon size={20} /> }, true, Callback::new(delete)))}
             {more(hides_more)}
