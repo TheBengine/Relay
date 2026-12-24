@@ -122,8 +122,10 @@ small = sorted(own + os.path.relpath(file, os.path.join(assets, os.path.basename
 program = f'fetch("{own}{crate}_bg.wasm")'
 if PACKED:
     program = f'fetch("{own}{crate}_bg.wasm.gz").then(r=>new Response(r.body.pipeThrough(new DecompressionStream("gzip")),{{headers:{{"Content-Type":"application/wasm"}}}}))'
-first = f'''<script nonce="{{{{CSP_NONCE_PLACEHOLDER}}}}"></script><link rel="preload" as="style" href="{own}window.css">''' + ''.join(f'<link rel="modulepreload" href="{name}">' for name in [f'{own}{crate}.js', *small])
+first = f'''<script nonce="{{{{CSP_NONCE_PLACEHOLDER}}}}">(window.__relayProgram=WebAssembly.compileStreaming({program})).catch(()=>{{}})</script><link rel="preload" as="style" href="{own}window.css">''' + ''.join(f'<link rel="modulepreload" href="{name}">' for name in [f'{own}{crate}.js', *small])
+head = head.replace('<meta charset="utf-8">', '<meta charset="utf-8">' + first, 1)
+assert first in head
 start = f'''Promise.all([import("{own}{crate}.js"),window.__relayProgram,window.__FLUXER_BOOT_FRAME__?.settled]).then(([made,program])=>made.default({{module_or_path:program}})).catch((error)=>window.__relayCrash(error,false))'''
 with open(os.path.join(out, 'index.html'), 'w') as f:
-    f.write(head + f'<meta name="relay-boot-state" content="{build}" data-format="{FORMAT}">' + theme + last_screen + crash + f'<meta name="relay-own-files" content="{own}"></head><body><div id="root"></div>' + grey_window + f'<script nonce="{{{{CSP_NONCE_PLACEHOLDER}}}}">(window.__relayProgram=new Promise(go=>{{setTimeout(go,250);requestAnimationFrame(()=>{{const c=new MessageChannel();c.port1.onmessage=go;c.port2.postMessage(0)}})}}).then(()=>WebAssembly.compileStreaming({program}))).catch(()=>{{}})</script><link rel="stylesheet" href="{own}window.css"><script type="module" nonce="{{{{CSP_NONCE_PLACEHOLDER}}}}">{start}</script></body></html>\n')
+    f.write(head + f'<meta name="relay-boot-state" content="{build}" data-format="{FORMAT}">' + theme + last_screen + crash + f'<meta name="relay-own-files" content="{own}"></head><body><div id="root"></div>' + grey_window + f'<link rel="stylesheet" href="{own}window.css"><script type="module" nonce="{{{{CSP_NONCE_PLACEHOLDER}}}}">{start}</script></body></html>\n')
 print(out, 'with', len(STYLES), 'style files joined')

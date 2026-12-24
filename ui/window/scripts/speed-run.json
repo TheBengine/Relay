@@ -1,17 +1,18 @@
 {
- "about": "The very first start: the page as it was, the grey card before the style sheet, and the program packed on the way too",
+ "about": "What holds the page of a very first start up on Windows: the program asked for at once, after the grey card, and without the lines that ask for files early",
+ "starts": 0,
  "builds": [
   {
-   "name": "was",
-   "commit": "02779bd443dde8c239688cd8a791c985e33cc83e"
-  },
-  {
    "name": "card",
-   "commit": "7d9d6517786cc6dd4327425e7e408a5d4a015401"
+   "commit": "5c43c05b32d39b0e2c0e5c8d864a8a8f3c1b5a3c"
   },
   {
-   "name": "packed",
-   "commit": "0199db45e52de350d9682c5595f943c68d82badc"
+   "name": "late",
+   "commit": "df20d893c9068143d5ca0a8da1572ad1084bb323"
+  },
+  {
+   "name": "bare",
+   "commit": "8b5158b79f33a0939a9a7e787c9dd38ebfab297c"
   }
  ],
  "measure": [
@@ -21,15 +22,15 @@
   },
   {
    "relay": "main",
-   "window": "was"
-  },
-  {
-   "relay": "main",
    "window": "card"
   },
   {
    "relay": "main",
-   "window": "packed"
+   "window": "late"
+  },
+  {
+   "relay": "main",
+   "window": "bare"
   }
  ]
 }
