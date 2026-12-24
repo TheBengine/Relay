@@ -39,6 +39,7 @@ mod hosting;
 pub mod lan_discovery;
 // Internal data-copy core; no pull agent or handover is activated by this module.
 mod ordering;
+mod ownership;
 mod password_policy;
 mod people;
 mod private_calls;
@@ -1249,6 +1250,7 @@ pub fn router(state: AppState) -> Router {
             "/api/categories/{id}",
             delete(delete_category).patch(edit_category),
         )
+        .route("/api/community/owner", post(ownership::transfer))
         .route("/api/members", get(list_members))
         .route("/api/members/{id}", axum::routing::patch(edit_member))
         .route(
@@ -1889,6 +1891,9 @@ async fn register(
         )?;
         tx.execute("INSERT INTO membership(user_id) VALUES(?1)", [&user.id])?;
         tx.execute("INSERT INTO user_profiles(user_id) VALUES(?1)", [&user.id])?;
+        if first && !state.0.config.people {
+            ownership::set(&tx, &user.id)?;
+        }
         if first && input.initial_protection == Some(ProtectionLevel::Open) {
             let protection = CommunityProtection {
                 level: ProtectionLevel::Open,
@@ -2156,6 +2161,7 @@ async fn bootstrap(
         members,
         voice_members,
         server_id: server_id(&db)?,
+        owner_id: if state.0.config.people { None } else { ownership::current(&db)? },
         instance_id: state.0.instance_id.clone(),
         protocol_version: API_PROTOCOL_VERSION,
         capabilities: {

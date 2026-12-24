@@ -278,7 +278,7 @@ WebView.
 | account switcher (several accounts) | `auth/...AccountSwitcher...` | Fluxer's switcher is hidden (`ui/fluxer-patches/people/001-hide-account-switcher.patch`: the user-menu entry, its keybinds and the nagbar action). Relay accounts are switched in the Relay-only "Relay account" flow (sibling thread); the page then signs in again through `POST /auth/login`. Servers inside one account are Fluxer guilds, switched with `Core::on_server` | hidden, Relay flow |
 | "remember me" | Fluxer stores the token | `Command::RememberSession` / `RememberNextLogins`, kept in the Windows vault | direct |
 | `PATCH /users/@me/password`, password change flow | `user/...` | `PATCH /api/password` (with Relay's confirm-it's-you rule, `CONFIRMATION_REQUIRED`) | direct |
-| TOTP enable/disable, backup codes | `auth/...` | `/api/authenticator` GET/POST, recovery codes | partial |
+| TOTP enable/disable, backup codes | Relay's own section in the Account tab (`relay_only_two_step.rs`) | `/api/authenticator` GET/POST, recovery codes | direct. Fluxer's own card stays hidden: it makes the secret in the page, Relay's server makes its own |
 | passkeys list/add/remove | `user/...WebAuthn...` | `Command::Passkey`, `/api/passkeys`, `/api/passkeys/{id}` | partial |
 | forgot/reset password | `auth/...` | `Command::ResetPassword` with a reset or recovery code (Relay has no email) | partial |
 | email verify, email change, SSO, IP authorization, handoff, passkey bridge, sign-in link, username suggestions | `auth/...` | hide | hide |

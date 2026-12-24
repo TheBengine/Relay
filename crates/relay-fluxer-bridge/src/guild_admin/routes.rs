@@ -153,7 +153,27 @@ fn guild_route(
             "RELAY_HOSTING",
             "A Relay community is deleted by its host, on the hosting page",
         ),
-        ("POST", ["transfer-ownership"]) => missing("transferring ownership"),
+        ("POST", ["transfer-ownership"]) => {
+            let Some(user) = body["new_owner_id"].as_str().and_then(|id| view.relay_user(ids, id)) else {
+                return bad("Choose a member of this community");
+            };
+            one(
+                view,
+                Method::Post,
+                "/api/community/owner".into(),
+                json!({"user_id": user}),
+                Reply::Guild,
+            )
+        }
+        // Relay's own: the page names the friend's conversation, and the link
+        // is made and sent on the Rust side.
+        ("POST", ["relay-invite"]) => match body["channel_id"].as_str() {
+            Some(to) if ids.relay_id(Kind::DmChannel, to).is_some() => Some(Plan::SendInvite {
+                server_id: view.server_id().to_owned(),
+                to: to.to_owned(),
+            }),
+            _ => bad("Choose a direct conversation"),
+        },
         (_, ["vanity-url"]) => missing("vanity links"),
         (_, ["discovery"]) => missing("a public community directory"),
         (_, ["self-assignable-roles"]) => missing("self-assignable roles"),

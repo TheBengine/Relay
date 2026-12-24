@@ -3,7 +3,7 @@ use super::*;
 use axum::extract::OriginalUri;
 use std::path::PathBuf;
 
-pub const SCHEMA_VERSION: u32 = 36;
+pub const SCHEMA_VERSION: u32 = 37;
 /// Member timeouts, message reports with a kept copy, and recent confirmation.
 const ACCOUNT_SAFETY_SCHEMA: u32 = 32;
 /// Passkeys (WebAuthn credentials) per account.
@@ -254,6 +254,8 @@ fn migrate_through(db: &mut Connection, target: u32) -> rusqlite::Result<()> {
                  ) BEGIN SELECT RAISE(ABORT,'invalid direct pin'); END;"
             )?,
             GUEST_SCHEMA => crate::replica::refresh_upload_metadata_triggers(&tx)?,
+            // Who owns the community; follows the community to a new host.
+            37 => crate::ownership::migrate(&tx)?,
             _ => unreachable!(),
         }
         tx.execute(
@@ -1013,6 +1015,12 @@ pub async fn edit_member(
         if !matches!(status.as_str(), "active" | "banned" | "removed") {
             return Err(bad("Invalid member status"));
         }
+        if !state.0.config.people
+            && (role != "admin" || status != "active")
+            && crate::ownership::current(&tx)?.as_deref() == Some(id.as_str())
+        {
+            return Err(bad(crate::ownership::OWNER_PROTECTED));
+        }
         if target.role=="admin" && (role!="admin"||status!="active") && tx.query_row("SELECT COUNT(*) FROM users u JOIN membership m ON m.user_id=u.id WHERE role='admin' AND status='active'",[],|r|r.get::<_,u32>(0))?<=1{return Err(bad("Keep at least one active administrator"));}
         tx.execute("UPDATE users SET role=?2 WHERE id=?1", params![id, role])?;
         tx.execute(
@@ -1452,6 +1460,7 @@ impl PreparedRestore {
         }
         if server_id(current).is_ok_and(|id| id == server) {
             crate::guests::keep_closed(current, &tx)?;
+            crate::ownership::keep(current, &tx)?;
         }
         tx.execute(
             "UPDATE crypto_devices SET active=0 WHERE active=1

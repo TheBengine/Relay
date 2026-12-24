@@ -124,6 +124,12 @@ enum Pending {
         server_id: String,
         what: Fetch,
     },
+    /// An invitation on its way to a friend's direct conversation.
+    SendInvite {
+        ticket: Ticket,
+        server_id: String,
+        to: String,
+    },
     Invite {
         ticket: Ticket,
         server_id: String,
@@ -374,6 +380,20 @@ fn carry_out(
             );
             Outcome::Later(ticket)
         }
+        Plan::SendInvite { server_id, to } => {
+            let Some(origin) = origin(core, &server_id) else {
+                return finish(core, existing, not_connected());
+            };
+            // Always a fresh one for one person, also in an open community.
+            let request_id = core.request_id();
+            let command = Command::Invite { origin, request_id: Some(request_id) };
+            if let Err(response) = core.on_server(&server_id, command) {
+                return finish(core, existing, response);
+            }
+            let ticket = ticket(core, existing);
+            pend(request_id, Pending::SendInvite { ticket, server_id, to });
+            Outcome::Later(ticket)
+        }
         Plan::Leave { server_id } => {
             // Relay has no self-leave on the server: "Remove from this PC",
             // the same as the Network tab (forgets the sign-in, drops the
@@ -535,20 +555,21 @@ fn on_update(core: &mut Core, update: &Update) {
             proof,
             ..
         } => {
-            if let Some(Pending::Invite {
-                ticket,
-                server_id,
-                channel_id,
-            }) = take(*request_id)
-            {
-                let response = invitation(core, &server_id, &channel_id, code, proof.clone());
-                core.complete(ticket, response);
+            match take(*request_id) {
+                Some(Pending::Invite { ticket, server_id, channel_id }) => {
+                    let response = invitation(core, &server_id, &channel_id, code, proof.clone());
+                    core.complete(ticket, response);
+                }
+                Some(Pending::SendInvite { ticket, server_id, to }) => {
+                    send_invitation(core, ticket, &server_id, &to, code, proof.clone())
+                }
+                _ => {}
             }
         }
         Update::InviteFailed {
             request_id, error, ..
         } => {
-            if let Some(Pending::Invite { ticket, .. }) = take(*request_id) {
+            if let Some(Pending::Invite { ticket, .. } | Pending::SendInvite { ticket, .. }) = take(*request_id) {
                 core.complete(ticket, failed(error));
             }
         }
@@ -587,7 +608,7 @@ fn answered(core: &mut Core, pending: Pending, result: Result<Value, String>) {
                 None => core.complete(ticket, failed("Relay could not answer this")),
             }
         }
-        Pending::Invite { ticket, .. } => {
+        Pending::Invite { ticket, .. } | Pending::SendInvite { ticket, .. } => {
             // A refused `Command::Invite` comes back as `RequestFailed`.
             let error = result.err().unwrap_or_default();
             core.complete(ticket, failed(&error));
@@ -745,8 +766,7 @@ fn load(core: &mut Core, server_id: &str, again: bool) {
 
 // Invitations
 
-/// Build the link as the egui invite dialog does, keep it here, and answer
-/// with a handle.
+/// Build the link, keep it here, and answer with a handle.
 fn invitation(
     core: &mut Core,
     server_id: &str,
@@ -754,43 +774,10 @@ fn invitation(
     code: &str,
     proof: Option<crate::invite_proof::InviteProof>,
 ) -> Response {
-    let (Some(url), Some(bootstrap)) = (
-        core.server_url(server_id).map(str::to_owned),
-        core.server(server_id).cloned(),
-    ) else {
-        return not_connected();
+    let link = match invitation_link(core, server_id, code, proof) {
+        Ok(link) => link,
+        Err(response) => return response,
     };
-    // A server on this PC is invited to by the way it is shared, as the
-    // Relay-only invite flow: iroh first, then Tailscale. Its own
-    // 127.0.0.1 address works only on this PC, so it never goes in a link:
-    // on a friend's PC it reaches their own Relay and the join fails.
-    let iroh = crate::iroh_route::hosted_status(server_id);
-    let address = match invite_address(&url, iroh.as_ref().map(|r| r.address()), || {
-        crate::local_host::shared_address(server_id)
-    }) {
-        Ok(address) => address,
-        Err(error) => return failed(error),
-    };
-    let link = crate::invitation::Invitation::new(&address, server_id, code).and_then(|invite| {
-        let invite = invite.with_authority(crate::host_route::bootstrap_pin(
-            &url,
-            server_id,
-            bootstrap.host_authority.as_ref(),
-            None,
-        )?)?;
-        Ok(match &iroh {
-            Some(route) => invite.with_iroh(route.to_invitation()?),
-            None => invite,
-        })
-    });
-    let mut invitation = match link {
-        Ok(invitation) => invitation,
-        Err(error) => return failed(&error),
-    };
-    if let Some(proof) = proof {
-        invitation = invitation.with_proof(proof);
-    }
-    let link = invitation.for_sharing().browser_link();
     let handle = STATE.with(|state| {
         state.borrow_mut().handles.register(
             link,
@@ -808,6 +795,90 @@ fn invitation(
     });
     let (guild, channel) = known.unzip();
     Response::ok(routes::handle_invite(&handle, guild, channel))
+}
+
+const NOT_PRIVATE: &str =
+    "This conversation is not end-to-end encrypted, so the people who run its server could use the invitation themselves. Copy the invitation and send it another way.";
+
+/// Send an invitation as an ordinary message in a friend's conversation.
+fn send_invitation(
+    core: &mut Core,
+    ticket: Ticket,
+    server_id: &str,
+    to: &str,
+    code: &str,
+    proof: Option<crate::invite_proof::InviteProof>,
+) {
+    // The secret in an encrypted community's invitation vouches for whoever
+    // uses it: it only travels where nobody but the friend can read it.
+    if proof.is_some() && !super::messaging::is_private(core, to) {
+        return core.complete(ticket, failed(NOT_PRIVATE));
+    }
+    let name = core.server(server_id).map(|server| server.server_name.clone()).unwrap_or_default();
+    match invitation_link(core, server_id, code, proof) {
+        Ok(link) => super::messaging::send_text(core, ticket, to, invitation_text(&name, &link)),
+        Err(response) => core.complete(ticket, response),
+    }
+}
+
+/// The community's name as the text of the link, without what would end it.
+fn invitation_text(name: &str, link: &str) -> String {
+    let name: String = name.chars().filter(|c| !c.is_control() && !"[]()<>*_~`|\\\"".contains(*c)).take(80).collect();
+    let name = if name.trim().is_empty() { "my community" } else { name.trim() };
+    format!("Here is your invitation. It works once, for 24 hours: [Join {name} on Relay]({link})")
+}
+
+/// The Relay invitation a web link is, if it is one.
+fn invitation_in(address: &str) -> Option<String> {
+    if !address.starts_with(crate::invitation::BROWSER_INVITATION_URL) {
+        return None;
+    }
+    Some(crate::invitation::Invitation::parse(address).ok()?.link())
+}
+
+fn invitation_link(
+    core: &mut Core,
+    server_id: &str,
+    code: &str,
+    proof: Option<crate::invite_proof::InviteProof>,
+) -> Result<String, Response> {
+    let (Some(url), Some(bootstrap)) = (
+        core.server_url(server_id).map(str::to_owned),
+        core.server(server_id).cloned(),
+    ) else {
+        return Err(not_connected());
+    };
+    // A server on this PC is invited to by the way it is shared, as the
+    // Relay-only invite flow: iroh first, then Tailscale. Its own
+    // 127.0.0.1 address works only on this PC, so it never goes in a link:
+    // on a friend's PC it reaches their own Relay and the join fails.
+    let iroh = crate::iroh_route::hosted_status(server_id);
+    let address = match invite_address(&url, iroh.as_ref().map(|r| r.address()), || {
+        crate::local_host::shared_address(server_id)
+    }) {
+        Ok(address) => address,
+        Err(error) => return Err(failed(error)),
+    };
+    let link = crate::invitation::Invitation::new(&address, server_id, code).and_then(|invite| {
+        let invite = invite.with_authority(crate::host_route::bootstrap_pin(
+            &url,
+            server_id,
+            bootstrap.host_authority.as_ref(),
+            None,
+        )?)?;
+        Ok(match &iroh {
+            Some(route) => invite.with_iroh(route.to_invitation()?),
+            None => invite,
+        })
+    });
+    let mut invitation = match link {
+        Ok(invitation) => invitation,
+        Err(error) => return Err(failed(&error)),
+    };
+    if let Some(proof) = proof {
+        invitation = invitation.with_proof(proof);
+    }
+    Ok(invitation.for_sharing().browser_link())
 }
 
 pub(crate) const NOT_SHARED_YET: &str =
@@ -856,6 +927,17 @@ fn invoke(core: &mut Core, id: u64, method: &str, params: &Value) -> bool {
                     .map(|_| json!({"copied": true}))
                     .map_err(|_| ("CLIPBOARD", "Relay could not use the clipboard.")),
                 None => Err(("UNKNOWN_INVITE", "This invitation is no longer here.")),
+            }
+        }
+        // A clicked invitation in a message opens the join screen, which
+        // still checks the server and asks before anything is joined.
+        "guild_admin.openInvitation" => {
+            match invitation_in(params["link"].as_str().unwrap_or_default()) {
+                Some(link) => {
+                    core.open_invitation(link);
+                    Ok(json!({"opened": true}))
+                }
+                None => Err(("INVALID_INVITE", "This invitation link is not complete.")),
             }
         }
         // Copy a webhook's address, kept from when it was made or renewed.
@@ -924,6 +1006,28 @@ mod invite_address_tests {
         assert_eq!(invite_address(local, None, || None), Err(NOT_SHARED_YET));
         let remote = "https://relay.example.org";
         assert_eq!(invite_address(remote, None, || None).unwrap(), remote);
+    }
+}
+
+#[cfg(test)]
+mod invitation_text_tests {
+    #[test]
+    fn a_community_name_cannot_change_where_the_link_goes() {
+        let link = "https://thebengine.github.io/Relay/#v=1";
+        let text = super::invitation_text("Ana](https://evil.example)[", link);
+        assert_eq!(text.matches("](").count(), 1, "{text}");
+        assert!(text.ends_with(&format!(" on Relay]({link})")), "{text}");
+        assert!(super::invitation_text("  ", link).contains("[Join my community on Relay]"));
+    }
+
+    #[test]
+    fn a_clicked_invitation_stays_in_relay_and_other_links_do_not() {
+        let id = "123e4567-e89b-42d3-a456-426614174000";
+        let invitation =
+            crate::invitation::Invitation::new("https://a.example", id, "synthetic-code").unwrap();
+        assert_eq!(super::invitation_in(&invitation.browser_link()), Some(invitation.link()));
+        assert_eq!(super::invitation_in("https://thebengine.github.io/Relay/"), None);
+        assert_eq!(super::invitation_in("https://a.example/#v=1"), None);
     }
 }
 

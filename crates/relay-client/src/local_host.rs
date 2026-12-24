@@ -1,6 +1,7 @@
 //! Shared per-user hosting paths and bounded runtime identity.
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 pub fn server_binary() -> Option<PathBuf> {
     [
@@ -211,6 +212,31 @@ pub fn stack_gone(data: &Path, instance_id: &str) -> bool {
     gone("relay_pid", "relay_exe")
         && gone("sfu_pid", "sfu_exe")
         && (stack["caddy_pid"].is_null() || gone("caddy_pid", "caddy_exe"))
+}
+
+/// Waits until a server that was asked to stop has let go of its data: the
+/// server and its supervisor remove their records last. A record that stays
+/// behind says nothing, so then the programs themselves are looked at, and a
+/// supervisor that is only slow gets two seconds to finish.
+pub fn wait_until_stopped(data: &Path, instance_id: &str, limit: Duration) -> bool {
+    let until = Instant::now() + limit;
+    let mut gone_since = None;
+    while Instant::now() < until {
+        if !data.join("server-runtime.json").exists() {
+            if !data.join("stack-instance.json").exists() {
+                return true;
+            }
+            if stack_gone(data, instance_id) {
+                let since: &mut Instant = gone_since.get_or_insert_with(Instant::now);
+                if since.elapsed() >= Duration::from_secs(2) {
+                    log_line!("close", "the server on this PC has stopped, but its record was left behind");
+                    return true;
+                }
+            }
+        }
+        std::thread::sleep(Duration::from_millis(80));
+    }
+    false
 }
 
 /// The reason the hosting script gave for its failure, for the person to read.

@@ -18,6 +18,9 @@ class FakeParticipant {
 	async publishTrack() {
 		this.captured.push('publish');
 	}
+	async unpublishTrack() {
+		this.captured.push('unpublish');
+	}
 	get isMicrophoneEnabled() {
 		return false;
 	}

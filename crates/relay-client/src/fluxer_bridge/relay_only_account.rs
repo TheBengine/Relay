@@ -6,11 +6,12 @@
 //!   browser; "Stay signed in on this PC" and sign out behave as in
 //!   `central_account_ui.rs`, including forgetting saved community logins
 //!   when a different Relay account signs in.
+//! - Two-step sign-in for the selected community (`relay_only_two_step.rs`).
 //! - Community password recovery code for the selected community.
 //! - Download my data from the selected community (Relay opens the save
 //!   dialog and writes the ZIP; the page never names a path).
 //!
-//! Fluxer's own security screens (password, authenticator, sessions) are
+//! Fluxer's own security screens (password, sessions) are
 //! wired to Relay's routes by the people area and are not repeated here.
 
 use super::super::{media, Core};
@@ -94,11 +95,11 @@ pub(crate) fn relay_account() -> Option<Account> {
     with_controller(|controller| controller.account.clone())
 }
 
-fn scope(bootstrap: &Bootstrap) -> String {
+pub(super) fn scope(bootstrap: &Bootstrap) -> String {
     format!("{}|{}", bootstrap.server_id, bootstrap.user.id)
 }
 
-fn friendly(error: String) -> String {
+pub(super) fn friendly(error: String) -> String {
     if error == relay_protocol::CONFIRMATION_REQUIRED {
         "Relay must confirm it's you first. Sign in to this community again, then try once more within ten minutes.".into()
     } else {
@@ -334,6 +335,7 @@ fn view(core: &Core, bootstrap: Option<&Bootstrap>) -> PanelView {
     let mut sections: Vec<Section> = ACCOUNT.with(|account| account_section(&account.borrow(), friends)).into_iter().collect();
     if let Some(bootstrap) = bootstrap {
         let key = scope(bootstrap);
+        sections.extend(super::two_step::section(bootstrap));
         let community = COMMUNITIES.with(|all| all.borrow().get(&key).map(|state| community_sections(bootstrap, state)));
         sections.extend(community.unwrap_or_else(|| community_sections(bootstrap, &Community::default())));
     }
@@ -362,6 +364,7 @@ pub(super) fn get(core: &mut Core, community: Option<&str>, guild_id: Option<&st
     GUILD.with(|guild| *guild.borrow_mut() = guild_id.map(str::to_owned));
     let chosen = selected_bootstrap(core, community);
     if let Some((bootstrap, url)) = &chosen {
+        super::two_step::opened(core, bootstrap, url);
         let key = scope(bootstrap);
         let should_load = COMMUNITIES.with(|all| {
             let all = all.borrow();
@@ -411,6 +414,11 @@ pub(super) fn input(core: &mut Core, community: Option<&str>, params: &Value) ->
             state.passkey_error = None;
         });
         return Ok(view(core, chosen.as_ref().map(|(bootstrap, _)| bootstrap)));
+    }
+    if let (Some((bootstrap, _)), Some(value)) = (&chosen, params.get("value").and_then(Value::as_str)) {
+        if super::two_step::input(bootstrap, field, value) {
+            return Ok(view(core, Some(bootstrap)));
+        }
     }
     let Some(on) = params.get("value").and_then(Value::as_bool).filter(|_| field == "stay_signed_in") else {
         return Err(ApiError::field("field", "Unknown setting."));
@@ -490,6 +498,10 @@ pub(super) fn action(core: &mut Core, community: Option<&str>, params: &Value) -
             let result = community_action(core, &bootstrap, &url, &mut state, &action, row.as_deref());
             COMMUNITIES.with(|all| all.borrow_mut().insert(key, state));
             result?;
+        }
+        step if step.starts_with("two_step_") => {
+            let (bootstrap, url) = chosen.as_ref().ok_or_else(|| ApiError::new(ErrorCode::NotSignedIn, "Connect to a community first."))?;
+            super::two_step::action(core, bootstrap, url, step)?;
         }
         _ => return Err(ApiError::field("action", "Unknown button.")),
     }
@@ -612,7 +624,7 @@ fn community_action(
     Ok(())
 }
 
-fn send(core: &mut Core, server_id: &str, command: Command) -> Result<(), ApiError> {
+pub(super) fn send(core: &mut Core, server_id: &str, command: Command) -> Result<(), ApiError> {
     core.on_server(server_id, command).map_err(|refused| {
         let message = refused.body.get("message").and_then(Value::as_str).unwrap_or("Relay is busy. Try again.");
         ApiError::new(ErrorCode::Busy, message)
@@ -707,7 +719,7 @@ pub(super) fn tick(core: &mut Core) {
 
 pub(super) fn on_update(core: &mut Core, update: &Update) {
     let friends = super::friends::on_update(core, update);
-    let handled = friends || match update {
+    let handled = friends || super::two_step::on_update(update) || match update {
         Update::AccountSessionsForgotten { request_id, result } => ACCOUNT.with(|account| {
             let mut account = account.borrow_mut();
             if account.cleaning != Some(*request_id) {

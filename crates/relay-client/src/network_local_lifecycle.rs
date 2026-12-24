@@ -363,31 +363,10 @@ impl Worker {
         checked(response)?;
         // The server lets its connections finish (about 3 s) and the
         // supervisor then stops the video server.
-        let until = Instant::now() + Duration::from_secs(8);
-        let mut gone_since = None;
-        while Instant::now() < until {
-            if !owned.data.join("server-runtime.json").exists()
-                && !owned.data.join("stack-instance.json").exists()
-            {
-                self.local_server = None;
-                self.owned_local = None;
-                return Ok(());
-            }
-            // The supervisor removes the stack's record last. When it could not,
-            // the record says nothing: look at the programs themselves, and
-            // give a supervisor that is only slow two seconds to finish.
-            if !owned.data.join("server-runtime.json").exists()
-                && crate::local_host::stack_gone(&owned.data, &live.instance_id)
-            {
-                let since: &mut Instant = gone_since.get_or_insert_with(Instant::now);
-                if since.elapsed() >= Duration::from_secs(2) {
-                    log_line!("close", "the server on this PC has stopped, but its record was left behind");
-                    self.local_server = None;
-                    self.owned_local = None;
-                    return Ok(());
-                }
-            }
-            std::thread::sleep(Duration::from_millis(80));
+        if crate::local_host::wait_until_stopped(&owned.data, &live.instance_id, Duration::from_secs(8)) {
+            self.local_server = None;
+            self.owned_local = None;
+            return Ok(());
         }
         Err("Your local server is still closing. Wait a moment, then retry.".into())
     }
