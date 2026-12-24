@@ -48,6 +48,10 @@ such as marking people as spammers, Fluxer's staff and its experiments, the list
   away, `messaging::api_attachment_url`, `shared::use_sticker_animation`.
 - Whoever sends tells `emoji::sent_expression_usage`; whoever reacts calls `emoji().record_reaction_emoji_use(id, name)`.
 
+## `view`
+
+- `State::set` and `Ref::set` do nothing when the component is long gone (as in React); reading still stops the window, and a debug build then names where the hook stood.
+
 ## The last visit, shown while the window loads (`boot_state`)
 
 - `state::boot_state` puts messages, members, unread marks and the place in the list back; `area-frame::boot_state` keeps

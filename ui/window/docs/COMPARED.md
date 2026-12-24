@@ -188,3 +188,9 @@ Different on purpose or by the present window's own faults:
 - Joining a call without a sound card: Rust says once "Microphone format: ... Relay will retry your selected devices." The source
   shows it as a toast, but the present window did not show it in any run on Linux, first join or second; probably it
   begins to listen (`ensureCallRuntime`) after it was said. This window shows it for 5 seconds. Kept, as the source means it.
+
+## Sixth whole comparison (24 December, 02:00 UTC)
+
+Present window of main 2.1.3 beside ours: all 371 screens open (`people/` run locally, GitHub's package server hung there). Largest difference in a
+picture 1.3 %, but for `people/` where a made-up person went offline between the runs. The pictures of `compare/screens.js` cannot be decoded, so
+copying one to the clipboard fails in both windows.
