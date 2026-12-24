@@ -22,9 +22,6 @@ const RELOADS: usize = 2;
 /// The new window has the previous one to go back to, so nobody has to look at
 /// an empty window for minutes: this long, and one new loading if it was there.
 const APPEAR_NEW: Duration = Duration::from_secs(30);
-/// Before that the browser itself has to start, which says nothing about the
-/// window: WebView2's first start on a slow disk took over 30 seconds.
-const BROWSER_START: Duration = Duration::from_secs(90);
 const RELOADS_WITHIN: Duration = Duration::from_secs(600);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -135,11 +132,9 @@ impl Watch {
     fn begin(&mut self, allowed: Duration) {
         self.up = false;
         self.missing = Duration::ZERO;
-        self.allowed = match (self.new_window, self.loading) {
-            (true, true) => allowed.min(APPEAR_NEW),
-            (true, false) => BROWSER_START,
-            (false, _) => allowed,
-        };
+        // Before it is loading the browser itself has to start, and how long
+        // that takes on a slow PC says nothing about the window.
+        self.allowed = if self.new_window && self.loading { allowed.min(APPEAR_NEW) } else { allowed };
     }
 
     /// Which window is shown. Another one starts afresh.
@@ -288,7 +283,7 @@ mod tests {
         watch.turn(now);
         assert!(!watch.closed_while_empty());
         // The time the browser takes to start does not count.
-        assert_eq!(run(&mut watch, &mut now, 80), []);
+        assert_eq!(run(&mut watch, &mut now, 50), []);
         assert!(!watch.closed_while_empty());
         watch.event(Event::Loading);
         assert_eq!(run(&mut watch, &mut now, 30), [(30, Next::GoBack)]);
@@ -297,7 +292,7 @@ mod tests {
         assert_eq!(run(&mut watch, &mut now, 60), [(60, Next::Reload)]);
         // A browser that never gets to the page.
         watch.shows(true);
-        assert_eq!(run(&mut watch, &mut now, 90), [(90, Next::GoBack)]);
+        assert_eq!(run(&mut watch, &mut now, 60), [(60, Next::GoBack)]);
         watch.shows(false);
         // At once when the page itself says that it failed.
         watch.shows(true);

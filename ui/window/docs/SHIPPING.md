@@ -16,7 +16,7 @@ Decided on 24 December 2026: from the version after 2.1.4 this window is the one
 
 By itself, with nothing to click (`page_watch.rs`), written down for this version; the next version tries the new window again:
 
-- the page is empty for 30 seconds after the browser began to load it (90 seconds when it never does), or says after its start that it failed (4 seconds);
+- the page is empty for 30 seconds after the browser began to load it (60 seconds when it never does), or says after its start that it failed (4 seconds);
 - it was up and is gone: loaded once more, and back at the second time within ten minutes;
 - the browser says twice within 30 seconds that the page does not answer;
 - Relay is closed while the window has been empty for five seconds, or two starts in a row did not come up.

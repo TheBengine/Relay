@@ -124,7 +124,7 @@ class Person:
     def __init__(self, options, binaries, folder, out):
         self.options, self.binaries, self.folder, self.out = options, binaries, folder, out
         self.web, self.count, self.steps = ui.free_port(), 0, None
-        self.relay = None
+        self.relay = self.address = None
 
     def start(self, programs, client):
         if WINDOWS:
@@ -148,7 +148,6 @@ class Person:
         if self.steps:
             self.count = self.steps.count
         self.steps = ui.Walk(Page(lambda: trying.find_page(9333, 90, program)), self.out, self.count)
-        self.address = self.steps.page.evaluate("location.href")
         return self.steps
 
     def stop(self, programs):
@@ -219,6 +218,10 @@ def change(steps, button):
 
 def by_choice(person, programs, server, client):
     steps = person.start(programs, client)
+    if WINDOWS:
+        # Sent to an address while it loads for the first time, the page stays empty.
+        steps.see("Continue as guest", 90)
+        person.address = steps.page.evaluate("location.href")
     ui.sign_in(steps, server, person.address)
     inside(steps, True)
     open_community(steps)
