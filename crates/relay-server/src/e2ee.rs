@@ -413,6 +413,13 @@ pub async fn consume_package(
     let tx = db.transaction()?;
     device(&tx, &auth.user.id, &input.device_id)?;
     let (kind, id, _) = roster(&state, &tx, &auth.user.id, &input.target)?;
+    let receipt:Option<(String,String,u64)>=tx.query_row("SELECT target_kind,target_id,welcome_sequence FROM crypto_key_package_consumptions WHERE device_id=?1 AND package_hash=?2",params![input.device_id,input.package_hash],|row|Ok((row.get(0)?,row.get(1)?,row.get(2)?))).optional()?;
+    if let Some(receipt) = receipt {
+        if receipt != (kind, id, input.welcome_sequence) {
+            return Err(conflict("This package was consumed for another Welcome"));
+        }
+        return Ok(StatusCode::NO_CONTENT);
+    }
     let group_id: String = tx
         .query_row(
             "SELECT group_id FROM crypto_groups WHERE target_kind=?1 AND target_id=?2",
@@ -426,13 +433,6 @@ pub async fn consume_package(
         return Err(conflict(
             "The consumed package does not match its addressed Welcome",
         ));
-    }
-    let receipt:Option<(String,String,String,u64)>=tx.query_row("SELECT target_kind,target_id,group_id,welcome_sequence FROM crypto_key_package_consumptions WHERE device_id=?1 AND package_hash=?2",params![input.device_id,input.package_hash],|row|Ok((row.get(0)?,row.get(1)?,row.get(2)?,row.get(3)?))).optional()?;
-    if let Some(receipt) = receipt {
-        if receipt != (kind, id, group_id, input.welcome_sequence) {
-            return Err(conflict("This package was consumed for another Welcome"));
-        }
-        return Ok(StatusCode::NO_CONTENT);
     }
     let assigned:bool=tx.query_row("SELECT EXISTS(SELECT 1 FROM crypto_key_packages WHERE device_id=?1 AND package_hash=?2 AND target_kind=?3 AND target_id=?4)",params![input.device_id,input.package_hash,kind,id],|row|row.get(0))?;
     if !assigned {
@@ -762,6 +762,52 @@ fn validate_events(input: &AppendCryptoEvents, initial: bool) -> ApiResult<()> {
     Ok(())
 }
 
+/// The people in a voice room begin again when the last member of its group is
+/// away, for nobody else can add them. The group they were in is put aside with
+/// its receipts; the new one goes on in the same sequence. The server cannot
+/// let anybody in by this: each app admits only devices it trusts.
+fn restart_room(
+    db: &Connection,
+    kind: &str,
+    target_id: &str,
+    group_id: &str,
+    seated: bool,
+) -> ApiResult<()> {
+    // In a private call one of the two is always a member still.
+    let private_call: bool = db.query_row(
+        "SELECT EXISTS(SELECT 1 FROM private_call_recovery WHERE channel_id=?1 AND state='accepted')",
+        [target_id],
+        |r| r.get(0),
+    )?;
+    if !seated || private_call {
+        return Err(conflict(
+            "This conversation already has another encryption group",
+        ));
+    }
+    // Welcomes nobody took are void, and each of their packages is used up.
+    db.execute(
+        "INSERT OR IGNORE INTO crypto_key_package_consumptions(device_id,package_hash,group_id,welcome_sequence,target_kind,target_id)
+         SELECT device_id,package_hash,group_id,sequence,?2,?3 FROM crypto_welcome_packages WHERE group_id=?1",
+        params![group_id, kind, target_id],
+    )?;
+    db.execute(
+        "UPDATE crypto_key_packages SET target_kind=NULL,target_id=NULL WHERE target_kind=?2 AND target_id=?3
+         AND EXISTS(SELECT 1 FROM crypto_welcome_packages w WHERE w.group_id=?1 AND w.device_id=crypto_key_packages.device_id AND w.package_hash=crypto_key_packages.package_hash)",
+        params![group_id, kind, target_id],
+    )?;
+    db.execute("DELETE FROM crypto_call_requests WHERE group_id=?1", [group_id])?;
+    db.execute("DELETE FROM crypto_operations WHERE group_id=?1", [group_id])?;
+    db.execute(
+        "DELETE FROM crypto_events WHERE group_id=?1 AND kind!='welcome'",
+        [group_id],
+    )?;
+    db.execute(
+        "UPDATE crypto_groups SET target_kind='retired',target_id=group_id WHERE group_id=?1",
+        [group_id],
+    )?;
+    Ok(())
+}
+
 pub async fn append_events(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -783,13 +829,26 @@ pub async fn append_events(
             return Err(forbidden());
         }
         let existing: Option<(String,u64,u64)> = tx.query_row("SELECT group_id,sequence,epoch FROM crypto_groups WHERE target_kind=?1 AND target_id=?2",params![kind,target_id],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?))).optional()?;
-        let initial = existing.is_none();
         let initial_batch = input
             .events
             .first()
             .is_some_and(|event| event.kind == "create");
         validate_events(&input, initial_batch)?;
-        if let Some((group_id, sequence, epoch)) = &existing {
+        let restarts = existing
+            .as_ref()
+            .filter(|(group_id, ..)| initial_batch && group_id != &input.group_id);
+        let initial = existing.is_none() || restarts.is_some();
+        if let Some((group_id, sequence, _)) = restarts {
+            let seated = selected
+                .as_ref()
+                .is_some_and(|devices| devices.contains_key(&auth.user.id));
+            restart_room(&tx, &kind, &target_id, group_id, seated)?;
+            if *sequence != input.expected_sequence || input.epoch > 1 {
+                return Err(conflict(
+                    "Encryption sequence or epoch changed; refresh before committing",
+                ));
+            }
+        } else if let Some((group_id, sequence, epoch)) = &existing {
             if group_id != &input.group_id {
                 return Err(conflict(
                     "This conversation already has another encryption group",
@@ -824,6 +883,8 @@ pub async fn append_events(
                     "Initial encryption group must start at sequence zero and epoch zero or one",
                 ));
             }
+        }
+        if initial {
             let duplicate: bool = tx.query_row(
                 "SELECT EXISTS(SELECT 1 FROM crypto_groups WHERE group_id=?1)",
                 [&input.group_id],

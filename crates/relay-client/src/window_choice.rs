@@ -5,7 +5,8 @@
 //! the icon in the notification area and from the recovery screen. And when
 //! the new window does not come up, Relay goes back by itself, because then
 //! nothing in the window can be clicked (see [`crate::page_watch`]). It tries
-//! the new one again with the next version, or when the person asks.
+//! the new one again with the next version, or when the person asks. A start
+//! that was only cut off, as on a slow PC, is tried again at the next start.
 //!
 //! Both windows have the same address, browser profile and core, so changing
 //! signs nobody out and loses no settings or drafts.
@@ -28,6 +29,9 @@ struct Saved {
     previous: bool,
     /// The version whose new window did not come up on this PC.
     failed: Option<String>,
+    /// How often in a row Relay was ended before the new window was up. A slow
+    /// PC does that too, so the first time counts for that start only.
+    cut_off: u32,
 }
 
 #[derive(Default)]
@@ -35,6 +39,8 @@ struct Choice {
     file: Option<PathBuf>,
     /// The interface files hold both windows.
     both: bool,
+    /// Gone back for this start only.
+    for_now: bool,
     saved: Saved,
 }
 
@@ -45,11 +51,11 @@ impl Choice {
             .ok()
             .and_then(|bytes| serde_json::from_slice(&bytes).ok())
             .unwrap_or_default();
-        Self { file: Some(file), both, saved }
+        Self { file: Some(file), both, for_now: false, saved }
     }
 
     fn failed(&self) -> bool {
-        self.saved.failed.as_deref() == Some(VERSION)
+        self.for_now || self.saved.failed.as_deref() == Some(VERSION)
     }
 
     fn new_window(&self) -> bool {
@@ -70,7 +76,8 @@ impl Choice {
     }
 
     fn choose(&mut self, new: bool) {
-        self.saved = Saved { previous: !new, failed: None };
+        self.for_now = false;
+        self.saved = Saved { previous: !new, ..Saved::default() };
         self.save();
     }
 
@@ -83,9 +90,29 @@ impl Choice {
         self.save();
         true
     }
+
+    fn cut_off(&mut self) -> bool {
+        if !self.new_window() {
+            return false;
+        }
+        if self.saved.cut_off > 0 {
+            return self.give_up();
+        }
+        self.saved.cut_off = 1;
+        self.for_now = true;
+        self.save();
+        true
+    }
+
+    fn came_up(&mut self) {
+        if self.new_window() && self.saved.cut_off > 0 {
+            self.saved.cut_off = 0;
+            self.save();
+        }
+    }
 }
 
-static CHOICE: RwLock<Choice> = RwLock::new(Choice { file: None, both: false, saved: Saved { previous: false, failed: None } });
+static CHOICE: RwLock<Choice> = RwLock::new(Choice { file: None, both: false, for_now: false, saved: Saved { previous: false, failed: None, cut_off: 0 } });
 type Reload = Box<dyn Fn() + Send>;
 static RELOAD: Mutex<Option<Reload>> = Mutex::new(None);
 
@@ -133,7 +160,22 @@ pub(crate) fn choose(new: bool) {
 
 /// The new window does not come up. The caller loads the interface again.
 pub(crate) fn give_up(why: &str) -> bool {
-    let gone_back = change(Choice::give_up);
+    went_back(change(Choice::give_up), why)
+}
+
+/// Relay was ended before the new window was up. That may be the window, or
+/// a slow PC: the previous one is shown now and the new one tried once more
+/// at the next start.
+pub(crate) fn cut_off(why: &str) -> bool {
+    went_back(change(Choice::cut_off), why)
+}
+
+/// The interface is on screen.
+pub(crate) fn came_up() {
+    change(Choice::came_up);
+}
+
+fn went_back(gone_back: bool, why: &str) -> bool {
     if gone_back {
         log_line!("window", "going back to the previous window: {why}");
     }
@@ -175,6 +217,20 @@ mod tests {
         assert!(Choice::open(folder.path(), true).new_window());
         std::fs::write(folder.path().join(FILE), br#"{"failed":"0.0.1"}"#).unwrap();
         assert!(Choice::open(folder.path(), true).new_window());
+    }
+
+    #[test]
+    fn a_start_that_was_cut_off_counts_once_and_a_second_one_for_the_version() {
+        let folder = tempfile::tempdir().unwrap();
+        let mut first = Choice::open(folder.path(), true);
+        assert!(first.cut_off() && first.failed() && !first.new_window());
+        let mut second = Choice::open(folder.path(), true);
+        assert!(second.new_window());
+        second.came_up();
+        assert!(Choice::open(folder.path(), true).cut_off());
+        let mut third = Choice::open(folder.path(), true);
+        assert!(third.new_window() && third.cut_off());
+        assert!(!Choice::open(folder.path(), true).new_window());
     }
 
     #[test]

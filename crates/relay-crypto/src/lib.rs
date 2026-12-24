@@ -930,6 +930,28 @@ impl Device {
         self.membership_undo.remove(scope);
         Ok(())
     }
+    /// Lets go of a group that the people in its room have replaced by a new
+    /// one. Nothing is trusted by this: the new group is only entered through
+    /// a Welcome of a trusted device, or made here.
+    pub fn forget_replaced_group(&mut self, scope: &str) -> Result<()> {
+        self.guard()?;
+        let Some(state) = self.groups.remove(scope) else {
+            return Ok(());
+        };
+        self.pending_rotations.remove(scope);
+        self.membership_undo.remove(scope);
+        if let Some(mut group) = MlsGroup::load(
+            self.provider.storage(),
+            &GroupId::from_slice(state.group_id.as_bytes()),
+        )
+        .map_err(|e| error("load replaced group", e))?
+        {
+            group
+                .delete(self.provider.storage())
+                .map_err(|e| error("let go of a replaced group", e))?;
+        }
+        Ok(())
+    }
     fn storage_values(&self) -> Result<HashMap<Vec<u8>, Vec<u8>>> {
         Ok(self
             .provider

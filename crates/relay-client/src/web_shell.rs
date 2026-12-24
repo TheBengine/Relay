@@ -1707,7 +1707,7 @@ mod window {
             end_within(EXIT_LIMIT);
             crate::client_log::end_run();
             if self.trouble.is_none() && self.watch.closed_while_empty() {
-                crate::window_choice::give_up("Relay was closed while it was empty");
+                crate::window_choice::cut_off("Relay was closed while it was empty");
             }
             send(&self.events, HostEvent::Quit);
         }
@@ -1772,7 +1772,7 @@ mod window {
         reset_profile(&config, &profile);
         let crashes = previous.failed_starts >= 2
             // The new window may be why. If not, the next start says so.
-            && !crate::window_choice::give_up("Relay ended before it was up, twice");
+            && !crate::window_choice::cut_off("Relay ended before it was up, twice");
         if crashes {
             send(&events, HostEvent::Update { install: false });
         }

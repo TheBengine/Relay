@@ -1238,6 +1238,9 @@ struct Connection {
     crypto_call_epoch: Option<u64>,
     open_call_context: Option<Arc<crate::e2ee::CallKeys>>,
     crypto_pending_join: Option<(String, u64)>,
+    /// Since when this device waits to be let into the keys of the room it is
+    /// in, with the state it saw then (`may_restart_room`).
+    room_wait: Option<(Instant, (u64, Vec<String>))>,
     call_rotation: call_rotation::CallRotation,
 }
 
@@ -2933,6 +2936,7 @@ impl Worker {
             crypto_call_epoch: None,
             open_call_context: None,
             crypto_pending_join: None,
+            room_wait: None,
             call_rotation: Default::default(),
         });
         self.connection.as_mut().unwrap().chat.authority = authority;

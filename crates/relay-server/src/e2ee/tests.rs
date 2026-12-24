@@ -851,18 +851,6 @@ async fn call_request_delivery_is_exact_bounded_selected_device_scoped_and_not_c
     );
     let mut next = input.clone();
     next.operation_id = "call-request-two".into();
-    assert_eq!(
-        request(
-            &app,
-            "POST",
-            "/api/e2ee/call-requests",
-            Some(&member.token),
-            serde_json::to_value(&next).unwrap()
-        )
-        .await
-        .0,
-        StatusCode::CONFLICT
-    );
     let url = format!("/api/e2ee/call-requests?channel_id={channel}&device_id=call-a");
     assert_eq!(
         request(
@@ -923,6 +911,30 @@ async fn call_request_delivery_is_exact_bounded_selected_device_scoped_and_not_c
         .0,
         StatusCode::OK
     );
+    // A newer request takes the place of the device's own older one, and a
+    // late receipt for the older one leaves it waiting.
+    let mut newest = next.clone();
+    newest.operation_id = "call-request-three".into();
+    for (path, session, body) in [
+        ("/api/e2ee/call-requests", &member, serde_json::to_value(&newest).unwrap()),
+        (
+            "/api/e2ee/call-requests/ack",
+            &admin,
+            serde_json::to_value(AckCallKeyRequest {
+                operation_id: next.operation_id.clone(),
+                ..ack
+            })
+            .unwrap(),
+        ),
+    ] {
+        assert_eq!(
+            request(&app, "POST", path, Some(&session.token), body).await.0,
+            StatusCode::OK
+        );
+    }
+    let (_, waiting) = request(&app, "GET", &url, Some(&admin.token), serde_json::Value::Null).await;
+    assert_eq!(waiting.as_array().unwrap().len(), 1);
+    assert_eq!(waiting[0]["request"]["operation_id"], "call-request-three");
     let mut oversized = next;
     oversized.operation_id = "call-big".into();
     oversized.body = STANDARD.encode(vec![7; 8 * 1024 + 1]);
@@ -1313,6 +1325,44 @@ async fn call_request_quota_failure_rolls_back_opaque_delivery_and_migration_con
             .unwrap(),
         2
     );
+}
+
+#[tokio::test]
+async fn people_in_a_room_may_begin_a_new_group_and_nobody_outside_it() {
+    let data = tempfile::tempdir().unwrap();
+    let state = AppState::open(data.path(), "room restart", 0).unwrap();
+    let app = router(state.clone());
+    let admin = signup(&app, "Admin", "").await;
+    let member = signup(&app, "Member", &new_invite(&app, &admin).await).await;
+    enroll(&app, &admin, "room-a").await;
+    enroll(&app, &member, "room-b").await;
+    let channel: String = lock(&state.0.db)
+        .query_row("SELECT id FROM channels WHERE kind='voice' LIMIT 1", [], |r| r.get(0))
+        .unwrap();
+    let target = CryptoTarget {
+        channel_id: Some(channel.clone()),
+        peer_id: None,
+    };
+    let seat = |device: &str| serde_json::json!({"channel_id":channel,"device_id":device});
+    request(&app, "POST", "/api/voice/join", Some(&admin.token), seat("room-a")).await;
+    let first = initial(target.clone(), "room-a", "first-group", None);
+    let (status, body) = append(&app, &admin, &first).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let mut second = initial(target.clone(), "room-b", "second-group", None);
+    second.operation_id = "second-create".into();
+    second.expected_sequence = 2;
+    assert_eq!(append(&app, &member, &second).await.0, StatusCode::CONFLICT, "not in the room");
+    request(&app, "POST", "/api/voice/join", Some(&member.token), seat("room-b")).await;
+    let mut late = second.clone();
+    late.expected_sequence = 1;
+    assert_eq!(append(&app, &member, &late).await.0, StatusCode::CONFLICT, "old state");
+    let (status, body) = append(&app, &member, &second).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(append(&app, &member, &second).await.0, StatusCode::OK, "a repeat");
+    let (_, context) = get_context(&app, &admin, "room-a", &target, 2).await;
+    assert_eq!(context["group_id"], "second-group");
+    assert_eq!(context["sequence"], 4);
+    assert_eq!(append(&app, &admin, &first).await.0, StatusCode::CONFLICT, "an old repeat");
 }
 
 async fn append(

@@ -9,7 +9,7 @@ Decided on 24 December 2026: from the version after 2.1.4 this window is the one
   It adds about 8 MB to the download (23 MB unpacked). `--previous-only` leaves it out.
 - `NOTICE-libraries.txt` in the package holds the licences of the Rust libraries (`scripts/licences.py`).
 - Relay's program chooses the page (`crates/relay-client/src/window_choice.rs`, `web_shell.rs`). The choice is a file of its own in the settings folder,
-  `window-choice.json`: `previous` (the person's wish) and `failed` (the version whose new window did not work). Address, core, storage and browser profile are the
+  `window-choice.json`: `previous` (the person's wish) `failed` (the version whose new window did not work) and `cut_off` (Relay was ended before the window was up; the first time counts for one start only). Address, core, storage and browser profile are the
   same for both, so sign-in, settings and unsent drafts stay.
 
 ## The way back

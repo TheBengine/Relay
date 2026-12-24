@@ -98,7 +98,7 @@ fn window_section((new, went_back): (bool, bool)) -> Section {
             "Use the previous window",
         ),
         (false, true) => (
-            "The new window did not work on this PC, so Relay went back to the previous one by itself. It tries again with the next version.",
+            "The new window did not work on this PC, so Relay went back to the previous one by itself. It tries again later.",
             "new_window",
             "Use the new window",
         ),
