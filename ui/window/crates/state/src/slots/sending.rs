@@ -58,8 +58,6 @@ crate::slots! {
     pub MESSAGE_EDIT_TOO_QUICK(Option<f64>);
     /// Seconds, if known.
     pub PUBLISHED_MESSAGE_EDIT_LIMIT(Option<f64>);
-    /// Seconds, if known.
-    pub MESSAGE_CROSSPOST_LIMIT(Option<f64>);
     pub CONFIRM_ABOUT_MESSAGE(ConfirmAboutMessage);
     pub REPORT_MESSAGE(ReportMessage);
 }

@@ -19,8 +19,7 @@ Source: the patched client in `$RW_HOME/src`, the npm packages it stands on in
 - A crate never uses a crate of another area. What one area opens in another
   goes through a **slot** in `state::slots`: `slots::USER_PROFILE.call(UserProfile { user })`.
   The owner fills it in its `register()`. An empty slot does nothing except a console warning.
-- Nobody edits another package's files. Something missing in `ui`, `state` or
-  `base`: add it there if it is small and belongs there (say so in STATUS).
+- Something missing in `ui`, `shared`, `state` or `base`: add it there, after looking whether it is there under another name.
 
 ## Components
 
@@ -137,6 +136,7 @@ jsx! {
 `form.set_value(field!(name), text, SetValue::DIRTY)`; `reset(values)` -> `form.reset(values)`; `reset()` ->
 `form.reset_to_defaults()`. `useRemoteFormReset` -> `use_remote_form_reset`. `register` is for text, `control` for the rest.
 A prop that is an async function is `Callback<A, Work>`, given as `|a| work(async move { ... })`.
+
 ## Menus
 
 - A menu that is JSX in the source is `<MenuGroup>`, `<MenuItem>`, `<SubMenu>` ... of `ui::action_menu`, with the same props.
@@ -202,7 +202,7 @@ twice under one name, in `gallery/original/scenes/<area>.tsx` and `crates/galler
 `scripts/compare.sh <area>/[<screen>]` drives the Rust window through the
 screens of `compare/screens.js` and compares it with the saved reference of the
 present window. A part is done when its screens say 1.0000 (or the reason why
-not is written in `docs/STATUS.md`) and the pictures agree.
+not is written in `docs/CHOICES.md`) and the pictures agree.
 
 Before you commit: `cargo check --target wasm32-unknown-unknown` without
 warnings, `cargo test` for the crates without a browser, `scripts/test-view.sh` if `view` changed.

@@ -1,55 +1,52 @@
-# Working on this side by side
-
-One thread per part, each in its own container and on its own branch. The lead
-branch is `claude/project-thread-is0v05`; its thread ("Rewrite Fluxer's window
-in Rust") joins everything.
+# Working on this
 
 ## Start
 
 ```bash
-git fetch origin claude/project-thread-is0v05 && git merge --no-edit FETCH_HEAD   # into your own branch
-cd ui/window && scripts/setup.sh                                                  # about 15 seconds
-export RW_HOME=/tmp/rw/kit NODE_PATH=$(npm root -g)
-python3 scripts/files.py P3          # the files of your part
+cd ui/window && scripts/setup.sh                       # a fresh cloud container is ready in about two minutes; safe to run again
+export RW_HOME=/tmp/rw/kit NODE_PATH=$(npm root -g) CARGO_INCREMENTAL=0
+scripts/window.sh                                      # builds the window into dist/window
+scripts/compare.sh friends/ --web dist/window          # drives it beside the saved screens
 ```
 
-Read `docs/FOLLOWING.md` (keeping level with the present window), `docs/PORTING.md` and `docs/DECISIONS.md`, then your part of `docs/INVENTORY.md`.
+`$RW_HOME/src` is the present window's source, and what it does is right, even where it looks odd. Read `CHOICES.md` for the crate you change, `PORTING.md` before
+you carry something over, and `FOLLOWING.md` when the present window has changed.
+
+`CARGO_INCREMENTAL=0` matters: without it `target/` fills the disk of a container (34 GB).
+
+## Where to look
+
+- Each Rust file says at its top which file of the source it is written from: `grep -rn "From fluxer_app/src/.*MemberListItem" crates`.
+- An area never uses another area. What one opens in another goes through a slot in `crates/state/src/slots/`; the owner fills it in its `register()`.
+- What two areas draw is in `shared`; what needs no store is in `ui`; what `ui` itself needs is in `ui-base`. Look there before you write something:
+  several things were once written twice.
+- `python3 scripts/unused.py` finds public things nobody uses, which the compiler does not tell; `--slots` slots nobody fills or asks.
+  `python3 scripts/unused_built.py`, after `scripts/window.sh`, finds what is not in the built program.
+- `python3 scripts/files.py P3` lists the files of a package of the inventory, `python3 scripts/written.py` how much of each is written.
+
+## Checks, from quick to slow
+
+| What | How | Time |
+| --- | --- | --- |
+| Does it build, without warnings | `cargo check --workspace --target wasm32-unknown-unknown`, `cargo check --workspace --tests` | 1 min |
+| British texts, as the present window has | `python3 scripts/british.py --check` | seconds |
+| Rules without a browser | `cargo test --workspace` | 4 min |
+| One control beside the original | `gallery/run.sh button/` (a scene is in `gallery/original/scenes`, `crates/gallery/src` and `gallery/steps`) | seconds |
+| `view` | `scripts/test-view.sh` | 1 min |
+| `ui-base` beside the original libraries | `scripts/test-ui-base.sh` | 2 min |
+| Shortcuts and emojis beside the source | `scripts/build.sh tests-keys && node tests-keys/run.mjs`, `node tests-emoji/run.mjs` | 1 min |
+| Connection and stores against a real server | `tests-host/run.mjs`, `tests-state/run.mjs` (how: top of each file) | 1 min |
+| Whole screens | `scripts/compare.sh <area>/`; both windows drawn anew: `scripts/compare-live.sh <area>/` | 5 s a screen |
+| Requests, keyboard, random use, several people | `COMPARED.md` says how | 10 min and more |
+| Everything on GitHub | change `compare/RUN`, `[compare]` in the last commit's message | |
+| Windows | `STATUS.md`, "In the real Relay on Windows" | 20 min |
+
+Traps: some gallery scenes and tweens fail now and then under load, so run one that fails again alone. The saved screens were taken in one long run, so run a whole
+folder, not one screen, and give each run its own `RIG_PORT` when several run at once. At Christmas and other holidays the page has one class more.
 
 ## Rules
 
-- Only `ui/window/` changes. Nothing here goes to `main`, into the shipped app or onto a test PC.
-- No pull requests: each would start the shipped app's Windows checks. Push your own branch often;
-  at every usable step tell the lead thread the commit and what now works (`message_thread`). It joins you within minutes.
-- Merge the lead branch into yours before each such step and whenever you need something new from another part.
-- Each file has one owner, listed below. A small missing thing in another crate: add it there in a commit of its own,
-  so it joins cleanly. A larger one: tell its thread.
-- Work through your part from what is seen first to what is rare, always with something that builds.
-- What the source does is right, even if it looks odd. If the present window is broken somewhere, copy it and note it in `docs/STATUS.md`.
-- Your part's lines in `docs/STATUS.md` say what is done, what differs and what was not tried. "Done" means compared.
-- You may use as many agents inside your thread as help. The owner is asleep: decide, write the choice down, ask nothing.
-
-## First round: the foundation (all at once)
-
-| Crate | Part | Builds on | Notes |
-| --- | --- | --- | --- |
-| `base`, `host` | "gateway, storage, transport, i18n"; `date_utils`, `number_utils`, `limits`, `constants`, `snowflake` | `view` | `tr!` and dates/numbers as Luxon and `Intl` write them in en-GB; REST client with its retries and error answers; the live connection (hello, heartbeat, resume, op 14, reconnect screen states) from the wire to typed events; storage with the source's own keys, so both windows share settings; `relay.invoke`. The snapshot cache waits. Contract: `docs/fluxer-bridge/` in the repository root. **First step, within the hour: `tr!`, permissions, storage and the event enum, because everybody waits for these.** |
-| `state` | "state of messages, channels, communities, people", "keybindings" | `base`, `host` | Records first (`User`, `Guild`, `Channel`, `Message`, `Role`, `Member`), then READY, then the stores in the order of the first screen: guilds, channels, users, members, permissions, presence, selection, messages, read states, sending queue, drafts, settings. Commands beside their stores. Owns `slots.rs`. |
-| `ui-base` | from "ui primitives": `ui/motion`, `ui/scroller` + `ScrollManager`, `ui/tooltip`, `ui/popover`, `ui/hooks`, `ui/focus_ring`, `lib/overlay`, `accessibility/state`, `theme`, keyboard mode, roving focus, drag and drop, virtual lists | `view`, `css`, `host` | Behaviour of floating-ui (placing, flipping, shifting, following), of framer-motion and animejs as far as used (springs, `AnimatePresence`, layout), of react-dnd's HTML5 and keyboard backends, of `@tanstack/virtual`. |
-| `ui` | the rest of "ui primitives", "icons" | `ui-base` | Begins with what stands alone: buttons, inputs, switches, sliders, avatars with their masks, badges, own icons, toasts; then modals, dialogs, context menus (as data), comboboxes, colour picker. Relay's own dialogs in `ui/fluxer/relay/components` too. |
-| `markdown` | "markdown" | `state`, `ui` | The parser is Rust already (`$RW_HOME/src/packages/markdown_parser/rust`): use it as a library, no copy through JSON. Then plain text, highlighting (tree-sitter grammars must be loaded apart, never in the main file), dates, then the renderers as `state` grows. |
-| `editor` | Lexical and `lexical/` of P7 | `view` | The text field: a model over `contenteditable` with selection, IME, undo, clipboard, spell check, chips, live marking. No Relay in it: P7 joins it to the composer. |
-
-## Second round: the areas
-
-One crate per package; they stand ready, empty, and `app` calls their `register()`:
-
-P1 `area-frame`, P2 `area-channels`, P3 `area-people`, P4 `area-messages`, P5 `area-media`, P6 `area-actions`, P7 `area-composer`, P8 `area-pickers`, P9 `area-search`, P10 `area-profiles`, P11 `area-settings`, P12 `area-preferences`, P13 `area-community`, P14 `area-calls`, P15 `area-sharing` (empty: P15 is in `area-calls`, because it needs the voice engine), P16 `area-relay`.
-
-`router` (lead) has the addresses: `router::Route`, `use_params`, `Link`, `transition_to`. The table of pages itself
-is P1's (`area-frame/src/app/router/routes/`); pages of other areas come through slots, which P1 lists first.
-
-Which can start when:
-
-| After `state` and `ui` have their first screens | After P1, P2, P4 stand | After P11 / P14 |
-| --- | --- | --- |
-| P1 frame, rail (with P16's start page), P2 channel list, P4 message list, P14 call view | P3 friends and members, P5 media, P6 message actions and threads, P7 composer, P8 pickers, P9 search, P10 profiles, P11 settings frame | P12, P13, P16 settings pages after P11; P15 after P14 |
+- Only `ui/window/` changes, and the workflows `rust-window-*.yml`. Nothing here goes to `main`, into the shipped app or onto a test PC.
+- No pull requests: each would start the shipped app's Windows checks. The branch where everything is joined is `claude/project-thread-is0v05`.
+- Several at once: each on a branch of its own; merge the joined branch before every push, push small steps, and tell whoever joins. `scripts/join.sh <branch>...` joins.
+- When you change what is true in `STATUS.md`, `CHOICES.md` or `COMPARED.md`, correct the line that is there.
