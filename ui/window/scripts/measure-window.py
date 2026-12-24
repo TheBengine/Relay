@@ -120,26 +120,29 @@ def with_marks(client, folder):
     return marked
 
 
-def first_start(page, note):
-    """Nothing is kept yet. By the page's own clock, from its first request."""
+def first_start(page, note, began):
+    """Nothing is kept yet. From the moment Relay was started: a page's own clock begins again when it loads itself
+    a second time, as the present window does, and then leaves out the wait for Relay's first answer."""
     time.sleep(1)
     load = trying.loading(page)
-    note("very first start, first words or pictures", load.get("first_words_or_pictures") or 0)
+    opened = page.evaluate("performance.timeOrigin") - began * 1000
+    note("very first start, this page asked for", opened)
+    note("very first start, first words or pictures", opened + (load.get("first_words_or_pictures") or 0))
     marks = page.evaluate("window.__startMarks") or {}
-    note("very first start, the grey card", marks.get("card") or 0)
+    note("very first start, the grey card", opened + (marks.get("card") or 0))
     if TIMELINE:
-        print("timeline", json.dumps({"frames": marks.get("frames"), "files": page.evaluate(TIMELINE)}), flush=True)
+        print("timeline", json.dumps({"kind": page.evaluate("[performance.getEntriesByType('navigation')[0].type, history.length, document.referrer]"), "frames": marks.get("frames"), "files": page.evaluate(TIMELINE)}), flush=True)
     if marks.get("failed"):
         raise trying.Failed("the program was not compiled while it was read: " + marks["failed"])
     if (load.get("wasm_bytes") or 0) > 3e6:  # The present window has small ones too.
-        note("very first start, the program had arrived", load["wasm_here"])
-        note("very first start, the program was compiled", marks["compiled"])
+        note("very first start, the program had arrived", opened + load["wasm_here"])
+        note("very first start, the program was compiled", opened + marks["compiled"])
         note("size of the program, MB", load["wasm_bytes"] / 1e6)
 
 
-def sign_in(steps, server, note):
+def sign_in(steps, server, note, began):
     steps.see("Continue as guest", 90)
-    first_start(steps.page, note)
+    first_start(steps.page, note, began)
     steps.click("Continue as guest")
     steps.click("Saved servers and other options")
     steps.click("Sign in to a server")
@@ -209,9 +212,9 @@ def run(options, note):
             for number in range(options.first):
                 options.web_port = ui.free_port()
                 with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as empty:
-                    with (trying.on_windows if WINDOWS else trying.on_linux)(windows, options, empty) as (page, _, _began):
+                    with (trying.on_windows if WINDOWS else trying.on_linux)(windows, options, empty) as (page, _, began):
                         Window(page, out).see("Continue as guest", 90)
-                        first_start(page, note)
+                        first_start(page, note, began)
                         windows.stop()
                         windows.started.clear()
                     time.sleep(3)
@@ -242,7 +245,7 @@ def run(options, note):
                     steps = Window(page, out)
                     try:
                         if number == 0:
-                            sign_in(steps, server, note)
+                            sign_in(steps, server, note, began)
                             time.sleep(8)  # Lets it write the kept picture and the account.
                         else:
                             steps.until("the page", lambda: page.evaluate("location.pathname.startsWith('/channels')"), 60)

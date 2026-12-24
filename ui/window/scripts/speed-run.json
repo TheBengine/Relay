@@ -1,36 +1,6 @@
 {
- "about": "What holds the page of a very first start up on Windows: the program asked for at once, after the grey card, and without the lines that ask for files early",
+ "about": "The very first start from the moment Relay is started: the page as it was, and the grey card before the style sheet",
  "starts": 0,
- "builds": [
-  {
-   "name": "card",
-   "commit": "5c43c05b32d39b0e2c0e5c8d864a8a8f3c1b5a3c"
-  },
-  {
-   "name": "late",
-   "commit": "df20d893c9068143d5ca0a8da1572ad1084bb323"
-  },
-  {
-   "name": "bare",
-   "commit": "8b5158b79f33a0939a9a7e787c9dd38ebfab297c"
-  }
- ],
- "measure": [
-  {
-   "relay": "main",
-   "window": "present"
-  },
-  {
-   "relay": "main",
-   "window": "card"
-  },
-  {
-   "relay": "main",
-   "window": "late"
-  },
-  {
-   "relay": "main",
-   "window": "bare"
-  }
- ]
+ "builds": [{"name": "was", "commit": "02779bd443dde8c239688cd8a791c985e33cc83e"}, {"name": "card", "commit": "5c43c05b32d39b0e2c0e5c8d864a8a8f3c1b5a3c"}],
+ "measure": [{"relay": "main", "window": "present"}, {"relay": "main", "window": "was"}, {"relay": "main", "window": "card"}]
 }
