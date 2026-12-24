@@ -55,7 +55,7 @@ fn ask(
 }
 
 impl Worker {
-    fn is_open(&self, url: &str) -> bool {
+    pub(super) fn is_open(&self, url: &str) -> bool {
         self.connection.as_ref().is_some_and(|c| c.url == url)
             || self.saved_connections.contains_key(url)
     }

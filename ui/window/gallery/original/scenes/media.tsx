@@ -8,7 +8,7 @@ import {Message} from '@app/features/messaging/models/MessagingMessage';
 import {ContextMenu} from '@app/features/ui/action_menu/ContextMenu';
 import * as MediaViewerCommands from '@app/features/ui/commands/MediaViewerCommands';
 import {useEffect} from 'react';
-import './markdown';
+import {useMarkdownStores} from './markdown';
 import texts from '../../texts/media.json';
 import {log, scene} from '../scene';
 
@@ -20,6 +20,8 @@ const Closes = () => {
 };
 for (const [name, more] of Object.entries(all as Record<string, any>)) {
 	scene(name, () => {
+		// Only this one names where it comes from; the community is as in crates/gallery/src/media.rs.
+		if (name === 'media/forwarded') useMarkdownStores();
 		const message = new Message({
 			id: '9000000000000000001', channel_id: '3000000000000000001', type: 0, flags: 0, content: '',
 			timestamp: '2026-01-02T03:04:05.000Z', pinned: false, mention_everyone: false,

@@ -50,6 +50,6 @@ client=sys.argv[1] if len(sys.argv)>1 else W+'/web'
 for i,(n,p) in enumerate((('Alex',P0+1),('Mira',P0+2))):
     d=R/n; d.mkdir()
     env={**os.environ,'DISPLAY':':99','HOME':str(d),'RELAY_CONFIG_DIR':str(d/'cfg'),'RELAY_CRYPTO_DIR':str(d/'crypto'),'RELAY_TEST_SERVER':base,'RELAY_TEST_USERNAME':n,'RELAY_TEST_PASSWORD':PW}
-    bg([B+'relay-web','--client',client if n=='Alex' else W+'/web', # Mira only acts for others: always the present window
+    bg([B+'relay-web','--client',client if n=='Alex' else os.environ.get('RIG_MIRA',W+'/web'), # Mira only acts for others: the present window, unless asked otherwise
         '--loopback',str(p)],n+'.log',env)
 print('ok')

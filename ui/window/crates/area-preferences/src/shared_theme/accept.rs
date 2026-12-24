@@ -9,7 +9,6 @@ use base::{texts, tr};
 use css::ThemeAcceptModal as styles;
 use markdown::highlight::use_highlighted_html;
 use state::runtime_config;
-use state::slots::OPEN_USER_SETTINGS;
 use ui::commands::{modal_commands, toast_commands};
 use ui::components::copy_button::CopyButton;
 use ui::dialogs::alerts::show_generic_error_modal;
@@ -78,7 +77,7 @@ fn ThemeAcceptModal(theme_id: Str) -> Node {
     });
     let open_themes = || {
         modal_commands::pop();
-        OPEN_USER_SETTINGS.call(Some("themes"));
+        crate::themes::commands::open_themes_settings();
     };
     let buttons = if is_applied.get() {
         jsx! {

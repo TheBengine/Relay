@@ -1,0 +1,202 @@
+diff --git a/fluxer_app/src/features/voice/components/VoiceSettingsMenus.tsx b/fluxer_app/src/features/voice/components/VoiceSettingsMenus.tsx
+--- a/fluxer_app/src/features/voice/components/VoiceSettingsMenus.tsx
++++ b/fluxer_app/src/features/voice/components/VoiceSettingsMenus.tsx
+@@ -37,6 +37,7 @@
+ import VoicePrompts from '@app/features/voice/state/VoicePrompts';
+ import VoiceSettings from '@app/features/voice/state/VoiceSettings';
+ import {hasDeviceLabels, resolveEffectiveDeviceId} from '@app/features/voice/utils/VoiceDeviceManager';
++import {MAX_PERCENT, RelayCallAudio, type RelayVolume} from '@app/relay/voice/RelayCallAudio'; // relay-patch: Relay's sound settings
+ import {type RelayDeviceKind, RelayDevices} from '@app/relay/voice/RelayDevices'; // relay-patch: Relay's devices
+ import {isRelayShell, relayHost} from '@app/relay/voice/RelayVoiceAppBinding'; // relay-patch: Relay's devices
+ import {
+@@ -48,6 +49,7 @@
+ 	VOICE_DIRECT_INPUT_PROFILE_DESCRIPTOR,
+ 	VOICE_FOCUSED_VOICE_PROFILE_DESCRIPTOR,
+ 	VOICE_INPUT_DEVICE_DESCRIPTOR,
++	VOICE_NOISE_SUPPRESSION_DESCRIPTOR,
+ 	VOICE_INPUT_VOLUME_DESCRIPTOR,
+ 	VOICE_OUTPUT_DEVICE_DESCRIPTOR,
+ 	VOICE_OUTPUT_VOLUME_DESCRIPTOR,
+@@ -119,6 +121,30 @@
+ 	return relayDevices?.list(kind) ?? fromBrowser;
+ }
+ 
++// relay-patch: the volumes, noise filter, push-to-talk and level are Relay's too.
++const relayAudio = isRelayShell() ? new RelayCallAudio(relayHost) : null;
++
++function runRelay(change: Promise<void>): void {
++	change.catch((error) => logger.error('Could not change the sound settings', {error}));
++}
++
++/** Reads Relay's saved sound settings whenever a menu opens. */
++function useRelayAudio(): void {
++	useEffect(() => {
++		relayAudio?.refresh().catch((error) => logger.warn('Could not read the sound settings', {error}));
++	}, []);
++}
++
++/** The slider's value, range and change for Relay's own volume. */
++function relayVolume(volume: RelayVolume) {
++	if (!relayAudio) return {};
++	return {
++		value: relayAudio.percent(volume),
++		maxValue: MAX_PERCENT[volume],
++		onChange: (value: number) => runRelay(relayAudio.setVolume(volume, Math.round(value))),
++	};
++}
++
+ type VoiceVideoSettingsSection = 'audio' | 'video';
+ 
+ export function openVoiceVideoSettings(onClose: () => void, section?: VoiceVideoSettingsSection): void {
+@@ -230,6 +256,41 @@
+ 	);
+ });
+ 
++// relay-patch: Fluxer's profiles set the browser's sound filters, which Relay
++// does not use. Its own noise filter stands here instead.
++const RelayNoiseSubmenu: React.FC<{audio: RelayCallAudio}> = observer(({audio}) => {
++	const {i18n} = useLingui();
++	useRelayAudio();
++	const chosen = audio.noiseChoice();
++	const choices = audio.noiseChoices();
++	return (
++		<MenuItemSubmenu
++			label={i18n._(VOICE_NOISE_SUPPRESSION_DESCRIPTOR)}
++			hint={choices.find(({value}) => value === chosen)?.label}
++			render={() => (
++				<>
++					{choices.map(({value, label}) => (
++						<MenuItemRadio
++							key={value}
++							selected={chosen === value}
++							onSelect={() => runRelay(audio.setNoise(value))}
++							data-flx="voice.voice-settings-menus.relay-noise-submenu.option"
++						>
++							{label}
++						</MenuItemRadio>
++					))}
++				</>
++			)}
++			data-flx="voice.voice-settings-menus.relay-noise-submenu"
++		/>
++	);
++});
++
++function normalizeInputLevel(rms: number): number {
++	const decibels = 20 * Math.log10(Math.max(rms, 1e-10));
++	return Math.max(0, Math.min(1, (decibels - INPUT_LEVEL_MIN_DB) / (INPUT_LEVEL_MAX_DB - INPUT_LEVEL_MIN_DB)));
++}
++
+ const VoiceInputLevelItem: React.FC = () => {
+ 	const {i18n} = useLingui();
+ 	useMediaEngineVersion();
+@@ -238,6 +299,26 @@
+ 	const micTrack = micPublication ? getLocalPublicationMediaStreamTrack(micPublication) : null;
+ 	const [level, setLevel] = useState(0);
+ 	useEffect(() => {
++		// relay-patch: the microphone is open in Rust, not in the page.
++		if (!relayAudio) return;
++		let asking = false;
++		const timer = setInterval(() => {
++			if (asking) return;
++			asking = true;
++			relayAudio
++				.level()
++				.then(
++					(rms) => setLevel(normalizeInputLevel(rms)),
++					() => setLevel(0),
++				)
++				.finally(() => {
++					asking = false;
++				});
++		}, 80);
++		return () => clearInterval(timer);
++	}, []);
++	useEffect(() => {
++		if (relayAudio) return; // relay-patch
+ 		if (!micTrack) {
+ 			setLevel(0);
+ 			return;
+@@ -266,12 +347,7 @@
+ 				sumOfSquares += timeDomain[i] * timeDomain[i];
+ 			}
+ 			const rms = Math.sqrt(sumOfSquares / timeDomain.length);
+-			const decibels = 20 * Math.log10(Math.max(rms, 1e-10));
+-			const normalized = Math.max(
+-				0,
+-				Math.min(1, (decibels - INPUT_LEVEL_MIN_DB) / (INPUT_LEVEL_MAX_DB - INPUT_LEVEL_MIN_DB)),
+-			);
+-			setLevel(normalized);
++			setLevel(normalizeInputLevel(rms)); // relay-patch: shared with Relay's level
+ 			frame = requestAnimationFrame(sampleLevel);
+ 		};
+ 		frame = requestAnimationFrame(sampleLevel);
+@@ -308,6 +384,7 @@
+ 
+ const VoiceInputVolumeItems: React.FC = observer(() => {
+ 	const {i18n} = useLingui();
++	useRelayAudio(); // relay-patch
+ 	return (
+ 		<>
+ 			<MenuItemSlider
+@@ -317,6 +394,7 @@
+ 				maxValue={VOICE_VOLUME_MAX_PERCENT}
+ 				onChange={(value) => VoiceSettingsCommands.update({inputVolume: value})}
+ 				onFormat={(value) => formatRoundedPercentage(getFormattingLocale(), value)}
++				{...relayVolume('microphone_gain')} // relay-patch
+ 				data-flx="voice.voice-settings-menus.input-volume"
+ 			/>
+ 			<VoiceInputLevelItem data-flx="voice.voice-settings-menus.voice-input-volume-items.voice-input-level-item" />
+@@ -326,6 +404,7 @@
+ 
+ const VoiceOutputVolumeItem: React.FC = observer(() => {
+ 	const {i18n} = useLingui();
++	useRelayAudio(); // relay-patch
+ 	return (
+ 		<MenuItemSlider
+ 			label={i18n._(VOICE_OUTPUT_VOLUME_DESCRIPTOR)}
+@@ -334,6 +413,7 @@
+ 			maxValue={VOICE_VOLUME_MAX_PERCENT}
+ 			onChange={(value) => VoiceSettingsCommands.update({outputVolume: value})}
+ 			onFormat={(value) => formatRoundedPercentage(getFormattingLocale(), value)}
++			{...relayVolume('playback_volume')} // relay-patch
+ 			data-flx="voice.voice-settings-menus.output-volume"
+ 		/>
+ 	);
+@@ -376,9 +456,16 @@
+ 		const deafenMenuLabel = isGuildDeafened
+ 			? getVoiceDeafenedByModeratorsStatusLabel(i18n, true)
+ 			: i18n._(VOICE_DEAFEN_DESCRIPTOR);
+-		const isPushToTalk = Keybind.isPushToTalkEffective();
++		const isPushToTalk = relayAudio ? relayAudio.pushToTalk() : Keybind.isPushToTalkEffective(); // relay-patch
+ 		const handleTogglePushToTalk = useCallback(
+ 			(checked: boolean) => {
++				if (relayAudio) {
++					// relay-patch: Relay has its own key, which also works in games.
++					// The page's own mode would only tell people to hold another key.
++					if (Keybind.isPushToTalkEnabled()) Keybind.setTransmitMode('voice_activity');
++					runRelay(relayAudio.setPushToTalk(checked));
++					return;
++				}
+ 				if (!checked) {
+ 					Keybind.setTransmitMode('voice_activity');
+ 					MediaEngine.handlePushToTalkModeChange();
+@@ -400,7 +487,7 @@
+ 						deviceType="input"
+ 						data-flx="voice.voice-settings-menus.voice-audio-settings-menu.voice-audio-device-submenu"
+ 					/>
+-					<VoiceInputProfileSubmenu data-flx="voice.voice-settings-menus.voice-audio-settings-menu.voice-input-profile-submenu" />
++					{relayAudio ? <RelayNoiseSubmenu audio={relayAudio} /> : <VoiceInputProfileSubmenu data-flx="voice.voice-settings-menus.voice-audio-settings-menu.voice-input-profile-submenu" />}
+ 					<VoiceAudioDeviceSubmenu
+ 						devices={outputDevices}
+ 						deviceType="output"
+@@ -467,7 +554,8 @@
+ 					deviceType={deviceType}
+ 					data-flx="voice.voice-settings-menus.voice-device-settings-menu.voice-audio-device-submenu"
+ 				/>
+-				{isInput && (
++				{isInput && relayAudio && <RelayNoiseSubmenu audio={relayAudio} />}
++				{isInput && !relayAudio && (
+ 					<VoiceInputProfileSubmenu data-flx="voice.voice-settings-menus.voice-device-settings-menu.voice-input-profile-submenu" />
+ 				)}
+ 			</MenuGroup>

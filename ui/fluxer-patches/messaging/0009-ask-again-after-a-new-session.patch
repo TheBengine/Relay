@@ -1,0 +1,43 @@
+diff --git a/fluxer_app/src/features/messaging/commands/MessageCommands.tsx b/fluxer_app/src/features/messaging/commands/MessageCommands.tsx
+--- a/fluxer_app/src/features/messaging/commands/MessageCommands.tsx
++++ b/fluxer_app/src/features/messaging/commands/MessageCommands.tsx
+@@ -70,6 +70,7 @@ import {modal} from '@app/features/ui/commands/ModalCommands';
+ import * as ToastCommands from '@app/features/ui/commands/ToastCommands';
+ import {Switch} from '@app/features/ui/components/form/FormSwitch';
+ import {blockIfAccountLimited, handleAccountLimitedError} from '@app/features/user/utils/AccountLimitUtils';
++import {RunningFetches} from '@app/relay/messaging/RunningFetches';
+ import {APIErrorCodes} from '@fluxer/constants/src/ApiErrorCodes';
+ import {MessageFlags, Permissions} from '@fluxer/constants/src/ChannelConstants';
+ import type {JumpType} from '@fluxer/constants/src/JumpConstants';
+@@ -173,7 +174,8 @@ const SEEDED_RECONCILE_AUTHOR_PREFETCH_MS = 300;
+ const MESSAGE_EDIT_MAX_RETRIES = 5;
+ const MESSAGE_EDIT_TIMEOUT_MS = 30_000;
+ const pendingDeletePromises = new Map<string, Promise<void>>();
+-const pendingFetchPromises = new Map<string, Promise<Array<WireMessage>>>();
++// relay-patch: an answer from before a new session does not stand in for a new request.
++const pendingFetchPromises = new RunningFetches<Array<WireMessage>>();
+ 
+ export interface ForwardMediaSelection {
+ 	attachmentIds?: ReadonlyArray<string>;
+@@ -517,7 +519,7 @@ export async function fetchMessages(
+ 	options?: FetchMessagesOptions,
+ ): Promise<Array<WireMessage>> {
+ 	const key = makeFetchKey(channelId, before, after, limit, jump, options);
+-	const inFlight = pendingFetchPromises.get(key);
++	const inFlight = pendingFetchPromises.get(key, Messages.cacheGeneration); // relay-patch
+ 	const preflightDecision = resolveMessageFetchPreflightDecision({
+ 		hasInFlightRequest: inFlight != null,
+ 		accountTransitionActive: AccountScopedWork.isSuspended,
+@@ -625,11 +627,7 @@ export async function fetchMessages(
+ 			return [];
+ 		}
+ 	})();
+-	pendingFetchPromises.set(key, promise);
+-	const finish = () => {
+-		if (pendingFetchPromises.get(key) === promise) pendingFetchPromises.delete(key);
+-	};
+-	void promise.then(finish, finish);
++	pendingFetchPromises.add(key, generation, promise); // relay-patch
+ 	return promise;
+ }
+ 

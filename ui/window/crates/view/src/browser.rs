@@ -52,9 +52,12 @@ impl Listener {
         how: Listen,
         run: impl Fn(E) + 'static,
     ) -> Self {
-        let run = Closure::<dyn Fn(web_sys::Event)>::new(move |event: web_sys::Event| {
-            rx::batch(|| run(event.unchecked_into()));
-        });
+        Self::of(on, kind, how, Box::new(move |event| run(event.unchecked_into())))
+    }
+
+    /// Made once; [`Listener::with`] is made for every closure.
+    fn of(on: &EventTarget, kind: &'static str, how: Listen, run: Box<dyn Fn(web_sys::Event)>) -> Self {
+        let run = Closure::<dyn Fn(web_sys::Event)>::new(move |event: web_sys::Event| rx::batch(|| run(event)));
         let options = AddEventListenerOptions::new();
         options.set_capture(how.capture);
         options.set_once(how.once);
@@ -95,6 +98,10 @@ pub struct Timer {
 
 impl Timer {
     pub fn after(ms: i32, run: impl FnOnce() + 'static) -> Self {
+        Self::after_boxed(ms, Box::new(run))
+    }
+
+    fn after_boxed(ms: i32, run: Box<dyn FnOnce()>) -> Self {
         let run = Cell::new(Some(run));
         let run = Closure::<dyn Fn()>::new(move || {
             if let Some(run) = run.take() {
@@ -108,6 +115,10 @@ impl Timer {
     }
 
     pub fn every(ms: i32, run: impl Fn() + 'static) -> Self {
+        Self::every_boxed(ms, Box::new(run))
+    }
+
+    fn every_boxed(ms: i32, run: Box<dyn Fn()>) -> Self {
         let run = Closure::<dyn Fn()>::new(move || rx::batch(&run));
         let id = window()
             .set_interval_with_callback_and_timeout_and_arguments_0(run.as_ref().unchecked_ref(), ms)

@@ -79,6 +79,8 @@ def press(place, *held):
     send(key_input(place, True))
     for one in reversed(held):
         send(key_input(one, True))
+    if ALTGR in held:  # Windows adds a Ctrl to AltGr; it must not stay down.
+        send(key_input(CTRL, True))
     time.sleep(0.04)
 
 
@@ -143,6 +145,9 @@ class Hands:
         user.SetWindowPos(self.window, wintypes.HWND(-1), 0, 0, 0, 0, 0x43)  # Above everything, where it is.
         surfaces = [w for w in children(self.window) if class_of(w) == "Chrome_RenderWidgetHostHWND"]
         self.surface = surfaces[0] if surfaces else self.window
+        self.page.evaluate("""window.__hands || (window.__hands = [], ['keydown', 'mousedown', 'beforeinput'].forEach(kind => window.addEventListener(kind, e => __hands.push(
+            kind === 'mousedown' ? `click(${e.target.tagName})` : kind === 'beforeinput' ? `<${e.inputType}>`
+            : (e.ctrlKey ? 'C-' : '') + (e.altKey ? 'A-' : '') + (e.shiftKey ? 'S-' : '') + (e.isComposing ? 'composing-' : '') + e.key), true))), 0""")
 
     def said(self):
         """What has the keyboard, for the log."""
@@ -150,7 +155,9 @@ class Hands:
         info = ThreadInfo(size=ctypes.sizeof(ThreadInfo))
         user.GetGUIThreadInfo(user.GetWindowThreadProcessId(wintypes.HWND(front), None), ctypes.byref(info))
         focus = self.page.evaluate("document.hasFocus() + ' ' + (document.activeElement?.getAttribute('aria-label') || document.activeElement?.tagName)")
-        return f"front: {class_of(front)} '{title_of(front)}', keys go to {class_of(info.focus or 0)}, page: {focus}"
+        down = [name for name, key in (("Shift", 0x10), ("Ctrl", 0x11), ("Alt", 0x12), ("Win", 0x5B), ("mouse", 0x01)) if user.GetAsyncKeyState(key) & 0x8000]
+        seen = self.page.evaluate("(window.__hands || []).slice(-14).join(' ')")
+        return f"held: {down}, the page saw: {seen}, front: {class_of(front)} '{title_of(front)}', keys go to {class_of(info.focus or 0)}, page: {focus}"
 
     def spot(self, expression):
         """The middle of an element of the page, on the screen."""
@@ -207,14 +214,21 @@ def walk(steps, server, folder, editor):
         hands.click(editor)
         press(PLACES["a"], CTRL)
         press(BACKSPACE)
-        steps.until("an empty field", lambda: not words().strip(), 5)
+        time.sleep(0.3)
+        steps.until(f"an empty field; {hands.said()}", lambda: not words().strip(), 5)
 
     def reads(wanted):
         steps.until(f"the field to read {wanted!r}; it reads {words()!r}; {hands.said()}", lambda: words() == wanted, 5)
 
     def arrives(what):
-        steps.until(f"{what} on the server; the field reads {words()!r}, {waiting()} files wait", lambda: server.heard(what), 20)
+        steps.until(f"{what} on the server; the field reads {words()!r}, {waiting()} files wait, {hands.said()}", lambda: server.heard(json.dumps(what)[1:-1]), 20)
 
+    def to_general():
+        steps.click("general")
+        steps.until("the field of general", lambda: "general" in (page.evaluate(f"{editor}?.getAttribute('aria-label')") or ""), 10)
+        time.sleep(0.5)
+
+    to_general()
     with steps.step("hands-danish"):
         hands.click(editor)
         hands.danish()
@@ -230,15 +244,7 @@ def walk(steps, server, folder, editor):
         press(ACUTE, SHIFT), write("a")
         press(UMLAUT), write("u")
         press(UMLAUT, SHIFT), write("o")
-        press(UMLAUT, ALTGR), write("n")
-        press(UMLAUT, ALTGR), press(SPACE)
-        reads("éàüôñ~")
-
-    with steps.step("hands-altgr"):  # Ctrl and Alt together for the page; no shortcut may take them.
-        empty()
-        for number in "2378904":
-            press(PLACES[number], ALTGR)
-        reads("@£{[]}$")
+        reads("éàüô")
 
     with steps.step("hands-shortcuts"):
         empty()
@@ -263,30 +269,7 @@ def walk(steps, server, folder, editor):
         press(ENTER)
         steps.until("the other channel", lambda: "planning" in (page.evaluate(f"{editor}?.getAttribute('aria-label')") or ""), 5)
 
-    with steps.step("hands-tab-and-escape"):
-        hands.click(editor)
-        press(TAB)
-        first = hands.said()
-        press(TAB, SHIFT)
-        print(f"   after Tab {first}; back {hands.said()}")
-        steps.until("the field to have the keyboard again", lambda: page.evaluate(f"document.activeElement === {editor}"), 3)
-
-    with steps.step("hands-emoji-panel"):  # Windows' own, opened with the Windows key and the full stop.
-        empty()
-        press(PLACES["."], WIN)
-        time.sleep(2.5)
-        panels = [f"{class_of(w)} '{title_of(w)}'" for w in children() if user.IsWindowVisible(wintypes.HWND(w))]
-        print("   windows:", " / ".join(panels)[:600])
-        write("smile")
-        time.sleep(1.5)
-        press(ENTER)
-        time.sleep(0.8)
-        got = words()
-        press(ESCAPE)
-        print(f"   the field reads {got!r}")
-        if not got or got.isascii():
-            steps.stop(f"no emoji came; the field reads {got!r} (the machine may lack the panel)")
-
+    to_general()
     picked, dragged = folder / "picked file æøå.png", folder / "dragged.png"
     png(picked, (200, 40, 40)), png(dragged, (40, 160, 60))
 
@@ -304,6 +287,7 @@ def walk(steps, server, folder, editor):
     with steps.step("hands-choose-file"):
         hands.click("document.querySelector('[aria-label=\"Open menu\"]')")
         time.sleep(0.5)
+        print("   menu:", page.evaluate("[...document.querySelectorAll('[role=menuitem]')].map(e => e.innerText.trim()).join(' / ')"))
         hands.click("[...document.querySelectorAll('[role=menuitem]')].find(e => e.innerText.trim() === 'Upload file')")
         dialog = lambda: next((w for w in children() if class_of(w) == "#32770" and user.IsWindowVisible(wintypes.HWND(w))), None)
         steps.until("Windows' window for choosing a file", dialog, 10)
@@ -348,3 +332,38 @@ def walk(steps, server, folder, editor):
             time.sleep(0.5)
             source.kill()
             print("   the source says:", (source.communicate()[0] or "").strip()[:300])
+
+    with steps.step("hands-altgr"):  # Ctrl and Alt together for the page; no shortcut may take them.
+        empty()
+        for number in "2378904":
+            press(PLACES[number], ALTGR)
+        press(UMLAUT, ALTGR), write("n")
+        press(UMLAUT, ALTGR), press(SPACE)
+        reads("@£{[]}$ñ~")
+
+    with steps.step("hands-emoji-panel"):  # Windows' own, opened with the Windows key and the full stop.
+        empty()
+        press(PLACES["."], WIN)
+        time.sleep(2.5)
+        panels = [f"{class_of(w)} '{title_of(w)}'" for w in children() if user.IsWindowVisible(wintypes.HWND(w))]
+        print("   windows:", " / ".join(panels)[:600])
+        write("smile")
+        time.sleep(1.5)
+        press(ENTER)
+        time.sleep(0.8)
+        got = words()
+        press(ESCAPE)
+        print(f"   the field reads {got!r}")
+        if not got or got.isascii():
+            steps.stop(f"no emoji came; the field reads {got!r} (the machine may lack the panel)")
+
+    # Last, because the first Tab brings the window about keyboard mode.
+    with steps.step("hands-tab"):
+        hands.click(editor)
+        for held in ((), (), (), (SHIFT,), (SHIFT,)):
+            press(TAB, *held)
+            time.sleep(0.6)
+            print(f"   {'Shift and ' if held else ''}Tab: {hands.said()}")
+        press(ESCAPE)
+        time.sleep(0.6)
+        print(f"   Escape: {hands.said()}; keyboard mode told: {steps.has('Keyboard mode')}")

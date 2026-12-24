@@ -284,7 +284,7 @@ fn resizable_pane_popout() -> Node {
     crate::menus::start();
     let render = |_: PopoutRender| jsx! {
         <div style={style! { "position" => "relative", "width" => px(200), "height" => px(120), "background" => "#444" }}>
-            <ResizablePaneHandles labels={|_: ResizeEdge| Str::EMPTY} getHandleProps={|_: ResizeEdge| Attrs::new()} />
+            <ResizablePaneHandles labels={|edge: ResizeEdge| Str::from(format!("Resize {}", edge.as_str()))} getHandleProps={|_: ResizeEdge| Attrs::new()} />
         </div>
     };
     let places = [("bottom-start", Placement::BOTTOM_START), ("right-end", Placement::RIGHT_END), ("bottom", Placement::BOTTOM)];

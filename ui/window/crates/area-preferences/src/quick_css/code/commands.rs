@@ -162,7 +162,9 @@ pub fn new_line(buffer: &Buffer, tree: &Tree, indent: &Indent) -> Edit {
         let explode = range.is_empty()
             && [(Some('{'), Some('}')), (Some('('), Some(')')), (Some('['), Some(']'))].contains(&(buffer.before(from), buffer.after(from)));
         if buffer.text[line..from].trim().is_empty() {
-            from = line;
+            // Not over what another cursor in this line changes.
+            let others = buffer.selection.ranges.iter().take_while(|other| other.from() < range.from() || other.to() < range.to());
+            from = others.last().map_or(line, |other| other.to().max(line));
         }
         let cursor = 1 + inner.len();
         let text = if explode {
@@ -330,7 +332,8 @@ pub fn move_lines(buffer: &Buffer, down: bool) -> Option<Edit> {
             changes.extend([Change::new(other_from, from, ""), Change::new(to, to, format!("\n{other}"))]);
         }
         let step = if down { step } else { -step };
-        let moved = |place: usize| (place as isize + step) as usize;
+        // A selection may end at the start of the line after its last one.
+        let moved = |place: usize| ((place as isize + step) as usize).min(buffer.text.len());
         let inside = buffer.selection.ranges.iter().filter(|range| from <= range.from() && range.from() <= to);
         ranges.extend(inside.map(|range| Selected { anchor: moved(range.anchor), head: moved(range.head) }));
     }

@@ -486,10 +486,12 @@ fn begin_inner(editor: &Editor, options: UpdateOptions, skip_commit: bool, f: &m
     if skip_transforms {
         pending.0.skips_transforms.set(true);
     }
-    if let Some(selection) = pending.selection() {
+    // Shown already when `f` read the field in between; later changes stand in a state of their own.
+    let is_shown = pending.0.read_only.get();
+    if let Some(selection) = pending.selection().filter(|_| !is_shown) {
         selection.clamp();
     }
-    if inner.dirt.get() != Dirt::None {
+    if inner.dirt.get() != Dirt::None && !is_shown {
         if skip_transforms {
             normalize::all_dirty(editor);
         } else {
@@ -501,7 +503,7 @@ fn begin_inner(editor: &Editor, options: UpdateOptions, skip_commit: bool, f: &m
     if composing != inner.composition_key.get() {
         pending.0.flush_sync.set(true);
     }
-    if let Some(selection) = pending.selection() {
+    if let Some(selection) = pending.selection().filter(|_| !is_shown) {
         if !pending.has(selection.anchor.key()) || !pending.has(selection.focus.key()) {
             warn("The text field lost its selection, because what was selected was taken out.");
             pending.set_selection(None);

@@ -125,11 +125,7 @@ impl Attrs {
 
     /// `name` as the browser has it: `"click"`, `"contextmenu"`, `"mouseenter"`, `"focusin"`.
     pub fn on<M>(self, name: &str, handler: impl IntoHandler<M>) -> Self {
-        let name = format!("on:{name}");
-        match handler.into_handler() {
-            Some(handler) => self.put(name, Attr::On(handler)),
-            None => self,
-        }
+        self.put_handler("on:", name, handler.into_handler())
     }
 
     /// A handler besides the element's own one: it runs first, whoever else sets `on`.
@@ -137,14 +133,14 @@ impl Attrs {
     /// `child.with_attrs(Attrs::new().also_on("click", ...))` also works when the child
     /// is a component with an `on_click` of its own that spreads `{..rest}`.
     pub fn also_on<M>(self, name: &str, handler: impl IntoHandler<M>) -> Self {
-        self.also(format!("{ALSO}on:{name}"), handler)
+        self.put_handler(&format!("{ALSO}on:"), name, handler.into_handler())
     }
     pub fn also_on_capture<M>(self, name: &str, handler: impl IntoHandler<M>) -> Self {
-        self.also(format!("{ALSO}capture:{name}"), handler)
+        self.put_handler(&format!("{ALSO}capture:"), name, handler.into_handler())
     }
-    fn also<M>(self, name: String, handler: impl IntoHandler<M>) -> Self {
-        match handler.into_handler() {
-            Some(handler) => self.put(name, Attr::On(handler)),
+    fn put_handler(self, kind: &str, name: &str, handler: Option<Handler>) -> Self {
+        match handler {
+            Some(handler) => self.put(format!("{kind}{name}"), Attr::On(handler)),
             None => self,
         }
     }

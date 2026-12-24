@@ -36,6 +36,29 @@ pub async fn wait_at_most<T>(ms: i32, work: impl Future<Output = T>) -> Option<T
     .await
 }
 
+/// `Promise.all` of two different answers; both are asked for at once.
+pub async fn both<A: Future, B: Future>(one: A, other: B) -> (A::Output, B::Output) {
+    let (mut one, mut other) = (Box::pin(one), Box::pin(other));
+    let (mut first, mut second) = (None, None);
+    poll_fn(|cx| {
+        if first.is_none() {
+            first = answered(one.as_mut().poll(cx));
+        }
+        if second.is_none() {
+            second = answered(other.as_mut().poll(cx));
+        }
+        if first.is_some() && second.is_some() { Poll::Ready(()) } else { Poll::Pending }
+    })
+    .await;
+    (first.expect("answered"), second.expect("answered"))
+}
+fn answered<T>(poll: Poll<T>) -> Option<T> {
+    match poll {
+        Poll::Ready(value) => Some(value),
+        Poll::Pending => None,
+    }
+}
+
 /// `Promise.all`.
 pub async fn join_all<F: Future>(all: impl IntoIterator<Item = F>) -> Vec<F::Output> {
     let mut all: Vec<(Pin<Box<F>>, Option<F::Output>)> = all.into_iter().map(|one| (Box::pin(one), None)).collect();

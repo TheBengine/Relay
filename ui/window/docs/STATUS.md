@@ -33,7 +33,7 @@
 | P6 `area-actions`: `message` | controls | the bar over a message, its menu with quick reactions, searching, translating and copying the chosen text, retrying and deleting unsent messages; the window for forwarding, which Relay never offers. Gallery: `actions/` 30 of 30. `compare.sh messages/`: all 38 screens open | "Speak message" is missing in the saved menus only because Linux has no voice of its own there. `messages/everyone`: the saved screen also has the `/poll` that `composer/slash-unknown-sent` sends, which is not run with `messages/` |
 | P6 `area-actions`: `threads` | message text | thread beside the channel, the sign below a message, list of threads with search and closed ones, new thread from a channel or a message, field, menu, settings. `compare.sh threads/`: 4 of 5 screens open, 0.959 to 0.970 of the lines the same, pictures 0.14 to 1.63 % off, what is left stands in other parts | `threads/new-from-message` waits for the message menu; the threads button once looked pressed where the saved screen does not; locked threads (Relay has none) never drawn |
 | P6 `area-actions`: `forum` | message text | list and gallery of posts, search, order, new post with preview, emojis and files, menu of a post. `compare.sh forum/`: 5 of 5 screens, no element of this part differs, pictures at most 0.04 % off. Sorting, gallery, search with and without hits, preview, emoji picker, posting with and without a picture, closing a post from its menu: 16 more moments driven against a real relay-server in both windows, all pictures the same | Relay keeps no tags or pinned posts of a forum (`messaging/threads.rs` and `routes.rs` in the bridge), and its first message has another number than the post: tags, their window, `DefaultReactionButton`, pinning, viewer from a card and the buttons below a post (`ForumPostActions`) are written but never drawn; guidelines and more than one page of posts not tried |
-| The window in WebView2 | message text | `scripts/try-window.py` gives the published, unchanged Relay 2.1.1 this window with its own option `--client` and starts, signs in, opens a channel, sends and types messages, switches 16 times, opens seven settings pages and loads again. On GitHub's Windows machine (WebView2 158) all 16 steps pass, no panic, nothing uncaught, in three runs. To run it: change `scripts/windows-run.txt` and push to `claude/project-thread-o8vgcn` or `-is0v05` (`.github/workflows/rust-window-windows.yml`, about 20 minutes, never on main). Pictures against the present window there (run 3): start and sign-in the same, channels 0.28 to 0.43 % off, Notifications, Voice, Encryption, Network 0.14 to 0.16 %; Profile 14 % (no `PROFILE_PREVIEW`), Appearance 3.4 % and Keybinds 27 % (pages empty or unfinished). Channel switch with 40 messages each, middle of 16: 71 and 83 ms, the present window 80 and 94 ms | Run 2 said 0.13 % for Keybinds although our page is empty; not explained, so do not trust one run's pictures alone. Not tried: calls, microphone, sharing, files, real keys and input methods, tray, a slow PC, a real graphics card. Seconds from the program's start are not comparable, as the first program on the machine is always slower |
+| The window in WebView2 | message text | `scripts/try-window.py` gives the published, unchanged Relay 2.1.1 this window with its own option `--client` and starts, signs in, opens a channel, sends and types messages, switches 16 times, opens seven settings pages and loads again. On GitHub's Windows machine (WebView2 158) all 16 steps pass, no panic, nothing uncaught, in three runs. To run it: change `scripts/windows-run.txt` and push to `claude/project-thread-o8vgcn` or `-is0v05` (`.github/workflows/rust-window-windows.yml`, about 20 minutes, never on main). Run 5: calls without a sound card (join, mute, other room, deafen, leave) pass at 100 %, and the first 16 steps at 125 and 150 % (`--force-device-scale-factor`, a stand-in for Windows' own setting). With all pages joined the pictures differ 0.15 to 1.0 %, mostly the avatar's colour, which comes from the account's random number; three pictures more (3.8, 2.5 and 4.9 %, another one at each size) that are not looked into. Middle switch 82 ms (present 90), at 125 % 85 (96). Pictures against the present window (run 3): start and sign-in the same, channels 0.28 to 0.43 % off, Notifications, Voice, Encryption, Network 0.14 to 0.16 %; Profile 14 % (no `PROFILE_PREVIEW`), Appearance 3.4 % and Keybinds 27 % (pages empty or unfinished). Channel switch with 40 messages each, middle of 16: 71 and 83 ms, the present window 80 and 94 ms | Run 2 said 0.13 % for Keybinds although our page is empty; not explained, so do not trust one run's pictures alone. Not tried: a microphone, sharing, tray, a slow PC, a real graphics card. Seconds from the program's start are not comparable, as the first program on the machine is always slower |
 | P1 to P15 | | | |
 | P8 `area-pickers` | server connection | the pickers for emojis, stickers, saved media and GIFs (search, skin tones, folding, keys, resizing, menus, favourites), the info card of an emoji or sticker, saving and changing media, role icons; in `shared::expressions` the lists of a community's emojis and stickers with renaming, editing and deleting. the 23 `pickers/` gallery scenes give the same elements, pixels and requests; two of the lists are now and then a pixel off at a hover. 12 native tests | No signed-in window tried, nor WebView2. The join button of the info card for a listed community is not compared: Relay has no listing |
 | P1 | frame and rail | table of pages, root, layouts, rail with folders and drag and drop, user area, bars, tooltips, title, links inside the window, window with all shortcuts, start: signed in on the rig, on the nine states of rail and user area, `settings/shortcuts-cheatsheet` and `dm/unread-on-rail` rail, user area and that window have the same elements as the saved screens (a live message brings the person onto the rail) | what others draw is empty: menus, user popout, own microphone. `start/` screens wait for the channel page. Choices and stand-ins below |
@@ -115,6 +115,9 @@
 
 - Its first connection fails in every run (Linux and Windows): "Gateway zstd-stream decompression failed", then it connects again without
   compression. It costs one connection at each sign-in. This window does not do it.
+- Joining a call without a sound card: Rust says once "Microphone format: ... Relay will retry your selected devices." The source
+  shows it as a toast, but the present window did not show it in any run on Linux, first join or second; probably it
+  begins to listen (`ensureCallRuntime`) after it was said. This window shows it for 5 seconds. Kept, as the source means it.
 
 ## Choices in `area-actions`: threads and forums
 
@@ -301,7 +304,7 @@ where `window.ipc` does not exist; "read" means that both sides were compared in
 | What | Same? | How we know |
 |---|---|---|
 | Server connection as frames over IPC (`web_shell_init.js` replaces `WebSocket`) | yes | read: we open an ordinary `WebSocket`, which the script replaces |
-| Page to program: `relay.invoke`, all 50 methods the present page calls | yes | driven for calls: every message of both windows written down over one course of 40 steps and compared. The present window has the code for `devices.select`, but nothing in it ever calls it, so it never sends it either: what the menus of the control bar choose as microphone and speaker is only stored in both windows (the device pages in the settings do work, through `audio.settings.patch`) |
+| Page to program: `relay.invoke`, all 50 methods the present page calls | yes | driven for calls: every message of both windows written down over one course of 40 steps and compared |
 | Program to page: `__relayHost.deliver`, answers and all topics | yes | read: every topic the present page subscribes to has a subscriber |
 | `page.up`, `page.down`, `page.error` (`page_health.js`) | yes | the script reads the page itself; our crash screens carry the names it looks for, compared with the present ones |
 | Crash screen, "Reload app", "Reset app data" | yes | driven: same elements; both buttons bring the window back |
@@ -336,12 +339,64 @@ in the present window too (Fluxer's accounts, gifts, stages, forwarding, theme l
 | Missing | Source | Ours | What one notices |
 |---|---|---|---|
 | `devices.select` | `relay/voice/RelayMediaPort.ts` | `area-calls`, passed on | a chosen microphone, speaker or camera is stored and nothing changes |
-| the quick CSS editor | `theme_settings/components/QuickCssEditorHost.tsx` | nothing fills `slots::QUICK_CSS_EDITOR`; `area-preferences` (themes) | the shortcut for the editor shows nothing (the themes page was still being written) |
 | settings `showAttachmentExpiryIndicator`, `showMediaDeleteButton`, `showSuppressEmbedsButton` | `embeds/attachments/` | read by nothing | nothing: without effect in Relay's present window too, as the bridge sends no expiry and offers neither button |
 | pictures of the quick reactions fetched ahead | `QuickReactionsRow.tsx` | `area-actions` | own emojis there may show a moment later the first time |
 
 Repaired with this check: links inside messages were followed by two pieces of code, of which the last one won and left
 out the question before a channel for adults; a linked profile opened before it was known whether it exists.
+
+## Relay's own screens and the settings, driven by clicks
+
+`scripts/compare-drive.sh` does the same in both windows, each on its own fresh server, and shows with `diff` where a request sent or a
+word, switch or list shown is not the same (its top says how to call it). Results of 23 Dec 2026, on Linux:
+
+| What | Done | Result |
+|---|---|---|
+| `settings` | every switch, choice, list and slider of all pages, on, off and after a reload | the same after the repairs below |
+| `buttons` | every button of the pages, of a long list the first four | the same after the repairs below |
+| `signin` | first start, an invitation, wrong, short, unknown and right password | the same |
+| `trouble refuse`, `slow`, `gone` | refused and late answers; the server ends and comes back while a page is open | the same |
+| `flows` | invite, join, set a server up, remove the community, move to another PC, report a person | the same; the rig has no server program and no key store, so there it ends in both with the same refusal |
+| `devices` | people whose codes changed, comparing codes, backup, transfer, removing and resetting devices | the same. Relay's core is played by the script |
+
+Repaired: choices kept in the accessibility store (Accessibility, Appearance, Chat) were never sent and were forgotten after a reload
+(`state/src/accessibility.rs`); the link to Themes did nothing while the settings were open; sounds went on after leaving Notifications;
+the push-to-talk key was asked for late; requests for Encryption and Connections went one after another.
+
+What still differs:
+
+- The order of requests sent in the same moment, and the version and `x64` instead of `x86` at the foot of the menu.
+- `/users/@me/recovery-kit` is not asked for (always 404). "Embed debugger" and "Design system" are left out of the developer tools.
+- The live connection sends the person's presence twice at the start, the present window once (`state/src/live/connection.rs`).
+- Not synced with the account, though the source does: `nagbars`, `localSpamOverrides`, `sudoPrompt`, `dismissedUpsells`.
+- Not tried: a backup or transfer with the real core, creating a server to the end, all of it in WebView2.
+## Keyboard and traffic beside the present window (23 Dec 2026)
+
+Both windows, each with its own server and the same messages (`compare/rig/up.sh`), driven by the same script on Linux in Chromium.
+
+- `node compare/keys.js --base URL --out F [--only tab/,menu]`: Tab and Shift+Tab, arrows, Escape, focus after a dialog or menu closes, every shortcut
+  of the cheat sheet, message keys, and the names a screen reader gets (`ariaSnapshot`). Compare the two outputs with `diff`.
+- `node compare/traffic.js --base URL --mira URL --out F.json [--only voice/]`, then `--diff present.json ours.json`: every request, live-connection
+  command and `relay.invoke`, with its time after the screen was begun.
+
+Keyboard: about 450 presses, 60 shortcuts and 14 message keys do the same; names compared on about 115 screens. What differs and stays:
+
+- The first time a popout or menu is opened the present window fetches its code and puts the focus on the popout itself; from the second time as ours.
+- It leaves an empty "Typeahead menu" list (of its text field library) in the tree. After Enter on Close in "Create DM" it loses the focus to the page;
+  ours goes back to the button.
+
+Traffic: over 230 of about 290 screens, calls included. Repaired: our status went out twice at the start; a forum post was fetched twice; a sound being tried
+went on after Notifications was left. What differs and stays:
+
+- Not sent by ours, as Relay does not answer or use it: `/experiments`, `/premium/state`, `/users/@me/recovery-kit`, `/api/ip`, `/version.json`.
+- The present window connects twice at its start, because its first connection is thrown away (repaired in the shipped app by PR 100/101).
+- Messages and profiles are fetched at other moments, as the two windows keep different things from the last visit.
+- In a call our op 4 leaves `viewer_stream_keys` out when nothing about watching changed; Relay then keeps what it had. Muting also sends
+  `call.setMicrophoneEnabled {enabled: false}`, which the present window sends only when unmuting (then twice).
+- `audio.ptt_key.get` was asked by ours only once push-to-talk is chosen.
+- Notifications of Windows are not taken away when their channel is opened, in either window: the present one can do that only in Electron.
+
+Once in more than 60 tries the search field got "nacks" for "snacks" (typed without any pause). Cause not found.
 
 ## people/ and settings/ beside the present window
 
@@ -415,6 +470,16 @@ Both windows driven through the same screens in the same order (23 Dec): 26 `peo
 - Filmed in the cloud (release, headless Chromium), this window and the present one: reload in a channel, picture 282 and
   279 ms, live 706 and 1207 ms; sign-in page 592 and 939 ms; new browser at `/` 963 and 1064 ms. Not measured in WebView2.
 
+## The message list in motion (`compare/motion`)
+
+23 Dec 2026, release build dcf094a8 beside the present window, 4000 messages, 1440x900, headless Chromium on Linux.
+
+- Same painted positions in both: messages arriving at the bottom and while scrolled up, edits and deletions above, jumps from a reply, a pin, search and a mention, page after page forward after a jump, window size and text size.
+- No worse than the present window: slow and fast scrolling, pictures that arrive late, the server gone for five seconds and back.
+- "New messages" bar and marking as read: the same. When messages arrive within about 0.2 s of opening a channel, both windows count some of the unread ones as read; kept as it is.
+- Fault outside this folder: after a jump one cannot scroll forward to the present, in either window. `history_arrived` in `crates/relay-client/src/fluxer_bridge/messaging.rs` gives 24 newer messages of 50 where the window asks for 25 before it believes there are more. With one line changed both windows scroll on and "Jump to present" works; tried with a relay-web built that way.
+- Not tried: link previews that arrive late (no internet in the test), WebView2, a real touchpad.
+
 ## Choices in `area-messages`
 
 - `node compare/compare.js <reference> <out> channel/ --all` prints every line that differs, not only the first four.
@@ -440,9 +505,16 @@ three of a direct call.
 - Sheets for telephones and the pretended call of the developer menu are left out.
 - Sharing: the volume of a stream (`StreamAudioPrefs`, `FocusedStreamVolumeControl`) is left out, as Relay's page never has a sound track
   of a shared screen. `CameraPreviewModal` is Relay's own (`RelayCameraPreview`). Pop-out, stage entries and copying ids are left out.
-- Menus on devices: as in the present window a chosen microphone or speaker is only kept (nothing there calls `devices.select`; a fault of the present window, not
-  repaired here), a chosen camera goes along with `call.startCamera`. The input meter stays at 0, "Automatic" is the only region, and the sound
-  groups of the browser's streaming mode are left out. Settings of a microphone are not thrown away after sixteen of them.
+- Menus on devices (`state/relay_devices.rs`): Relay's own list, and the choice goes to Relay (`devices.select`), as in PR 103 of the shipped app, which is newer than the
+  published window this one is compared with. Seen in a call with an imitated list of devices. A chosen camera goes along with `call.startCamera`.
+- Volumes, noise filter, push-to-talk and input level in those menus (`state/relay_call_audio.rs`): Relay's own, as in PR 105 of the shipped app (f31f3d7a), and
+  "Noise suppression" stands where the source has "Input profile". Seen in a call with imitated answers: the same messages as that PR sends (`audio.quick.patch`,
+  `audio.level` every 80 ms while the menu is open). **Both methods need a Relay with PR 105**: with 2.1.1 and older these controls are refused and go back.
+  The pictures `voice/menu-input`, `voice/menu-output` and `voice/menu-camera` therefore differ from the published window until it has PR 103 and 105.
+- "Listen to Myself" and the levels of the voice settings page: asked for with `audio.live` every 80 ms while the page is open and can be seen, as in the change to the
+  shipped app that comes after PR 105. Seen with imitated answers. An older Relay refuses the method, and then no level is shown.
+- "Automatic" is the only region, and the sound
+  groups of the browser's streaming mode are left out.
 - "Copy voice diagnostics" copies a shorter text: what Relay's engine knows.
 - Small pictures of shared screens (`hooks/stream_preview.rs`) are fetched only while looked at; another person's share and its spectators were seen with
   voice states changed on the way to the page, in both windows, not with a real screen.
@@ -452,6 +524,18 @@ three of a direct call.
 - The page sends no pictures of an own share (`ScreenSharePreviewUploader`): Relay's core answers "unsupported" to `/streams/.../preview`,
   so small pictures of shared screens say "No preview yet" in both windows.
 - `CHANNEL_CONTENT_RENDERED` stays empty and `ROUTE_MEDIA_FOR_SOUND_CAPTURE` answers nothing: Relay's core has no use for them.
+## Random use (23-24 Dec 2026)
+
+`compare/random.js` lets two people click, type, right-click, press keys and go back and forth at random from a fixed seed, in all screens of
+`compare/screens.js`, against a real relay-server; it stops at panics, uncaught errors and empty pages and writes the steps down
+(`--replay <file> --last n`; how to run: `compare/rig/README.md`). Many seeds on GitHub: change `compare/RANDOM`, with `[random]` in the last
+commit's message (`.github/workflows/rust-window-random.yml`, outside this folder, not for main).
+Hooks: a debug build says once which component calls fewer, more or other hooks than when first drawn, and from which line.
+Random texts (`base::random_text::survives`, `RANDOM_TEXTS=<n>` for more) go through message text, message field, search, quick CSS, files and state.
+Choices and differences:
+- A command chosen inside a word makes Lexical join texts in a state that is already shown; ours leaves them as they are. The field reads the same.
+- The present window stops with "React error #185" when its profile fields are filled without any pause between keys (0 ms; not at 20 ms). Ours does not.
+
 ## Long use, compared with the present window (23 Dec 2026)
 
 Two people in both windows against a real relay-server in headless Chromium on Linux: 129 steps (writing, editing, replying, reactions,

@@ -65,6 +65,7 @@ pub fn GifPickerView(on_close: Option<Callback>, select_gif: Option<Callback<Rc<
     let estimated_content_size = use_state(|| None::<f64>);
     use_search_input_autofocus(search_input);
     let viewport = use_scroller_viewport(scroller);
+    let (on_scroll, on_resize) = (viewport.use_scroll_handler(), viewport.use_resize_handler());
     use_window_focus_video_control(scroller, pool);
     use_effect(
         (),
@@ -173,7 +174,7 @@ pub fn GifPickerView(on_close: Option<Callback>, select_gif: Option<Callback<Rc<
         jsx! {
             <div className={styles::autoSizerWrapper} data-flx="channel.pickers.gif.gif-picker-view.auto-sizer-wrapper">
                 <Scroller handle={scroller} className={styles::virtualList} contentClassName={styles::scrollContent}
-                    onScroll={viewport.handle_scroll()} onResize={viewport.handle_resize()}
+                    onScroll={on_scroll} onResize={on_resize}
                     estimatedContentSize={estimated_content_size.get()} fade={false} key="gif-picker-grid-scroller"
                     style={style! { "height" => "100%", "width" => "100%" }}
                     data-flx="channel.pickers.gif.gif-picker-view.virtual-list">{grid}</Scroller>

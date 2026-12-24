@@ -1,0 +1,68 @@
+diff --git a/fluxer_app/src/features/voice/components/VoiceSettingsMenus.tsx b/fluxer_app/src/features/voice/components/VoiceSettingsMenus.tsx
+--- a/fluxer_app/src/features/voice/components/VoiceSettingsMenus.tsx
++++ b/fluxer_app/src/features/voice/components/VoiceSettingsMenus.tsx
+@@ -37,6 +37,8 @@
+ import VoicePrompts from '@app/features/voice/state/VoicePrompts';
+ import VoiceSettings from '@app/features/voice/state/VoiceSettings';
+ import {hasDeviceLabels, resolveEffectiveDeviceId} from '@app/features/voice/utils/VoiceDeviceManager';
++import {type RelayDeviceKind, RelayDevices} from '@app/relay/voice/RelayDevices'; // relay-patch: Relay's devices
++import {isRelayShell, relayHost} from '@app/relay/voice/RelayVoiceAppBinding'; // relay-patch: Relay's devices
+ import {
+ 	formatFallbackCameraLabel,
+ 	formatVoiceAudioDeviceLabel,
+@@ -106,6 +108,17 @@
+ const INPUT_LEVEL_MIN_DB = -60;
+ const INPUT_LEVEL_MAX_DB = 0;
+ 
++// relay-patch: the menus list and set the devices Relay itself uses. The
++// browser's list has other ids and, in WebView2, no names.
++const relayDevices = isRelayShell() ? new RelayDevices(relayHost) : null;
++
++function useRelayDevices(kind: RelayDeviceKind, fromBrowser: Array<MediaDeviceInfo>): Array<MediaDeviceInfo> {
++	useEffect(() => {
++		relayDevices?.refresh().catch((error) => logger.warn('Could not list the devices', {error}));
++	}, []);
++	return relayDevices?.list(kind) ?? fromBrowser;
++}
++
+ type VoiceVideoSettingsSection = 'audio' | 'video';
+ 
+ export function openVoiceVideoSettings(onClose: () => void, section?: VoiceVideoSettingsSection): void {
+@@ -129,10 +142,12 @@
+ 	deviceType: 'input' | 'output';
+ }
+ 
+-const VoiceAudioDeviceSubmenu: React.FC<VoiceAudioDeviceSubmenuProps> = observer(({devices, deviceType}) => {
++const VoiceAudioDeviceSubmenu: React.FC<VoiceAudioDeviceSubmenuProps> = observer(({devices: browserDevices, deviceType}) => {
+ 	const {i18n} = useLingui();
+ 	const isInput = deviceType === 'input';
+-	const storedDeviceId = isInput ? VoiceSettings.inputDeviceId : VoiceSettings.outputDeviceId;
++	const devices = useRelayDevices(deviceType, browserDevices); // relay-patch
++	const storedDeviceId =
++		relayDevices?.selected(deviceType) ?? (isInput ? VoiceSettings.inputDeviceId : VoiceSettings.outputDeviceId); // relay-patch
+ 	const effectiveDeviceId = resolveEffectiveDeviceId(storedDeviceId, devices);
+ 	const effectiveDevice = devices.find((device) => device.deviceId === effectiveDeviceId) ?? null;
+ 	const fallbackLabel = i18n._(isInput ? MICROPHONE_2_DESCRIPTOR : SPEAKER_2_DESCRIPTOR);
+@@ -140,6 +155,11 @@
+ 		? formatVoiceAudioDeviceLabel(i18n, effectiveDevice, fallbackLabel)
+ 		: i18n._(DEFAULT_3_DESCRIPTOR);
+ 	const selectDevice = (deviceId: string): void => {
++		if (relayDevices) {
++			// relay-patch: Rust switches at once, also in a call, and saves it.
++			relayDevices.select(deviceType, deviceId).catch((error) => logger.error('Could not switch device', {error}));
++			return;
++		}
+ 		if (isInput) {
+ 			VoiceSettingsCommands.update({inputDeviceId: deviceId});
+ 			return;
+@@ -504,8 +524,9 @@
+ 	videoDevices: Array<MediaDeviceInfo>;
+ }
+ 
+-const VoiceCameraDeviceSubmenu: React.FC<VoiceCameraDeviceSubmenuProps> = observer(({videoDevices}) => {
++const VoiceCameraDeviceSubmenu: React.FC<VoiceCameraDeviceSubmenuProps> = observer(({videoDevices: browserDevices}) => {
+ 	const {i18n} = useLingui();
++	const videoDevices = useRelayDevices('camera', browserDevices); // relay-patch: ids that call.startCamera knows
+ 	const effectiveVideoDeviceId = resolveEffectiveDeviceId(VoiceSettings.videoDeviceId, videoDevices);
+ 	const effectiveVideoDevice = videoDevices.find((device) => device.deviceId === effectiveVideoDeviceId) ?? null;
+ 	return (

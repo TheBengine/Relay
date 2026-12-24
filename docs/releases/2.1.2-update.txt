@@ -1,9 +1,11 @@
-Relay 2.1.2 repairs servers made with 2.0.11 and 2.0.12, group conversations, polls and reactions.
+Relay 2.1.2 keeps you signed in to the server on your own PC and repairs group conversations, polls and reactions.
 
-- A server made on your PC with Relay 2.0.11 or 2.0.12 opens again. Your sign-in and messages were kept. Friends who joined such a server need this version too.
+- Relay could sign you out of your own server a few seconds after it started. That no longer happens. If it has happened to you, sign in again with your name and password; your messages are still there.
+- A server made on your PC with Relay 2.0.11 or 2.0.12 opens again. Friends who joined such a server need this version too.
 - Group conversations with friends load and send messages.
 - You can create a poll from the + menu beside the message box.
-- Reactions and poll votes on encrypted messages reach the other people.
+- Reactions and poll votes on encrypted messages reach the other people, and you can see who reacted and voted.
+- Choosing a microphone, speaker or camera, and the volumes in the menus during a call, now work.
 - An update is no longer refused because the server on this PC has only just stopped. It can still happen once on the way to this version: choose Restart again.
 
 It is best that everybody updates, because reactions and votes need the new version on both sides.

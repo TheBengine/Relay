@@ -9,7 +9,7 @@ mod assets;
 mod base_theme;
 mod colors_and_fonts;
 pub mod commands;
-mod css_variables;
+pub(crate) mod css_variables;
 pub mod editor_session;
 mod quick_css_section;
 pub mod settings_state;

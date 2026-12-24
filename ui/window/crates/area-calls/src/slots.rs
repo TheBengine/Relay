@@ -24,7 +24,6 @@ use crate::hooks::use_call_header_state::{call_header_state, ControlsVariant};
 use crate::hooks::use_channel_call::use_channel_call;
 use crate::participants_list::{CollapsedCategoryVoiceParticipants, CollapsedChannelAvatarStack, VoiceParticipantsList};
 use crate::state::compact_voice_call_height::{compact_voice_call_height, get_compact_voice_call_expansion_key, get_guild_voice_call_expansion_key};
-use crate::state::media_devices::media_devices;
 use crate::state::presented_incoming_call::presented_incoming_call;
 use crate::state::voice_call_fullscreen::voice_call_fullscreen;
 use rx::untracked;
@@ -94,7 +93,7 @@ pub fn fill() {
     VOICE_PARTICIPANTS.fill(|at| jsx! { <VoiceParticipantsList key={at.channel} guild={at.guild} channel={at.channel} /> });
     COLLAPSED_VOICE_PARTICIPANTS
         .fill(|(guild, channels)| jsx! { <CollapsedCategoryVoiceParticipants guild={guild} voiceChannels={channels} /> });
-    COLLAPSED_VOICE_AVATARS.fill(|at| jsx! { <CollapsedChannelAvatarStack key={at.channel} guild={at.guild} channel={at.channel} /> });
+    COLLAPSED_VOICE_AVATARS.fill(|at| jsx! { <CollapsedChannelAvatarStack guild={at.guild} channel={at.channel} /> });
     TOGGLE_SELF_MUTE.fill(|()| voice_state_commands::toggle_self_mute());
     TOGGLE_SELF_DEAFEN.fill(|()| voice_state_commands::toggle_self_deaf());
     OWN_AUDIO.fill(|()| own_audio());
@@ -129,7 +128,8 @@ pub fn fill() {
         .fill(|channel| compact_voice_call_height().set_expanded_for_key(&get_guild_voice_call_expansion_key(channel), false, true));
     CALL_HIDES_TEXTAREA.fill(call_hides_textarea);
     VOICE_AUDIO_SETTINGS_MENU.fill(voice_audio_settings_menu);
-    REFRESH_MEDIA_DEVICES.fill(|_| media_devices().refresh());
+    // The menus list Relay's devices, and ask for them each time they open.
+    REFRESH_MEDIA_DEVICES.fill(|_| {});
     // Relay's core takes the sound of a shared window itself.
     ROUTE_MEDIA_FOR_SOUND_CAPTURE.fill(|_| None);
     USER_VOICE_ACTIVITIES.fill(user_voice_activities);

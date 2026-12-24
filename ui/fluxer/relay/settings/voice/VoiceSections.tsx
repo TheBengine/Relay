@@ -492,7 +492,7 @@ export const VoiceChainSection = observer(({snapshot, catalog}: SectionProps) =>
 					<Trans>Custom: you changed a preset. Pick one above to start again from it.</Trans>
 				</Note>
 			)}
-			{!RelayAudio.listening && (
+			{!RelayAudio.meter && (
 				<Note>
 					<Trans>Start Listen to Myself or join a call to see each stage working.</Trans>
 				</Note>
@@ -509,7 +509,7 @@ export const VoiceChainSection = observer(({snapshot, catalog}: SectionProps) =>
 							onChange={(value) => set({voice_chain: {[stage.switch]: value} as Partial<VoiceChainSettings>})}
 							data-flx={`relay.voice.chain.${stage.id}.switch`}
 						/>
-						{on && RelayAudio.listening && (
+						{on && stage.id in RelayAudio.chainMeters && (
 							<Note>
 								{reduction < 0.5 ? (
 									<Trans>Not working right now</Trans>

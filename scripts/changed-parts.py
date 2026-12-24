@@ -62,6 +62,7 @@ PLACES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ('scripts/hosting-paths.ps1', ('client',)),
     ('scripts/supervise-stack.ps1', ('client',)),
     ('scripts/test-supervisor-stop.ps1', ('client',)),
+    ('scripts/test-host-shell-paths.py', ('client',)),
     ('scripts/web-ui-proof.py', ('starts',)),
     ('scripts/test-web-ui.py', ('starts',)),
     ('scripts/test-stay-signed-in.py', ('starts',)),
