@@ -16,7 +16,11 @@ const LOST_MS: u64 = 25_000;
 const LOOKUP_MS: u64 = 30_000;
 
 pub(super) struct Draft {
-    pub(super) origin: CommandOrigin,
+    pub(super) server_id: String,
+    /// Whose message this is. `None` until its server has answered for the
+    /// first time in this run: the page shows the server from its own memory
+    /// before that, and one can write there. Never changes once it is known.
+    pub(super) origin: Option<CommandOrigin>,
     pub(super) target: Target,
     pub(super) content: String,
     pub(super) attachment_ids: Vec<String>,
@@ -26,9 +30,9 @@ pub(super) struct Draft {
 }
 
 impl Draft {
-    pub(super) fn command(&self) -> Command {
+    fn command(&self, origin: CommandOrigin) -> Command {
         Command::SendRich {
-            origin: self.origin.clone(),
+            origin,
             binding: None,
             target: self.target.clone(),
             content: self.content.clone(),
@@ -40,7 +44,7 @@ impl Draft {
     }
 
     fn same_conversation(&self, other: &Draft) -> bool {
-        self.origin.server_id == other.origin.server_id && self.target == other.target
+        self.server_id == other.server_id && self.target == other.target
     }
 }
 
@@ -84,11 +88,12 @@ impl Outbox {
     }
 
     /// The next message of each conversation that may go now. The caller
-    /// sends it, or puts it back with `failed`.
+    /// sends it, or puts it back with `failed`. `open` tells who is signed in
+    /// to a server that can take messages now.
     pub(super) fn due(
         &mut self,
         now: u64,
-        open: impl Fn(&str) -> bool,
+        open: impl Fn(&str) -> Option<CommandOrigin>,
     ) -> Vec<(CommandOrigin, Target, Command)> {
         let mut out = Vec::new();
         for index in 0..self.items.len() {
@@ -97,17 +102,19 @@ impl Outbox {
             let first = !earlier.iter().any(|e| {
                 e.draft.same_conversation(&item.draft) && !matches!(e.step, Step::Delivered { .. })
             });
-            if first
-                && matches!(item.step, Step::Held { at } if at <= now)
-                && open(&item.draft.origin.server_id)
-            {
-                item.step = Step::Sending { since: now };
-                out.push((
-                    item.draft.origin.clone(),
-                    item.draft.target.clone(),
-                    item.draft.command(),
-                ));
+            if !first || !matches!(item.step, Step::Held { at } if at <= now) {
+                continue;
             }
+            let Some(signed_in) = open(&item.draft.server_id) else {
+                continue;
+            };
+            let origin = item.draft.origin.get_or_insert(signed_in).clone();
+            item.step = Step::Sending { since: now };
+            out.push((
+                origin.clone(),
+                item.draft.target.clone(),
+                item.draft.command(origin),
+            ));
         }
         out
     }
@@ -123,7 +130,7 @@ impl Outbox {
         now: u64,
     ) -> Option<(Ticket, Response)> {
         let index = self.items.iter().position(|item| {
-            item.draft.origin.server_id == server_id
+            item.draft.server_id == server_id
                 && item.draft.target == *target
                 && matches!(item.step, Step::Sending { .. })
         })?;
@@ -139,7 +146,7 @@ impl Outbox {
     /// The server is back: nothing waits for its pause.
     pub(super) fn hurry(&mut self, server_id: &str, now: u64) {
         for item in &mut self.items {
-            if item.draft.origin.server_id == server_id {
+            if item.draft.server_id == server_id {
                 if let Step::Held { at } = &mut item.step {
                     *at = (*at).min(now);
                 }
@@ -162,7 +169,7 @@ impl Outbox {
 
     fn find(&self, server_id: &str, client_id: &str) -> Option<usize> {
         self.items.iter().position(|item| {
-            item.draft.client_id == client_id && item.draft.origin.server_id == server_id
+            item.draft.client_id == client_id && item.draft.server_id == server_id
         })
     }
 
@@ -195,13 +202,18 @@ impl Outbox {
 mod tests {
     use super::*;
 
+    fn signed_in(server: &str) -> Option<CommandOrigin> {
+        Some(CommandOrigin {
+            url: format!("https://{server}.example"),
+            server_id: server.into(),
+            user_id: "me".into(),
+        })
+    }
+
     fn draft(server: &str, channel: &str, id: &str) -> Draft {
         Draft {
-            origin: CommandOrigin {
-                url: format!("https://{server}.example"),
-                server_id: server.into(),
-                user_id: "me".into(),
-            },
+            server_id: server.into(),
+            origin: signed_in(server),
             target: Target::Channel(channel.into()),
             content: id.into(),
             attachment_ids: Vec::new(),
@@ -233,20 +245,38 @@ mod tests {
         }
         outbox.push(draft("b", "hall", "other"), Ticket(9), 0);
         // Another server's message does not wait for this one.
-        assert_eq!(sent(outbox.due(0, |_| true)), ["one", "other"]);
+        assert_eq!(sent(outbox.due(0, signed_in)), ["one", "other"]);
         assert!(outbox
             .failed("a", &room, away(), Some(3_000), 100)
             .is_none());
-        assert!(outbox.due(200, |_| true).is_empty());
+        assert!(outbox.due(200, signed_in).is_empty());
         // Still away: not even after the pause.
-        assert!(outbox.due(60_000, |server| server != "a").is_empty());
+        assert!(outbox.due(60_000, |server| signed_in(server).filter(|_| server != "a")).is_empty());
         outbox.hurry("a", 60_100);
-        assert_eq!(sent(outbox.due(60_100, |_| true)), ["one"]);
-        assert!(outbox.due(60_200, |_| true).is_empty());
+        assert_eq!(sent(outbox.due(60_100, signed_in)), ["one"]);
+        assert!(outbox.due(60_200, signed_in).is_empty());
         assert!(outbox.delivered("a", "one", 60_300));
-        assert_eq!(sent(outbox.due(60_300, |_| true)), ["two"]);
+        assert_eq!(sent(outbox.due(60_300, signed_in)), ["two"]);
         assert_eq!(outbox.take("a", "one").unwrap().0, Ticket(0));
         assert!(outbox.take("a", "one").is_none());
+    }
+
+    #[test]
+    fn a_message_for_a_server_that_has_not_answered_yet_waits_for_it() {
+        let mut outbox = Outbox::default();
+        let mut early = draft("a", "room", "one");
+        early.origin = None;
+        outbox.push(early, Ticket(1), 0);
+        assert!(outbox.due(0, |_| None).is_empty());
+        let out = outbox.due(3_000, signed_in);
+        assert_eq!(out[0].0.user_id, "me");
+        assert_eq!(sent(out), ["one"]);
+        // It stays that person's message, whoever signs in there later.
+        outbox.failed("a", &Target::Channel("room".into()), away(), Some(0), 3_000);
+        let other = |server: &str| {
+            signed_in(server).map(|origin| CommandOrigin { user_id: "other".into(), ..origin })
+        };
+        assert_eq!(outbox.due(3_000, other)[0].0.user_id, "me");
     }
 
     #[test]
@@ -254,14 +284,14 @@ mod tests {
         let mut outbox = Outbox::default();
         let room = Target::Channel("room".into());
         outbox.push(draft("a", "room", "one"), Ticket(1), 0);
-        outbox.due(0, |_| true);
+        outbox.due(0, signed_in);
         let refused = Response::error(400, "RELAY_SEND_FAILED", "Access denied");
         let (ticket, answer) = outbox
             .failed("a", &room, refused.clone(), None, 10)
             .unwrap();
         assert_eq!((ticket, answer), (Ticket(1), refused));
         outbox.push(draft("a", "room", "two"), Ticket(2), 0);
-        outbox.due(0, |_| true);
+        outbox.due(0, signed_in);
         outbox.failed("a", &room, away(), Some(1_000), 10);
         assert!(outbox.expired(LIMIT_MS).is_empty());
         assert_eq!(outbox.expired(LIMIT_MS + 1), [(Ticket(2), away())]);
@@ -272,8 +302,8 @@ mod tests {
     fn a_send_that_got_lost_with_a_failed_switch_is_sent_again() {
         let mut outbox = Outbox::default();
         outbox.push(draft("a", "room", "one"), Ticket(1), 0);
-        assert_eq!(sent(outbox.due(0, |_| true)), ["one"]);
+        assert_eq!(sent(outbox.due(0, signed_in)), ["one"]);
         assert!(outbox.expired(LOST_MS + 1).is_empty());
-        assert_eq!(sent(outbox.due(LOST_MS + 1, |_| true)), ["one"]);
+        assert_eq!(sent(outbox.due(LOST_MS + 1, signed_in)), ["one"]);
     }
 }

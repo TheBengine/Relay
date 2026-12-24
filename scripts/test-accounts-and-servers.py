@@ -33,7 +33,8 @@ make-a-server   Host a server on this PC, make its first account, invite a
                 when the owner goes back and forth, and after a restart.
                 Someone signed in to their own server, a friend's and the Relay
                 account still is at the next start; with `--before <folder>`
-                that is an update from the earlier Relay in that folder.
+                that is an update from the earlier Relay in that folder. The
+                friend's server is there before their own has started.
 groups          Two friends in a group: each reads what the other writes there,
                 encrypted. One asks something in a poll, the other votes. One
                 rings for the first time and is told that nobody answered.
@@ -118,6 +119,7 @@ PICTURE = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADh
 
 THANKS = "Thanks for the invitation."
 AGAIN = "We are both back."
+EARLY = "Written as soon as I could."
 
 # In place of scripts/launch-stack.ps1: starts the server as that script does,
 # writes the same records, and like supervise-stack.ps1 stays to tidy up after it.
@@ -605,6 +607,11 @@ def join(bench, start):
         steps.done("connected-again")
 
 
+def listening_on(port):
+    with socket.socket() as probe:
+        return probe.connect_ex(("127.0.0.1", port)) == 0
+
+
 def make_a_server(bench, start):
     for port in (4580, 4581):
         with socket.socket() as probe:
@@ -787,6 +794,47 @@ def make_a_server(bench, start):
                 pc.steps.see("mira")
                 pc.steps.done("still-signed-in-to-friends")
                 pc.start.stop()
+
+            # The friend's server was open last and shows at once, while one's
+            # own is still starting. Who goes there writes as soon as they can.
+            pc.on()
+            pc.inside()
+            pc.enter(OWN_SERVER)
+            path = "location.pathname.split('/')[2]"
+            pc.steps.page.evaluate(f"document.querySelector('[aria-label*={json.dumps(OWN_SERVER)}]').click()")
+            pc.steps.until("my own server", lambda: pc.steps.page.evaluate(path) != "@me")
+            own = pc.steps.page.evaluate(path)
+            pc.steps.page.evaluate(f"document.querySelector('[aria-label*={json.dumps(FRIENDS_SERVER)}]').click()")
+            pc.steps.until("the friend's server", lambda: pc.steps.page.evaluate(path) not in ("@me", own))
+            pc.steps.see(ui.HELLO)
+            time.sleep(3)  # Until Relay has noted where one was.
+            pc.start.stop()
+            power_cut()
+            for server in data.rglob("test-supervisor"):
+                server.with_name("slow-start").touch()
+            pc.on()
+            pc.inside()
+            pc.steps.see("Message #general")
+            if listening_on(4580):
+                pc.steps.stop("the friend's server waited for the one on this PC")
+            pc.steps.done("at-my-friends-before-my-server-runs")
+            pc.steps.page.evaluate(f"document.querySelector('[aria-label*={json.dumps(OWN_SERVER)}]').click()")
+            pc.steps.see(f"Connecting to {OWN_SERVER}")
+            pc.steps.until("a place to write", lambda: pc.steps.page.evaluate(
+                f"{path} === {json.dumps(own)} && Boolean(document.querySelector('[contenteditable=true][role=textbox]'))"))
+            pc.say(EARLY)
+            pc.steps.see(EARLY)
+            time.sleep(5)
+            if pc.steps.has("didn't send") or pc.steps.has("another server right now"):
+                pc.steps.stop("the message was refused")
+            if len(pc.connections()) != 1:
+                pc.steps.stop("the page had to connect again while the server on this PC started")
+            pc.start.stop()
+            pc.on()
+            pc.inside()
+            pc.steps.see(EARLY, 60)
+            pc.steps.done("written-as-soon-as-my-server-was-there")
+            pc.start.stop()
     finally:
         power_cut()
     listening.unlink(missing_ok=True)
