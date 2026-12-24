@@ -4678,6 +4678,13 @@ impl Worker {
             }
             std::thread::sleep(Duration::from_millis(100));
         }
+        // It stops answering at once, but lets its connections finish and holds
+        // its data until then. A second one started meanwhile would be refused.
+        if !crate::local_host::wait_until_stopped(&data, &identity.instance_id, Duration::from_secs(12))
+            && !crate::local_host::process_gone(identity.pid, &server)
+        {
+            return Err("Your server is still closing. Wait a moment, then try sharing again.".into());
+        }
         self.local_server = None;
         let _ = crate::iroh_route::unhost(&expected);
         let result = crate::embedded_network::unhost(&expected).and_then(|()| {

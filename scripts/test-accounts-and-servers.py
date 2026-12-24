@@ -128,12 +128,15 @@ data, server = given["-DataDirectory"], given["-ServerBinary"]
 address, record = given.get("-EmbeddedIPv4"), os.path.join(data, "stack-instance.json")
 if os.path.exists(record):
     os.remove(record)
-if os.fork():
+child = os.fork()
+if child:
     for _ in range(600):
         time.sleep(0.1)
         if os.path.exists(record):
             sys.exit(0)
-    sys.exit("the server did not start")
+        if os.waitpid(child, os.WNOHANG)[0]:
+            sys.exit("RELAY-REASON: The server ended at once.")
+    sys.exit("RELAY-REASON: The server did not start.")
 os.setsid()
 command = [server, "--bind", "127.0.0.1", "--port", "4580", "--udp-port", "4581", "--data", data, "--name", "NAME"]
 if address:
@@ -638,8 +641,13 @@ def make_a_server(bench, start):
         steps.click("Create server")
         steps.see("Create the first account", 60)
         steps.done("server-started")
+        # Sharing starts the server anew. Somebody who never finishes a request
+        # keeps the old one from ending at once.
+        half = socket.create_connection(("127.0.0.1", 4580))
+        half.sendall(b"GET /api/health HTTP/1.1\r\nHost: x\r\n")
         owner.account("Olga", ui.PASSWORD, "Create the first account")
         steps.see("Your server is ready.", 90)
+        half.close()
         steps.done("server-ready")
         return steps
 
