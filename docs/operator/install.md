@@ -76,6 +76,11 @@ below the free amount, and share the amount out if several servers use one key.
 Without a key nothing changes. A server that signs people in also hands short-lived
 access, never the key itself, to its signed-in members who host from their own PC.
 
+To try TURN on one hosting PC without a service, write a sign-in to a file with
+`python scripts/turn-signin.py turn-key.txt turn.json` and start Relay with
+`RELAY_TURN_FILE` set to its full path. A sign-in from another TURN provider works
+in the same file. Nothing is counted then, so watch the provider's own numbers.
+
 ## Camera and screen sharing
 
 Voice and chat work with the setup above. Camera and screen sharing also need

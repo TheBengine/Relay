@@ -4,6 +4,11 @@
 //! iroh's slow relay. The Friends service this person is signed in to then hands
 //! out a sign-in for a TURN server, and hears how much went through one. Nothing
 //! is asked for while everybody has a direct path.
+//!
+//! For tests, and for people with a TURN server of their own, a file named in
+//! `RELAY_TURN_FILE` replaces the service. It holds one sign-in as JSON
+//! (`address`, `username`, `password`, `valid_secs`); nothing is counted then.
+//! `scripts/turn-signin.py` writes one from a Cloudflare key.
 use relay_protocol::{TurnAnswer, TurnRequest, TURN_CAPABILITY, TURN_PATH};
 use serde::Deserialize;
 use std::{
@@ -101,18 +106,32 @@ fn ask(service: &Service, request: TurnRequest) -> Option<TurnAnswer> {
     crate::network::read_json(response, 4096).ok()
 }
 
+fn from_file(path: &std::path::Path) -> Option<TurnAnswer> {
+    if std::fs::metadata(path).ok()?.len() > 4096 {
+        return None;
+    }
+    let server = serde_json::from_slice(&std::fs::read(path).ok()?).ok()?;
+    Some(TurnAnswer { spent: false, server: Some(server) })
+}
+
 /// Called when this PC starts to host. One thread for the life of the program.
 pub(crate) fn hosting() {
     WATCHING.call_once(|| {
         let _ = std::thread::Builder::new().name("relay-turn".into()).spawn(|| {
             let mut watch = Watch::new(Instant::now());
+            let file = std::env::var_os("RELAY_TURN_FILE").filter(|path| !path.is_empty()).map(std::path::PathBuf::from);
             loop {
                 std::thread::sleep(LOOK);
                 let service = SERVICE.lock().unwrap_or_else(|e| e.into_inner()).clone();
-                let Some(service) = service else { continue };
+                if file.is_none() && service.is_none() {
+                    continue;
+                }
                 let Some((generation, status)) = crate::iroh_route::turn_status::<Status>() else { continue };
                 let Some(request) = watch.next(Instant::now(), &generation, &status) else { continue };
-                let answer = ask(&service, request);
+                let answer = match &file {
+                    Some(file) => from_file(file),
+                    None => service.as_ref().and_then(|service| ask(service, request)),
+                };
                 watch.answered(Instant::now(), request, answer.as_ref());
                 if let Some(answer) = answer.filter(|answer| answer.spent || answer.server.is_some()) {
                     let _ = crate::iroh_route::set_turn_server(&generation, answer.server.as_ref());
@@ -125,6 +144,17 @@ pub(crate) fn hosting() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_sign_in_can_come_from_a_file() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("turn.json");
+        assert!(from_file(&path).is_none());
+        std::fs::write(&path, "{").unwrap();
+        assert!(from_file(&path).is_none());
+        std::fs::write(&path, r#"{"address":"t:1","username":"u","password":"p","valid_secs":9}"#).unwrap();
+        assert_eq!(from_file(&path).unwrap().server.unwrap().address, "t:1");
+    }
 
     #[test]
     fn it_asks_when_a_friend_is_stuck_and_counts_every_byte_once() {
