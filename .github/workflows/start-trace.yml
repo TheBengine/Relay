@@ -1,0 +1,105 @@
+name: Start trace
+on:
+  push:
+    branches: [claude/project-thread-g622mf]
+    paths: [.github/workflows/start-trace.yml, scripts/start-trace.py]
+concurrency:
+  group: start-trace
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      # Public settings of Relay's account service, as in a release.
+      RELAY_ACCOUNT_ISSUER: https://relay-accounts.tail787aee.ts.net/realms/relay-accounts
+      RELAY_ACCOUNT_CLIENT_ID: relay-desktop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+      # The same prepared SDK as in ci.yml.
+      - id: sdk
+        uses: actions/cache@v4
+        with:
+          path: work/webrtc-sdk
+          key: webrtc-sdk-v1-${{ hashFiles('scripts/fetch-webrtc.ps1', 'scripts/prepare-webrtc.ps1', 'vendor/relay-frame-crypto/**') }}
+      - name: Prepare WebRTC SDK
+        if: steps.sdk.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: Move-Item -LiteralPath (& .\scripts\prepare-webrtc.ps1 -PassThru) -Destination work\webrtc-sdk
+      - shell: pwsh
+        run: '"LK_CUSTOM_WEBRTC=$PWD\work\webrtc-sdk" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8'
+      - id: rust
+        uses: ./.github/actions/rust-build
+        with:
+          name: copy-relay.exe
+          iroh: 'false'
+      - name: Build
+        # Not bash: its own link.exe would come before the compiler's.
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          cargo build --locked --profile fast -p relay-client --bin relay
+      - uses: actions/upload-artifact@v4
+        with:
+          name: relay
+          path: target/fast/relay.exe
+          retention-days: 3
+  trace:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [1, 2, 3]
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: relay
+          path: made
+      # Every Windows 10 and 11 has qwave.dll and Media Foundation; a server has qwave.dll as an extra.
+      - name: What Windows 11 has and this machine may lack
+        shell: pwsh
+        run: |
+          Install-WindowsFeature qWave | Format-List Success, RestartNeeded, FeatureResult
+          foreach ($file in 'qwave.dll', 'mf.dll', 'mfplat.dll', 'mfreadwrite.dll', 'webauthn.dll') {
+            if (-not (Test-Path "$env:SystemRoot\System32\$file")) { throw "$file is missing" }
+          }
+      # Relay's window needs OpenGL 2 and the machine has no graphics card. Mesa draws
+      # without one, put in as https://docs.mesa3d.org/llvmpipe.html says.
+      - name: OpenGL without a graphics card
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $package = Join-Path $env:RUNNER_TEMP 'mesa.7z'
+          Invoke-WebRequest https://github.com/pal1000/mesa-dist-win/releases/download/26.2.4/mesa3d-26.2.4-release-msvc.7z -OutFile $package
+          if ((Get-FileHash $package).Hash -ne '351fc8c8b695878ffb3eaa044b3ead08672a48b1a045e3c3e3975811df0f6695') { throw 'Another file than expected.' }
+          7z x $package "-o$env:RUNNER_TEMP\mesa" x64/libgallium_wgl.dll | Out-Null
+          Copy-Item "$env:RUNNER_TEMP\mesa\x64\libgallium_wgl.dll" "$env:SystemRoot\System32\mesadrv.dll"
+          $key = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\OpenGLDrivers\MSOGL'
+          New-Item $key -Force | Out-Null
+          Set-ItemProperty $key DLL 'mesadrv.dll'
+          foreach ($value in @{DriverVersion = 1; Flags = 1; Version = 2}.GetEnumerator()) {
+            Set-ItemProperty $key $value.Key $value.Value -Type DWord
+          }
+          # Not the driver that needs Direct3D 12: Relay ends at once with it here.
+          'GALLIUM_DRIVER=llvmpipe' >> $env:GITHUB_ENV
+      - name: Trace
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          curl.exe -sSfL https://github.com/TheBengine/Relay/releases/download/v2.1.3/Relay-Portable.zip -o "$env:RUNNER_TEMP\relay.zip"
+          if ((Get-FileHash "$env:RUNNER_TEMP\relay.zip").Hash -ne '0deef2553f626c94e41eac851856eb167cec74e08fbcaa7707a5731e075013d3') { throw 'Another file than expected.' }
+          7z x "$env:RUNNER_TEMP\relay.zip" "-o$env:RUNNER_TEMP\published" | Out-Null
+          Copy-Item made\relay.exe "$env:RUNNER_TEMP\published\Relay\dist\relay.exe" -Force
+          python scripts/start-trace.py "$env:RUNNER_TEMP\published\Relay\dist\relay.exe" 5

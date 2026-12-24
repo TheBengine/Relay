@@ -197,6 +197,7 @@ fn main() -> eframe::Result<()> {
     if option_env!("CARGO_BIN_NAME") == Some("audio-bench") {
         std::process::exit(audio_bench::run_cli());
     }
+    crate::client_log::mark("main");
     tls_crypto::initialize();
     // A Relay restarted by this process re-reads its data location itself.
     data_location::forget_inherited();
@@ -381,6 +382,7 @@ fn main() -> eframe::Result<()> {
             Err(error) => start_problem::fatal(&error),
         }
     }
+    crate::client_log::mark("begin_run"); client_log::write_marks();
     let previous = client_log::begin_run();
     log_line!("start", "Relay {} starts{}", env!("CARGO_PKG_VERSION"), if start_in_tray { " in the notification area" } else { "" });
     relay_updater::initialize_tls_provider();

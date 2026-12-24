@@ -365,9 +365,11 @@ impl Core {
             if resting.is_some_and(|until| std::time::Instant::now() < until) {
                 continue;
             }
+            let _s = crate::client_log::span(area.name, 15);
             *resting = (!guarded(area.name, || (area.tick)(self)))
                 .then(|| std::time::Instant::now() + Duration::from_secs(5));
         }
+        let _s = crate::client_log::span("upkeep", 15);
         guarded("the bridge", || self.upkeep(pace));
     }
 
@@ -1331,8 +1333,11 @@ pub(crate) fn run(
     data_dir: &Path,
     start: Start,
 ) -> Result<(), String> {
+    crate::client_log::mark("bridge begins");
     let ids = open_ids(data_dir)?;
+    crate::client_log::mark("ids open");
     media::open(data_dir);
+    crate::client_log::mark("media open");
     let repaint = egui::Context::default();
     let wake = std::sync::Arc::new(wake);
     let direct_wake = DirectWake::attach(&repaint, wake.clone());
@@ -1366,6 +1371,7 @@ pub(crate) fn run(
         unknown: HashSet::new(),
         revived: Vec::new(),
     };
+    crate::client_log::mark("core made");
     let mut saved = Vec::new();
     let smoke_run = matches!(start, Start::Password { .. });
     let preferred_url = match &start {
@@ -1398,6 +1404,7 @@ pub(crate) fn run(
         core.urls.entry(server_id.clone()).or_insert(url);
         saved.push(Saved { server_id, name });
     }
+    crate::client_log::mark("saved servers read");
     // Friends has its own saved login too, and is no community in that list.
     if let Some((url, server_id, user)) = (!smoke_run).then(relay_only::saved_friends_login).flatten() {
         if own.is_none() {
@@ -1405,9 +1412,11 @@ pub(crate) fn run(
         }
         core.keep(&url, &server_id);
     }
+    crate::client_log::mark("friends login read");
     core.engine.set_saved(saved);
     core.engine.set_own(own, core.preferred.clone());
     prepare_startup(&core);
+    crate::client_log::mark("startup prepared");
     // The server on this PC takes some seconds to start and the core does one
     // thing at a time, so another server is opened first. A login on this
     // PC's own server needs it running.
@@ -1456,6 +1465,7 @@ pub(crate) fn run(
         core.keep_connected();
         restore_own_server(&core);
     }
+    crate::client_log::mark("bridge loop begins");
     let mut pace = Pace {
         last_save: now_ms(),
         unread_at: None,
@@ -1473,6 +1483,7 @@ pub(crate) fn run(
             Some(HostEvent::Quit) => break,
             Some(HostEvent::Wake) => direct_wake.consumed(),
             Some(event) => {
+                let _s = crate::client_log::span("bridge event", 15);
                 guarded("a request of the page", || core.event(event));
             }
             None => {}

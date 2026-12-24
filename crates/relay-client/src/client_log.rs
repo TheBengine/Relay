@@ -42,6 +42,24 @@ struct Log {
     repeats: u32,
 }
 
+static TRACE: Mutex<Vec<(u128, String)>> = Mutex::new(Vec::new());
+/// Trial only: how far the start is, in milliseconds since 1970.
+pub(crate) fn mark(text: impl Into<String>) {
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis());
+    if let Ok(mut trace) = TRACE.lock() { if trace.len() < 600 { trace.push((now, text.into())); } }
+}
+pub(crate) struct Span(&'static str, std::time::Instant, u128);
+pub(crate) fn span(name: &'static str, least: u128) -> Span { Span(name, std::time::Instant::now(), least) }
+impl Drop for Span { fn drop(&mut self) { let took = self.1.elapsed().as_millis(); if took >= self.2 { mark(format!("{} took {took}", self.0)); } } }
+pub(crate) fn write_marks() {
+    std::thread::spawn(|| { std::thread::sleep(std::time::Duration::from_secs(6));
+        if let (Some(log), Ok(trace)) = (LOG.get(), TRACE.lock()) {
+            let folder = log.lock().map(|l| l.folder.clone()).unwrap_or_default();
+            let text: String = trace.iter().map(|(at, what)| format!("{at} {what}\n")).collect();
+            let _ = fs::write(folder.join("trace.txt"), text);
+        } });
+}
+
 static LOG: OnceLock<Mutex<Log>> = OnceLock::new();
 static MARKED: AtomicBool = AtomicBool::new(false);
 static PAGE_UP: AtomicBool = AtomicBool::new(false);
