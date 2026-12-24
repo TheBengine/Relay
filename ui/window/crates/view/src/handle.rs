@@ -103,12 +103,13 @@ fn find(index: u32, age: u32) -> Option<Rc<dyn Any>> {
 
 #[cold]
 #[inline(never)]
+#[cfg_attr(not(debug_assertions), allow(unused_variables))]
 fn gone(what: &str, index: u32) -> ! {
     #[cfg(debug_assertions)]
     if let Some(owners) = ARENA.with(|arena| arena.borrow().slots[index as usize].owners.clone()) {
         panic!("a {what} was read long after its component was gone; the place had {owners:?}, the newest last");
     }
-    panic!("a {what} was read long after its component was gone (place {index})")
+    panic!("a {what} was read long after its component was gone")
 }
 
 /// Says in a debug build where the hook stands that a place belongs to; the last few are kept.
