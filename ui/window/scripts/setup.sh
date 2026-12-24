@@ -14,7 +14,7 @@
 set -euo pipefail
 export RW_HOME="${RW_HOME:-/tmp/rw/kit}"
 FROM="${RW_FROM:-/mnt/project-files}"
-PRESENT=main-28fea39e
+PRESENT=main-f09a9d5b
 mkdir -p "$RW_HOME"; cd "$RW_HOME"
 
 unpack() { # <name> <folder that shows it is there> [<folder of the kit>]

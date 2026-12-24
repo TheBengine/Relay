@@ -1,6 +1,6 @@
 # Keeping level with the present window
 
-**Ours is level with `main` at `28fea39e` (24 December 2026).** Fluxer itself is still at the commit in
+**Ours is level with `main` at `f09a9d5b` (24 December 2026).** Fluxer itself is still at the commit in
 `scripts/build-web-ui.sh` (`506ff4b1`); as long as that line does not change, only Relay's own changes have to be followed.
 
 ## Taking over what is new
@@ -9,9 +9,9 @@
 
    ```bash
    git fetch origin main
-   git log --oneline 28fea39e..origin/main -- ui ':!ui/window' scripts/build-web-ui.sh
-   git diff 28fea39e origin/main -- ui ':!ui/window' scripts/build-web-ui.sh
-   git log --oneline 28fea39e..origin/main -- crates/relay-client/src/fluxer_bridge crates/relay-fluxer-bridge
+   git log --oneline f09a9d5b..origin/main -- ui ':!ui/window' scripts/build-web-ui.sh
+   git diff f09a9d5b origin/main -- ui ':!ui/window' scripts/build-web-ui.sh
+   git log --oneline f09a9d5b..origin/main -- crates/relay-client/src/fluxer_bridge crates/relay-fluxer-bridge
    ```
 
    The last one is the program behind both windows. A new answer there can switch on something the window already
@@ -32,10 +32,21 @@
    Put them in a folder like `$RW_HOME`, with `web/` and `bin/` new and links to the rest of the old one.
 5. Compare the areas that changed, both windows drawn anew: `RW_HOME=<that folder> scripts/compare-live.sh composer/`.
    The saved pictures in `$RW_HOME/reference` are of 2.1.0 and do not know what came later.
-6. Merge `main` into the branch, and write the new commit at the top of this file.
+6. Give the others the new reference: `web/` and `bin/` as `.tar.xz` in parts, with `SHA256`, in
+   `/mnt/project-files/rust-window/kit/main-<commit>`, and that name as `PRESENT` in `scripts/setup.sh`.
+7. Merge `main` into the branch, and write the new commit at the top of this file.
 
 A change of Fluxer's commit is another matter: compare the two versions of `fluxer_app/src` and `packages/`, file by file,
 through the same `From …` lines, and make `css` and the texts anew from the new source.
+
+## The last comparison
+
+24 December 2026, all 17 areas (407 screens), both windows drawn live, the present one from `28fea39e` (up to `f09a9d5b`
+only the bridge changed): no real difference in the pictures. What the numbers show is time and chance, in both
+windows: the made-up people go offline after a while, invitation links are random, and the list on the left of the
+settings is scrolled by the test's own clicking. Known difference in what is sent: saving a voice channel (`STATUS.md`).
+Tried by hand in both with the same outcome: dragging channels within and between categories, who voted, who reacted,
+the reply mention preference across a reload.
 
 ## Since 2.1.0 (`a56ae383`)
 
@@ -48,4 +59,5 @@ through the same `From …` lines, and make `css` and the texts anew from the ne
 | `voice/018`, `voice/019`: the menus of a call set Relay's own devices, volumes and noise (PR 103, 105) | `area-calls/src/state/relay_{devices,call_audio}.rs` |
 | `RelayAudioSettings.ts`: read the settings again when something outside the page changed them | the same |
 | `RelayAudioSettings.ts`: the live meter of the microphone (PR 106) | the same |
+| Scrolling forward after a jump (PR 108), channels land where they are dropped, who reacted or voted, reply mention preference (PR 100, 101) | in the bridge; tried with ours |
 | Groups of friends load and send (PR 97), typing and reactions in encrypted chats | in the bridge, nothing to do in the window |
