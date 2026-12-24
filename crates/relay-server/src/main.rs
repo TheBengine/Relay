@@ -700,6 +700,7 @@ async fn run(mut options: Options) -> Result<(), Box<dyn std::error::Error>> {
             )
             .collect(),
         gifs: relay_server::GifProxy::from_env(),
+        turn: relay_server::TurnAccess::from_env()?,
         ..Default::default()
     };
     let secret = prepared_control.take().map(|token| token.to_string()).unwrap_or_else(||
@@ -974,14 +975,15 @@ async fn run(mut options: Options) -> Result<(), Box<dyn std::error::Error>> {
             result = async {
                 loop {
                     tokio::time::sleep(std::time::Duration::from_secs(1)).await;
-                    if !matches!(child.try_wait(), Ok(None)) {
+                    child.offer_turn(&state).await;
+                    if !matches!(child.process.try_wait(), Ok(None)) {
                         break Err(std::io::Error::other("Iroh helper stopped"));
                     }
                 }
             } => result,
         };
-        drop(child.stdin.take());
-        let _ = tokio::time::timeout(std::time::Duration::from_secs(4), child.wait()).await;
+        drop(child.process.stdin.take());
+        let _ = tokio::time::timeout(std::time::Duration::from_secs(4), child.process.wait()).await;
         result
     } else { serving.await };
     state.request_shutdown();

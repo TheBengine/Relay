@@ -197,6 +197,8 @@ jobs:
       # and does the voice get through where none is possible?
       - name: Two homes reach each other
         run: |
+          sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends coturn
+          sudo systemctl disable --now coturn || true
           cargo build --locked --manifest-path iroh-helper/Cargo.toml --example two_homes
           sudo python3 scripts/test-two-homes.py --program iroh-helper/target/debug/examples/two_homes
       - name: Updater, protocol and encryption tests

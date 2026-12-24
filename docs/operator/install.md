@@ -18,6 +18,8 @@ Edit `.env`:
 | `RELAY_DOMAIN`, `RELAY_ALLOWED_HOSTS` | Your DNS name, if friends connect by name |
 | `RELAY_AUTO_BACKUP_HOURS`, `RELAY_AUTO_BACKUP_KEEP` | Snapshot interval (0 turns it off) and how many to keep |
 | `RELAY_GIPHY_API_KEY` | Optional GIF search through the server |
+| `RELAY_TURN_KEY_ID`, `RELAY_TURN_KEY_TOKEN` | Optional key for Cloudflare's TURN service, see [When no direct connection is possible](#when-no-direct-connection-is-possible) |
+| `RELAY_TURN_MONTHLY_GB` | Relay stops using TURN after this many GB in a month (900) |
 | `RELAY_UPDATE_CHECK` | `1` checks GitHub once a day for a newer release |
 
 Start it:
@@ -56,6 +58,23 @@ systemctl status relay-server
 
 Optional settings such as `RELAY_ALLOWED_HOSTS` or `RELAY_GIPHY_API_KEY` go in
 `/etc/relay/relay.env`, one `NAME=value` per line.
+
+## When no direct connection is possible
+
+Some providers let nothing through between their own customers. Friends then
+stay on iroh's free relay, which carries about 0.5 Mbit/s: enough for voice, too
+little for a smooth screen share. A TURN server lends the host an outside address
+that both homes can reach. Relay asks for one only after a friend has been
+without a direct path for a few seconds, and gives it back when nobody uses it.
+Voice, pictures and messages stay encrypted end to end; the operator of the TURN
+server sees addresses, times and amounts.
+
+Relay uses Cloudflare Realtime TURN. Its first 1,000 GB a month are free, and
+what comes after is billed. Relay counts what it uses and stops at
+`RELAY_TURN_MONTHLY_GB`. The count comes from the hosts themselves, so set it
+below the free amount, and share the amount out if several servers use one key.
+Without a key nothing changes. A server that signs people in also hands short-lived
+access, never the key itself, to its signed-in members who host from their own PC.
 
 ## Camera and screen sharing
 

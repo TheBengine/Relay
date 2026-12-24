@@ -124,6 +124,13 @@ struct MeshKeep {
     endpoint_ids: Vec<String>,
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct TurnInput {
+    /// None: do not use one, and give back what is borrowed.
+    server: Option<crate::turn::Server>,
+}
+
 fn default_media_port() -> u16 {
     7882
 }
@@ -498,6 +505,34 @@ impl Control {
                         "The account-free route could not start",
                     ),
                 }
+            }
+            // Whether a friend is stuck on iroh's relay without a TURN server to
+            // ask, and what went through one. Relay fetches the sign-in for it.
+            (Method::GET, "/turn-status") => {
+                let host = self.host.lock().await;
+                let turn = host.as_ref().and_then(|host| host.service.turn());
+                json(
+                    StatusCode::OK,
+                    &serde_json::json!({
+                        "missing":turn.is_some_and(crate::turn::Turn::missing),
+                        "bytes":turn.map_or(0, crate::turn::Turn::bytes),
+                    }),
+                )
+            }
+            (Method::POST, "/turn-server") => {
+                let input: TurnInput = match body(request).await {
+                    Ok(v) => v,
+                    Err(r) => return r,
+                };
+                if input.server.as_ref().is_some_and(|server| !server.valid()) {
+                    return error(StatusCode::BAD_REQUEST, "A valid TURN server is required");
+                }
+                let host = self.host.lock().await;
+                let Some(turn) = host.as_ref().and_then(|host| host.service.turn()) else {
+                    return error(StatusCode::CONFLICT, "This helper does not host a community");
+                };
+                turn.set_server(input.server);
+                json(StatusCode::OK, &serde_json::json!({"accepted":true}))
             }
             (Method::POST, "/unhost-owned") => {
                 let input: OwnedChange = match body(request).await {

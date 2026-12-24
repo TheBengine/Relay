@@ -92,7 +92,7 @@ struct Route {
 impl Client {
     pub async fn new(network: Network) -> Result<Self> {
         Ok(Self {
-            endpoint: crate::bind(&network, None, false).await?,
+            endpoint: crate::bind(&network, None, false, None).await?,
             routes: Mutex::new(HashMap::new()),
         })
     }

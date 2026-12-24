@@ -14,7 +14,10 @@ What it catches: a change to iroh or its settings after which friends no longer
 get a direct connection, or lose the call where no direct one is possible. What
 it does not: real routers, Windows, and iroh's own public relays.
 
-Needs root, iproute2 and iptables. Everything lives in network namespaces with
+Some cases add a TURN server (coturn), which lends the host an outside address
+when the provider lets nothing through between its own customers.
+
+Needs root, iproute2, iptables and coturn. Everything lives in network namespaces with
 names that start with "relayhome" and is removed at the end.
 """
 from __future__ import annotations
@@ -89,7 +92,7 @@ def put_up(answers: str, blocked: str) -> None:
             '-A FORWARD -i wan -j DROP',
             '-A INPUT -i wan -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT',
         ]
-        if blocked == 'udp':
+        if blocked == 'udp' or blocked == f'{home}-udp':
             rules.insert(0, '-A FORWARD -i lan -p udp -j DROP')
         if answers != home:  # one that "answers" tells strangers that nobody is there
             rules.append('-A INPUT -i wan -j DROP')
@@ -108,11 +111,18 @@ def wait_ready(child: subprocess.Popen, log: pathlib.Path, name: str) -> None:
         time.sleep(.05)
 
 
-def try_once(program: pathlib.Path, seconds: int, rate: int | None) -> dict:
+def try_once(program: pathlib.Path, seconds: int, rate: int | None, turn: bool) -> dict:
     with tempfile.TemporaryDirectory() as folder:
         children = []
         try:
-            for net, role, more in (('internet', 'relay', [str(rate)] if rate else []), ('host', 'host', [])):
+            if turn:
+                children.append(subprocess.Popen(inside(
+                    'internet', 'turnserver', '-n', '--listening-ip', RELAY, '--relay-ip', RELAY, '--lt-cred-mech', '--user', 'relay:homes',
+                    '--realm', 'two-homes', '--no-cli', '--no-tls', '--no-dtls', '--log-file', 'stdout', '--simple-log',
+                    '--pidfile', f'{folder}/turn.pid', '--userdb', f'{folder}/turndb'),
+                    stdout=open(f'{folder}/turn.log', 'w'), stderr=subprocess.STDOUT, env=ENVIRONMENT))
+            for net, role, more in (('internet', 'relay', [str(rate)] if rate else []),
+                                    ('host', 'host', [f'{RELAY}:3478'] if turn else [])):
                 log = pathlib.Path(folder) / f'{role}.log'
                 with open(log, 'w') as out:
                     children.append(subprocess.Popen(inside(net, str(program), role, RELAY, *more), stdout=out, stderr=out,
@@ -130,13 +140,15 @@ def try_once(program: pathlib.Path, seconds: int, rate: int | None) -> dict:
 
 
 # Name, whose router answers strangers, what is blocked, bytes a second through
-# the relay, and the way the voice must take.
+# the relay, and the way the voice must take: 'turn' is through a TURN server.
 CASES = (
     ('two ordinary routers', '', '', None, 'direct'),
     ("the friend's router answers strangers", 'friend', '', None, 'direct'),
     # Stays on the relay today. A change that makes it direct is welcome.
     ("the host's router answers strangers", 'host', '', None, 'either'),
     ('one provider that lets nothing through between its customers', '', 'between', 60_000, 'relay'),
+    ('the same provider, and a TURN server lends the host an address', '', 'between', 60_000, 'turn'),
+    ('a TURN server, and the friend has no UDP', '', 'friend-udp', 60_000, 'relay'),
     ('no UDP out of either home', '', 'udp', 60_000, 'relay'),
 )
 
@@ -146,6 +158,11 @@ def judge(result: dict, expected: str) -> str | None:
         return 'too much of the voice was lost'
     if expected == 'direct' and result['direct_s'] is None:
         return 'there was no direct connection'
+    if expected == 'turn':
+        if result['direct_s'] is None:
+            return 'the way through the TURN server was not found'
+        if (result['pictures_kbit'] or 0) < 5_000:
+            return 'pictures are as slow as through the relay'
     if expected == 'relay' and result['direct_s'] is not None:
         return 'these homes cannot have a direct connection; the test itself is wrong'
     # Direct is 4 times the delay of one line; through the relay it is 8 times.
@@ -157,6 +174,7 @@ def judge(result: dict, expected: str) -> str | None:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--program', type=pathlib.Path, required=True)
+    parser.add_argument('--only', default='', help='only the cases with this in their name')
     parser.add_argument('--seconds', type=int, default=5)
     args = parser.parse_args()
     if os.geteuid():
@@ -167,11 +185,13 @@ def main() -> int:
         print('This kernel cannot delay packets (sch_netem), so the lines are quicker than real ones.')
     failed = 0
     for name, answers, blocked, rate, expected in CASES:
+        if args.only not in name:
+            continue
         take_down()
         try:
             put_up(answers, blocked)
             for attempt in (1, 2):
-                result = try_once(args.program.resolve(), args.seconds, rate)
+                result = try_once(args.program.resolve(), 14 if expected == 'turn' or 'TURN' in name else args.seconds, rate, 'TURN' in name)
                 problem = judge(result, expected)
                 if problem is None:
                     break
@@ -182,7 +202,7 @@ def main() -> int:
         way = f'direct after {result["direct_s"]:.1f} s' if result['direct_s'] is not None else 'through the relay'
         trip = result['round_trip_ms']
         print(f'{"FAIL" if problem else "ok  "}  {name}: {way}, {result["came_back"]} of {result["sent"]} packets back, '
-              f'{trip:.0f} ms there and back' if trip is not None else f'FAIL  {name}: nothing came back', flush=True)
+              f'{trip:.0f} ms there and back, pictures {result["pictures_kbit"] or 0:.0f} kbit/s' if trip is not None else f'FAIL  {name}: nothing came back', flush=True)
     return 1 if failed else 0
 
 

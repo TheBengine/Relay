@@ -956,7 +956,26 @@ fn host_bound(peer_port:u16,ingress_token:&str,server_id:&str,transport:Option<H
         Ok((saved,pending.binding.clone(),pending.generation))
     })?;
     register(&saved.0);
+    crate::turn_access::hosting();
     Ok(saved)
+}
+
+/// What the helper says about friends who are stuck, with the helper's
+/// generation. None while this PC does not host.
+pub(crate) fn turn_status<T: for<'de> Deserialize<'de>>() -> Option<(String, T)> {
+    LIVENESS.hosted()?;
+    let (control, token) = with_helper(false, |helper| Ok((helper.control.clone(), helper.token.clone()))).ok()?;
+    let status = api_at(&control, &token, "/turn-status", None, Duration::from_secs(2)).ok()?;
+    Some((digest(token.as_bytes()).iter().map(|b| format!("{b:02x}")).collect(), status))
+}
+
+pub(crate) fn set_turn_server(generation: &str, server: Option<&relay_protocol::TurnServer>) -> Result<(), String> {
+    let (control, token) = with_helper(false, |helper| Ok((helper.control.clone(), helper.token.clone())))?;
+    let current: String = digest(token.as_bytes()).iter().map(|b| format!("{b:02x}")).collect();
+    if current != generation {
+        return Err("The private connection changed.".into());
+    }
+    api_at::<serde_json::Value>(&control, &token, "/turn-server", Some(serde_json::json!({"server":server})), Duration::from_secs(2)).map(|_| ())
 }
 
 pub(crate) struct HostLease { binding:HostBinding,generation:[u8;32] }

@@ -40,7 +40,8 @@ pub fn of(connection: &Connection) -> PathInfo {
         .paths()
         .iter()
         .find(|path| path.is_selected())
-        .map(|path| classify(path.is_relay(), path.is_ip(), Some(path.rtt())))
+        // What is neither goes through a TURN server (`turn`), so it is not direct.
+        .map(|path| classify(!path.is_ip(), path.is_ip(), Some(path.rtt())))
         .unwrap_or_else(unknown)
 }
 

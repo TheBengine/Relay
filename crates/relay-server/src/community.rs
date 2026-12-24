@@ -32,6 +32,8 @@ pub struct ServerConfig {
     pub local_control_token: Option<String>,
     /// Online GIF search through this server (RELAY_GIPHY_API_KEY).
     pub gifs: Option<crate::gifs::GifProxy>,
+    /// A way for hosts whose friends cannot reach them (RELAY_TURN_KEY_ID).
+    pub turn: Option<crate::turn::TurnAccess>,
 }
 impl Default for ServerConfig {
     fn default() -> Self {
@@ -45,6 +47,7 @@ impl Default for ServerConfig {
             rtc: None,
             local_control_token: None,
             gifs: None,
+            turn: None,
         }
     }
 }
