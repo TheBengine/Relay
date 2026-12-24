@@ -1,0 +1,27 @@
+{
+ "about": "The size of the program (41372195) against the same source before it",
+ "builds": [
+  {
+   "name": "before",
+   "commit": "5a904270471715215c1c4c297083cde2de5b44f0"
+  },
+  {
+   "name": "smaller",
+   "commit": "4137219529481780d0e7a3d54687ce7c2710b9e3"
+  }
+ ],
+ "measure": [
+  {
+   "relay": "2.1.1",
+   "window": "present"
+  },
+  {
+   "relay": "2.1.1",
+   "window": "before"
+  },
+  {
+   "relay": "2.1.1",
+   "window": "smaller"
+  }
+ ]
+}
