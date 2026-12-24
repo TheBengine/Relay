@@ -846,9 +846,16 @@ fn run(core: &mut Core, plan: Plan) -> Outcome {
                 Ok(ids) => ids,
                 Err(response) => return Outcome::Now(response),
             };
-            let Some(origin) = origin(core, &conversation.server_id) else {
+            // The page shows a server from its own memory before that server
+            // has answered in this run. A message written then waits for it.
+            let origin = origin(core, &conversation.server_id);
+            let expected = core.server_url(&conversation.server_id).is_some_and(|url| {
+                core.keeper().knows(url)
+                    && core.keeper().problem(url) != Some(&super::keeper::Problem::SignIn)
+            });
+            if origin.is_none() && !expected {
                 return Outcome::Now(not_connected());
-            };
+            }
             let client_id = if nonce.is_empty() {
                 uuid::Uuid::new_v4().to_string()
             } else {
@@ -870,6 +877,7 @@ fn run(core: &mut Core, plan: Plan) -> Outcome {
             queue_send(
                 core,
                 outbox::Draft {
+                    server_id: conversation.server_id.clone(),
                     origin,
                     target: target_of(&conversation),
                     content,
@@ -4366,9 +4374,9 @@ fn send_outbox(core: &mut Core) {
                 .is_none_or(|url| core.keeper().problem(url).is_some());
             // Sending in another community than the one in use switches to
             // it, which would end a call.
-            !away
-                && (core.active_server() == Some(server_id)
-                    || in_call.as_deref().is_none_or(|call| call == server_id))
+            let free = core.active_server() == Some(server_id)
+                || in_call.as_deref().is_none_or(|call| call == server_id);
+            origin(core, server_id).filter(|_| !away && free)
         })
     });
     for (origin, target, command) in due {
@@ -4941,17 +4949,38 @@ mod live_tests {
     }
 
     #[test]
+    fn a_message_written_before_its_server_has_answered_waits_for_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut core = core(dir.path());
+        let scope = Scope { server_id: SERVER, own_user_id: "me", now_ms: 1 };
+        let channel = scope.channel_id(core.ids(), "room");
+        let request = Request {
+            method: "POST".into(),
+            path: format!("/channels/{channel}/messages"),
+            query: Vec::new(),
+            raw: Default::default(),
+            body: json!({"content": "early", "nonce": "client-1"}),
+        };
+        let server = core.engine().remove_server(SERVER).unwrap();
+        // Nobody is signed in there: nothing to wait for.
+        assert!(matches!(rest(&mut core, &request), Some(Outcome::Now(answer)) if answer.status >= 400));
+        core.keep("https://server.example", SERVER);
+        assert!(matches!(rest(&mut core, &request), Some(Outcome::Later(_))));
+        let due = |core: &Core| state(|s| s.outbox.due(u64::MAX, |id| origin(core, id)).len());
+        assert_eq!(due(&core), 0);
+        core.engine().set_server(server);
+        assert_eq!(due(&core), 1);
+    }
+
+    #[test]
     fn a_message_written_while_mine_was_sent_is_shown() {
         let dir = tempfile::tempdir().unwrap();
         let mut core = core(dir.path());
         page_opens_room(&mut core, &[row(9, "friend"), row(10, "me")]);
         let ticket = core.defer();
         let draft = outbox::Draft {
-            origin: CommandOrigin {
-                url: "https://server.example".into(),
-                server_id: SERVER.into(),
-                user_id: "me".into(),
-            },
+            server_id: SERVER.into(),
+            origin: origin(&core, SERVER),
             target: room(),
             content: "line 12".into(),
             attachment_ids: Vec::new(),
@@ -4961,7 +4990,7 @@ mod live_tests {
         };
         state(|s| {
             s.outbox.push(draft, ticket, 0);
-            assert_eq!(s.outbox.due(0, |_| true).len(), 1);
+            assert_eq!(s.outbox.due(0, |_| origin(&core, SERVER)).len(), 1);
             s.waiting.insert(2, Waiting::SendLookup { server_id: SERVER.into() });
         });
         // Reading my message back finds the friend's, which the page has not

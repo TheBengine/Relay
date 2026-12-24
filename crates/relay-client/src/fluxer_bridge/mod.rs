@@ -294,6 +294,9 @@ pub(crate) struct Core {
     offline_ready: bool,
     /// Not before this time: putting another server in use after a failure.
     activate_at: u64,
+    /// The server on this PC starts once the one that was open last is in use,
+    /// or at this time. Relay's core does nothing else while it starts.
+    own_waits_until: Option<u64>,
     sinks: HashMap<Conn, Box<dyn Fn(WsOut) + Send>>,
     waiting: HashMap<Ticket, Box<dyn FnOnce(HttpReply) + Send>>,
     next_request: u64,
@@ -302,6 +305,9 @@ pub(crate) struct Core {
     /// failing is not started again and again.
     revived: Vec<std::time::Instant>,
 }
+
+/// How long the server on this PC lets another one go first at a start.
+const OWN_SERVER_PAUSE_MS: u64 = 2_500;
 
 /// How often the connection worker may be replaced, and within how long.
 const REVIVE_LIMIT: (usize, Duration) = (3, Duration::from_secs(600));
@@ -545,7 +551,9 @@ impl Core {
         if self.active.is_none()
             && self.switching.is_none()
             && now >= self.activate_at
-            && (self.greeting.is_some() || self.engine.connections().next().is_some())
+            && (self.greeting.is_some()
+                || self.own_waits_until.is_some()
+                || self.engine.connections().next().is_some())
         {
             // The server that was open last gets its first answer first.
             let preferred_pending = self
@@ -569,6 +577,14 @@ impl Core {
                     self.activate_at = now + 60_000;
                     self.load(&server_id);
                 }
+            }
+        }
+        if let Some(limit) = self.own_waits_until {
+            let settled = self.active.is_some()
+                || self.switching.is_none() && !self.keeper.others_pending();
+            if settled || now >= limit {
+                self.own_waits_until = None;
+                restore_own_server(self);
             }
         }
         self.greet();
@@ -985,7 +1001,11 @@ impl Core {
                 self.finish_switch(&bootstrap.server_id);
             }
             Update::Error(error) => log_line!("bridge", "{error}"),
-            Update::LocalHostFailed(error) => log_line!("server", "{error}"),
+            Update::LocalRestored { .. } => self.keeper.own_started(now_ms()),
+            Update::LocalHostFailed(error) => {
+                self.keeper.own_starts(false);
+                log_line!("server", "{error}")
+            }
             Update::RequestFailed { request_id, error } => {
                 log_line!("bridge", "request {request_id} failed: {error}")
             }
@@ -1088,6 +1108,7 @@ impl Core {
             greeting: None,
             offline_ready: false,
             activate_at: 0,
+            own_waits_until: None,
             sinks: HashMap::new(),
             waiting: HashMap::new(),
             next_request: 1 << 40,
@@ -1236,7 +1257,7 @@ fn prepare_startup(core: &Core) {
 }
 
 /// Starts the server this PC hosts again, if it hosts one.
-fn restore_own_server(core: &Core) {
+fn restore_own_server(core: &mut Core) {
     let communities: Vec<crate::community::SavedCommunity> =
         media::prefs_get("communities").unwrap_or_default();
     match crate::handover_runtime::remembered() {
@@ -1262,6 +1283,8 @@ fn restore_own_server(core: &Core) {
                         expected,
                     }) {
                         log_line!("bridge", "could not restart this PC's server: {error}");
+                    } else {
+                        core.keeper.own_starts(true);
                     }
                 }
             }
@@ -1360,6 +1383,7 @@ pub(crate) fn run(
         greeting: None,
         offline_ready: false,
         activate_at: 0,
+        own_waits_until: None,
         sinks: HashMap::new(),
         waiting: HashMap::new(),
         next_request: 1 << 40,
@@ -1413,7 +1437,7 @@ pub(crate) fn run(
     // PC's own server needs it running.
     let own_first = matches!(&start, Start::Resume { url, .. } if crate::local_host::is_local_url(url));
     if own_first {
-        restore_own_server(&core);
+        restore_own_server(&mut core);
     }
     let started = match start {
         // An address saved before server ids were kept is not in the list
@@ -1453,8 +1477,8 @@ pub(crate) fn run(
         log_line!("bridge", "could not start the saved session: {error}");
     }
     if !own_first && !smoke_run {
+        core.own_waits_until = Some(now_ms() + OWN_SERVER_PAUSE_MS);
         core.keep_connected();
-        restore_own_server(&core);
     }
     let mut pace = Pace {
         last_save: now_ms(),

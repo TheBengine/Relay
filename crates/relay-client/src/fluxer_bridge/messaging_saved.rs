@@ -600,7 +600,8 @@ fn finish(core: &mut Core, group: u64) {
     super::queue_send(
         core,
         super::outbox::Draft {
-            origin,
+            server_id: origin.server_id.clone(),
+            origin: Some(origin),
             target: sending.target,
             content: sending.content,
             attachment_ids,
