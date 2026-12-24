@@ -53,7 +53,7 @@ mod panels;
 #[path = "relay_only_settings.rs"]
 pub(super) mod settings;
 #[path = "relay_only_sounds.rs"]
-mod sounds;
+pub(super) mod sounds;
 #[path = "relay_only_squads.rs"]
 mod squads;
 #[path = "relay_only_storage.rs"]

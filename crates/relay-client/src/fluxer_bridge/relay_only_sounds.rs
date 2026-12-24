@@ -15,6 +15,7 @@ use serde_json::{json, Value};
 use std::cell::RefCell;
 use std::path::PathBuf;
 use std::sync::mpsc;
+use std::time::{Duration, Instant};
 
 #[derive(Default)]
 struct Library {
@@ -35,7 +36,8 @@ thread_local! {
 const GROUPS: &[(&str, &[AudioCue])] = &[
     ("Messages", &[AudioCue::Message]),
     ("Calls", &[AudioCue::Ring, AudioCue::Ringback, AudioCue::CallEnd]),
-    ("Voice Channels", &[AudioCue::Join, AudioCue::Leave]),
+    ("Voice Channels", &[AudioCue::Join, AudioCue::Leave, AudioCue::Moved]),
+    ("Screen Sharing", &[AudioCue::StreamStarted, AudioCue::StreamStopped, AudioCue::ViewerJoin, AudioCue::ViewerLeave]),
     ("Microphone & Headphones", &[AudioCue::Mute, AudioCue::Unmute, AudioCue::Deafen, AudioCue::Undeafen]),
 ];
 
@@ -221,23 +223,100 @@ fn import(core: &mut Core, params: &Value) -> Result<Value, ApiError> {
 // ---- sounds the page asks for (R36, Fluxer patch 007) ---------------------------
 
 /// The Relay cue for a Fluxer sound. The voice area plays mute, deafen, other
-/// people joining or leaving the room and the end of a call from call events,
-/// so those stay silent here; Relay has no camera, screen or viewer sounds.
+/// people joining or leaving the room, changing rooms and the end of a call
+/// from call events, so those stay silent here; Relay has no camera sounds.
 fn cue_for(sound: &str) -> Option<AudioCue> {
     match sound {
         "message" | "direct-message" | "same-channel-message" => Some(AudioCue::Message),
         "incoming-ring" => Some(AudioCue::Ring),
+        "screen-share-start" => Some(AudioCue::StreamStarted),
+        "screen-share-stop" => Some(AudioCue::StreamStopped),
+        "viewer-join" => Some(AudioCue::ViewerJoin),
+        "viewer-leave" => Some(AudioCue::ViewerLeave),
         _ => None,
     }
 }
 
-/// As the classic call alerts: the ring repeats every 3 s, at most 45 s.
-const RING_EVERY: std::time::Duration = std::time::Duration::from_secs(3);
-const RING_LIMIT: std::time::Duration = std::time::Duration::from_secs(45);
+/// A ring repeats as soon as it has been heard to its end, and at least this
+/// far apart, for at most 45 s.
+const RING_EVERY: Duration = Duration::from_secs(3);
+const RING_LIMIT: Duration = Duration::from_secs(45);
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Ringing {
+    cue: AudioCue,
+    started: Instant,
+    next: Instant,
+}
+
+/// What a ring does now.
+#[derive(Debug, PartialEq)]
+enum RingStep {
+    Wait,
+    Play,
+    /// It has rung long enough.
+    Over,
+}
+
+impl Ringing {
+    fn new(cue: AudioCue, now: Instant) -> Self {
+        Self { cue, started: now, next: now }
+    }
+
+    fn step(&mut self, now: Instant, settings: &AudioSettings) -> RingStep {
+        if now.saturating_duration_since(self.started) >= RING_LIMIT {
+            return RingStep::Over;
+        }
+        if now < self.next {
+            return RingStep::Wait;
+        }
+        self.next = now + sound_customization::repeat_interval(self.cue, settings, RING_EVERY);
+        RingStep::Play
+    }
+}
 
 thread_local! {
-    /// A looping ring: (started, last played).
-    static RINGING: std::cell::Cell<Option<(std::time::Instant, std::time::Instant)>> = const { std::cell::Cell::new(None) };
+    /// The ring being heard: someone calls us, or we wait for an answer.
+    static RINGING: std::cell::Cell<Option<Ringing>> = const { std::cell::Cell::new(None) };
+}
+
+fn ring_audio() -> Option<crate::media::CallAlertAudio> {
+    media::with_engine(|engine| engine.call_alert_audio()).and_then(|audio| audio).ok().map(crate::media::CallAlertAudio::even_if_deafened)
+}
+
+/// Starts a ring unless it already runs. Someone calling us goes before our
+/// own call.
+fn start_ring(core: &Core, cue: AudioCue) {
+    let current = RINGING.with(std::cell::Cell::get);
+    if current.is_some_and(|ring| ring.cue == cue || ring.cue == AudioCue::Ring) {
+        return;
+    }
+    if let Some(ring) = current {
+        stop_ring(ring.cue);
+    }
+    RINGING.with(|r| r.set(Some(Ringing::new(cue, Instant::now()))));
+    ring_tick(core);
+}
+
+/// Silences the ring at once: a call that was answered must not go on ringing
+/// for the rest of the recording.
+fn stop_ring(cue: AudioCue) {
+    if RINGING.with(std::cell::Cell::get).is_some_and(|ring| ring.cue == cue) {
+        RINGING.with(|r| r.set(None));
+        if let Some(audio) = ring_audio() {
+            audio.stop();
+        }
+    }
+}
+
+/// Our own call rings until it is answered, declined or given up (called on
+/// every turn by the voice area).
+pub(in crate::fluxer_bridge) fn ring_back(core: &Core, calling: bool) {
+    if calling {
+        start_ring(core, AudioCue::Ringback);
+    } else {
+        stop_ring(AudioCue::Ringback);
+    }
 }
 
 fn play(core: &mut Core, params: &Value) -> Result<Value, ApiError> {
@@ -247,12 +326,8 @@ fn play(core: &mut Core, params: &Value) -> Result<Value, ApiError> {
         return Ok(json!({ "played": false }));
     };
     if looping && cue == AudioCue::Ring {
-        let now = std::time::Instant::now();
-        if RINGING.with(std::cell::Cell::get).is_some() {
-            return Ok(json!({ "played": true }));
-        }
-        RINGING.with(|r| r.set(Some((now, now))));
-        core.repaint_context().request_repaint_after(RING_EVERY);
+        start_ring(core, cue);
+        return Ok(json!({ "played": true }));
     }
     // A new engine gets the person's own sounds before its first cue.
     let ready = LIBRARY.with(|library| library.borrow().engine_ready);
@@ -272,24 +347,37 @@ fn play(core: &mut Core, params: &Value) -> Result<Value, ApiError> {
 fn stop(_: &mut Core, params: &Value) -> Result<Value, ApiError> {
     let sound = params.get("sound").and_then(Value::as_str);
     if sound.is_none() || sound == Some("incoming-ring") {
-        RINGING.with(|r| r.set(None));
+        stop_ring(AudioCue::Ring);
     }
     Ok(json!({}))
 }
 
 fn ring_tick(core: &Core) {
-    let Some((started, last)) = RINGING.with(std::cell::Cell::get) else {
+    let Some(mut ring) = RINGING.with(std::cell::Cell::get) else {
         return;
     };
-    if started.elapsed() >= RING_LIMIT {
-        RINGING.with(|r| r.set(None));
+    let now = Instant::now();
+    if now < ring.next {
+        core.repaint_context().request_repaint_after(ring.next - now);
         return;
     }
-    if last.elapsed() >= RING_EVERY {
-        RINGING.with(|r| r.set(Some((started, std::time::Instant::now()))));
-        let _ = media::if_engine(|engine| engine.play_tone(AudioCue::Ring));
+    let settings = hydrated(core);
+    match ring.step(now, &settings) {
+        RingStep::Wait => {}
+        RingStep::Play => {
+            if let Some(audio) = ring_audio() {
+                audio.play(ring.cue, settings);
+            }
+        }
+        // Our own call may wait on in silence; it must not start over.
+        RingStep::Over if ring.cue == AudioCue::Ringback => ring.next = now + Duration::from_secs(3600),
+        RingStep::Over => {
+            RINGING.with(|r| r.set(None));
+            return;
+        }
     }
-    core.repaint_context().request_repaint_after(RING_EVERY);
+    RINGING.with(|r| r.set(Some(ring)));
+    core.repaint_context().request_repaint_after(ring.next.saturating_duration_since(now));
 }
 
 pub(super) fn tick(core: &mut Core) {
@@ -427,6 +515,21 @@ mod tests {
             assert_eq!(cue_for(voice), None, "{voice} is played from call events");
         }
         assert_eq!(cue_for("camera-on"), None);
+        assert_eq!(cue_for("screen-share-start"), Some(AudioCue::StreamStarted));
+        assert_eq!(cue_for("screen-share-stop"), Some(AudioCue::StreamStopped));
+        assert_eq!(cue_for("viewer-join"), Some(AudioCue::ViewerJoin));
+        assert_eq!(cue_for("viewer-leave"), Some(AudioCue::ViewerLeave));
+    }
+
+    #[test]
+    fn a_ring_is_heard_to_its_end_before_it_repeats_and_gives_up() {
+        let settings = AudioSettings::default();
+        let start = Instant::now();
+        let mut ring = Ringing::new(AudioCue::Ring, start);
+        assert_eq!(ring.step(start, &settings), RingStep::Play);
+        assert_eq!(ring.step(start + Duration::from_millis(4_800), &settings), RingStep::Wait);
+        assert_eq!(ring.step(start + Duration::from_millis(4_950), &settings), RingStep::Play);
+        assert_eq!(ring.step(start + RING_LIMIT, &settings), RingStep::Over);
     }
 
     #[test]

@@ -23,6 +23,8 @@ pub enum Cue {
     Deafen,
     Undeafen,
     CallEnd,
+    /// Straight from one room into another.
+    Moved,
 }
 
 /// What Fluxer's camera button or screen share picker asked for.
@@ -387,6 +389,11 @@ impl<E: CallEngine> CallController<E> {
             .map(|ringing| (ringing.server_id.as_str(), ringing.peer.as_str()))
     }
 
+    /// We placed a private call and it is not answered yet.
+    pub fn calling(&self) -> bool {
+        self.ringing.as_ref().is_some_and(|ringing| ringing.ours)
+    }
+
     /// In a call, also while it is being joined again.
     fn seated(&self) -> bool {
         self.channel.is_some() || self.rejoin.is_some()
@@ -588,7 +595,7 @@ impl<E: CallEngine> CallController<E> {
         }
         self.stop_media();
         if connected {
-            self.engine.play(Cue::CallEnd);
+            self.engine.play(Cue::Moved);
         }
         if was_in_room {
             out.push(Out::Net(NetOut::Leave));

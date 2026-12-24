@@ -13,6 +13,8 @@ mod game_activity;
 mod handover_work;
 #[path = "network_host_resume.rs"]
 mod host_resume;
+#[path = "network_preload.rs"]
+mod preload;
 #[path = "network_reopen.rs"]
 mod reopen;
 pub use reopen::Reopen;
@@ -558,6 +560,12 @@ pub enum Command {
         url: String,
         expected_server_id: Option<String>,
     },
+    /// Read a conversation's newest page ahead of time, in any connected
+    /// community. Answered with `Update::Preloaded`.
+    Preload {
+        origin: CommandOrigin,
+        target: Target,
+    },
     /// Reopen a saved login in the background, next to the community in use.
     /// Answered with `Update::Reopened`.
     Reopen {
@@ -1090,6 +1098,13 @@ pub enum Update {
         url: String,
         status: ConnectionStatus,
     },
+    /// Answer to `Command::Preload`. `None` when the page could not be read
+    /// ahead of time; opening the conversation reads it as always.
+    Preloaded {
+        origin: CommandOrigin,
+        target: Target,
+        page: Option<HistoryPage>,
+    },
     /// How `Command::Reopen` ended.
     Reopened {
         url: String,
@@ -1316,6 +1331,7 @@ impl Network {
                 worker.poll_history_transfer();
                 worker.poll_host_resume();
                 worker.poll_reopened();
+                worker.poll_preloaded();
                 worker.poll_handover();
                 worker.poll_host_locator();
                 worker.poll_chat_media_results();
@@ -1458,6 +1474,8 @@ struct Worker {
     background_pending: std::collections::VecDeque<background_crypto::Pending>,
     reopened: idle::Sender<reopen::Reopened>,
     reopened_results: mpsc::Receiver<reopen::Reopened>,
+    preloaded: idle::Sender<preload::Preloaded>,
+    preloaded_results: mpsc::Receiver<preload::Preloaded>,
     status: Option<ConnectionStatus>,
     remember_session: bool,
     /// Plain-HTTP addresses the person accepted; nothing else may receive a
@@ -2176,6 +2194,8 @@ impl Worker {
         let background_completed = idle::Sender::new(background_completed, wake.clone());
         let (reopened, reopened_results) = mpsc::sync_channel(16);
         let reopened = idle::Sender::new(reopened, wake.clone());
+        let (preloaded, preloaded_results) = mpsc::sync_channel(4);
+        let preloaded = idle::Sender::new(preloaded, wake.clone());
         let chat_media_epoch = Arc::new(AtomicU64::new(0));
         let capture_epochs = [Arc::new(AtomicU64::new(0)), Arc::new(AtomicU64::new(0))];
         let live = LiveTransport {
@@ -2251,6 +2271,8 @@ impl Worker {
             background_pending: std::collections::VecDeque::new(),
             reopened,
             reopened_results,
+            preloaded,
+            preloaded_results,
             status: None,
             remember_session: false,
             unencrypted_ok: HashSet::new(),
@@ -2604,6 +2626,10 @@ impl Worker {
                 | Command::FetchJoinSound { .. }
         ) {
             let _ = self.handle(command);
+            return;
+        }
+        if let Command::Preload { origin, target } = command {
+            self.begin_preload(origin, target);
             return;
         }
         if let Command::Reopen {

@@ -19,7 +19,7 @@ fn crypto_target(target: &Target) -> CryptoTarget {
         },
     }
 }
-fn scope_for(server: &str, own_user: &str, target: &Target) -> String {
+pub(super) fn scope_for(server: &str, own_user: &str, target: &Target) -> String {
     match target {
         Target::Channel(id) => format!("{server}/channel/{id}"),
         Target::Direct(peer) => {
