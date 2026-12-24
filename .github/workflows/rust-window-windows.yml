@@ -12,7 +12,7 @@ on:
 
 concurrency:
   group: rust-window-windows
-  cancel-in-progress: true
+  cancel-in-progress: false  # Another branch waits its turn.
 
 permissions:
   contents: read

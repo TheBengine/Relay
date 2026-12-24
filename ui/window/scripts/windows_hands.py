@@ -145,8 +145,9 @@ class Hands:
         user.SetWindowPos(self.window, wintypes.HWND(-1), 0, 0, 0, 0, 0x43)  # Above everything, where it is.
         surfaces = [w for w in children(self.window) if class_of(w) == "Chrome_RenderWidgetHostHWND"]
         self.surface = surfaces[0] if surfaces else self.window
+        self.origin = None
         self.page.evaluate("""window.__hands || (window.__hands = [], ['keydown', 'mousedown', 'beforeinput'].forEach(kind => window.addEventListener(kind, e => __hands.push(
-            kind === 'mousedown' ? `click(${e.target.tagName})` : kind === 'beforeinput' ? `<${e.inputType}>`
+            kind === 'mousedown' ? `click(${e.composedPath()[0].tagName})` : kind === 'beforeinput' ? `<${e.inputType}>`
             : (e.ctrlKey ? 'C-' : '') + (e.altKey ? 'A-' : '') + (e.shiftKey ? 'S-' : '') + (e.isComposing ? 'composing-' : '') + e.key), true))), 0""")
 
     def said(self):
@@ -164,8 +165,17 @@ class Hands:
         found = self.page.evaluate(f"(e => {{ const b = e.getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2, devicePixelRatio]; }})({expression})")
         if not found:
             raise RuntimeError(f"not on the page: {expression}")
-        rect = rect_of(self.surface)
-        return rect.left + found[0] * found[2], rect.top + found[1] * found[2]
+        if not self.origin:  # Where the page begins on the screen, from where it sees the mouse.
+            rect = rect_of(self.surface)
+            x, y = (rect.left + rect.right) // 2, (max(rect.top, 0) + 700) // 2
+            self.page.evaluate("window.addEventListener('mousemove', e => window.__mouse = [e.clientX, e.clientY], true), 0")
+            move(x - 30, y), move(x, y)
+            self.steps.until("the page to see the mouse", lambda: self.page.evaluate("Boolean(window.__mouse)"), 5)
+            time.sleep(0.3)
+            seen = self.page.evaluate("window.__mouse")
+            self.origin = x - seen[0] * found[2], y - seen[1] * found[2]
+            print(f"   the page begins at {self.origin}; {class_of(self.surface)} at {rect.left}, {rect.top}")
+        return self.origin[0] + found[0] * found[2], self.origin[1] + found[1] * found[2]
 
     def click(self, expression):
         move(*self.spot(expression))

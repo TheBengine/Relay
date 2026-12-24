@@ -5,3 +5,4 @@
 5: page.py takes the page of 2.1.1 too
 6: the hands begin in a text channel
 7: what the page saw of the keys
+8: the mouse hits what it is meant to
