@@ -2,16 +2,16 @@
   "schema": 1,
   "targets": [
     {
-      "tag": "v2.1.1",
-      "path": "updates/beta/targets/windows-x64/beta/Relay-2.1.1-20261223051339-Setup.exe",
-      "sha256": "6f94196b944da978b8f3b83852f29da32d9d5dc5573cd614bb7843dd0ea3562f",
-      "bytes": 290444840
-    },
-    {
       "tag": "v2.1.2",
       "path": "updates/beta/targets/windows-x64/beta/Relay-2.1.2-20261223234941-Setup.exe",
       "sha256": "61ce98e5796178d5445ddfa794cc36ae4871eaea33f750d922aea817c43c8e43",
       "bytes": 290471066
+    },
+    {
+      "tag": "v2.1.3",
+      "path": "updates/beta/targets/windows-x64/beta/Relay-2.1.3-20261224010825-Setup.exe",
+      "sha256": "677583ccb812240d39d3043dc235213b8235106317ac562abab1fbc20af01543",
+      "bytes": 290504887
     }
   ]
 }
