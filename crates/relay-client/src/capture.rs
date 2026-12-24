@@ -864,7 +864,7 @@ impl CaptureSession {
                 }
                 Ok((
                     move || {
-                        let buffer = camera.frame().map_err(|e| format!("Read camera: {e}"))?;
+                        let buffer = camera.frame().map_err(|e| camera_read_error(&e.to_string()))?;
                         if buffer.source_frame_format() == FrameFormat::MJPEG {
                             let mut reader = image::io::Reader::with_format(
                                 std::io::Cursor::new(buffer.buffer()),
@@ -1203,6 +1203,16 @@ pub(crate) fn camera_error_message(raw: &str) -> String {
         CameraProblem::Gone => "The camera was unplugged or turned off. Plug it back in or choose another camera.".into(),
         CameraProblem::Format if raw.to_ascii_lowercase().contains("fulfill") => "This camera offers no picture format Relay can read. Try another camera or update its driver.".into(),
         CameraProblem::Format => format!("The camera did not start ({raw}). Try again, or choose another camera."),
+    }
+}
+
+/// The same for a camera that opened and then gives no picture. Windows often
+/// says only at the first picture that another app has the camera.
+#[cfg_attr(not(any(test, windows)), allow(dead_code))]
+fn camera_read_error(raw: &str) -> String {
+    match camera_problem(raw) {
+        CameraProblem::Format => format!("The camera sends no picture ({raw}). Try again, or choose another camera."),
+        _ => camera_error_message(raw),
     }
 }
 
@@ -1888,6 +1898,10 @@ mod tests {
         let format = "Could not initialize MediaFoundation: Failed to fulfill requested format";
         assert_eq!(camera_problem(format), CameraProblem::Format);
         assert!(camera_error_message(format).contains("no picture format"));
+        // OBS had the camera: it opened, and the first picture failed.
+        let taken = "Could not capture frame: Hardware MFT failed to start streaming due to lack of hardware resources. (0xC00D3704)";
+        assert_eq!(camera_read_error(taken), camera_error_message(busy));
+        assert!(camera_read_error("Could not capture frame: Unspecified error (0x80004005)").contains("0x80004005"));
     }
 
     #[test]

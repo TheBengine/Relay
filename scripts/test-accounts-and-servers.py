@@ -537,6 +537,14 @@ def groups(bench, start):
         if steps.page.evaluate("Boolean(document.querySelector('[src*=\"assets/own-\"], [href*=\"assets/own-\"]'))"):
             private_calls(friends, mira, mira_id, noor_id, one, other)
 
+        # Once they are no longer friends, a call is not offered.
+        friends.call("DELETE", f"/api/friends/{noor_id}", mira)
+        grey = "[...document.querySelectorAll('[aria-label=\"Private calls are between friends\"]')].length"
+        steps.until("both call buttons turning grey", lambda: steps.page.evaluate(grey) == 2)
+        if steps.page.evaluate("Boolean(document.querySelector('[aria-label=\"Start voice call\"]'))"):
+            steps.stop("a call is still offered to someone who is not a friend")
+        steps.done("no-call-without-friendship")
+
 
 def server_account(bench, start):
     server = bench.server(start, "accounts-server")
