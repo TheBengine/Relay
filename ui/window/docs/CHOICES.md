@@ -4,7 +4,7 @@ What was decided while writing each crate, what was left out and why, and what i
 `DECISIONS.md`. "The source" is Fluxer's TypeScript with Relay's changes, "the present window" is that, running.
 
 Left out everywhere, because Relay does not have it: phones and touch layouts, Electron and the browser as a host of its own, premium, gifts and
-payments, stage channels, forwarding, copying ids, several accounts at once, e-mail, single sign-on and two-factor sign-in, developer-only tools
+payments, stage channels, copying ids, several accounts at once, e-mail, single sign-on and two-factor sign-in, developer-only tools
 such as marking people as spammers, Fluxer's staff and its experiments, the list of members inside a thread, and the snapshot of read states.
 `relayOffers` (`ui/fluxer/relay`) is where the source itself says no; what stands behind a no is not written, unless a line below says otherwise.
 
@@ -209,7 +209,7 @@ What the areas give it (all of it is done; this says where to look when somethin
 
 - Reading aloud (`area-actions/src/text_to_speech.rs`), the developer windows (`debug.rs`) and the cat (`area-preferences/src/neko_sprite`) were written with it. Left out: the source's own voice for a Linux without one, and the window that says that reading is not supported, which Chromium never needs.
 - Slots taken away because nothing needs them: `WINDOW` (`app` draws the page itself), `CHANNEL_CONTENT_RENDERED` (the source waits with loading the call engine, which is part of this program), `POLL_RESULT_MESSAGE` (no poll ends in Relay), `CONTENT_BLOCKED` (now an ordinary dialog).
-- Forwarding a message is not offered, as in the present window (`relayOffers('forward')`, `RelayKeybinds.ts`), so nothing can open that window. The window is written (`area-actions/src/message`, slot `FORWARD_MESSAGE`), should Relay get forwarding.
+- Forwarding a message is offered since PR 122 (`area-actions/src/message/forward`, slot `FORWARD_MESSAGE`). It still has no shortcut, as in the present window (`RelayKeybinds.ts`). The place's permission to embed links is not asked for, because Relay sends no previews on (`messaging/0010`).
 - The sending dialogs (too quick, slowmode, files, mature content) live here, in `dialogs/`.
 - State the source keeps in this area and others read is in `state`: typing, `mention_reply_preference_utils`, `active_composer` (by `ComposerKey`).
   In `shared`: `AvatarStack`, `UserIdentityRow`, `AudioWaveform` (also for the entrance sound's window).

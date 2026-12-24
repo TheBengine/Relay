@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/channel/components/MessageActionUtils.tsx
 
-//! What may be done with a message. Relay has no forwarding, publishing, hidden previews or deleting of one file,
+//! What may be done with a message. Relay has no publishing, hidden previews or deleting of one file,
 //! so the menus never offer them (`relayOffers`).
 
 use base::constants::channel_constants::{message_flags, message_states, message_types};
@@ -27,6 +27,7 @@ pub struct MessagePermissions {
     pub can_edit_message: bool,
     pub can_delete_message: bool,
     pub can_pin_message: bool,
+    pub can_forward_message: bool,
     pub can_create_thread: bool,
     pub is_previewing: bool,
 }
@@ -84,6 +85,11 @@ pub fn get_message_permissions(message: &Message, source_channel: Option<Rc<Chan
         can_edit_message: may_change && is_own && message.poll.is_none() && in_thread(ThreadWriteAction::Edit),
         can_delete_message,
         can_pin_message: may_change && (is_dm || may(Permissions::PIN_MESSAGES)) && in_thread(ThreadWriteAction::Pin),
+        can_forward_message: may_change
+            && !guild.as_ref().is_some_and(|guild| guild.visiting)
+            && !is_client_system
+            && message.poll.is_none()
+            && (is_dm || permission().can(Permissions::VIEW_CHANNEL, &channel)),
         can_create_thread: can_create_thread_from_message(message, &channel),
         is_previewing: guild.is_some_and(|guild| guild.visiting),
         channel,

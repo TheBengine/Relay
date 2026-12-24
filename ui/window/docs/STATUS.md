@@ -51,7 +51,7 @@ The names with `/` are folders of screens for `scripts/compare.sh`, or of scenes
 | `POPPED_OUT_BAR` | Relay never offers a call in a window of its own |
 | `STAGE_HEADER`, `STAGE_PREJOIN`, `STAGE_SIDE_PANEL`, `STAGE_SYSTEM_MESSAGE`, `OPEN_STAGE_CHAT`, `WATCH_STAGE` | Relay has no stage channels |
 
-Written, but switched off in the present window too: forwarding (`relayOffers('forward')`) and the empty menu of a role (`relayOffers('copy_ids')`).
+Written, but switched off in the present window too: the empty menu of a role (`relayOffers('copy_ids')`).
 
 ## In the real Relay on Windows
 

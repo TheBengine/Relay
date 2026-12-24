@@ -5,6 +5,7 @@ use super::forward_default_destinations::ForwardDestination;
 use super::forward_destination_icon::ForwardDestinationIcon;
 use super::forward_destination_selection::MAX_FORWARD_DESTINATIONS;
 use super::forward_message_preview::ForwardMessagePreview;
+use super::relay_forward_notice::RelayForwardNotice;
 use super::use_forward_destinations::{use_forward_destinations, ForwardDestinationOption, ForwardDestinations};
 use super::ForwardMediaSelection;
 use host::log::Logger;
@@ -41,6 +42,10 @@ const LOGGER: Logger = Logger::new("ForwardModal");
 
 /// For [`slots::FORWARD_MESSAGE`].
 pub fn open_forward_modal(asked: MessageForward) {
+    let is_signed_in = rx::untracked(|| users().current_user()).is_some();
+    if asked.message.is_client_system_message() || !is_signed_in || block_if_account_limited() {
+        return;
+    }
     modal_commands::push(move || jsx! { <ForwardModal asked={asked.clone()} /> });
 }
 
@@ -87,7 +92,7 @@ async fn forward(asked: MessageForward, selected: Vec<ForwardDestination>, comme
     let reference = MessageReference {
         message_id: Field::Is(message.id),
         channel_id: message.channel_id,
-        guild_id: guild_id.map_or(Field::Null, Field::Is),
+        guild_id: guild_id.map_or(Field::Absent, Field::Is),
         attachment_ids: selection.attachment_ids.map_or(Field::Absent, Field::Is),
         embed_indices: selection.embed_indices.map_or(Field::Absent, |indices| Field::Is(indices.into_iter().map(|index| index as u32).collect())),
         ..Default::default()
@@ -311,6 +316,7 @@ fn ForwardModal(asked: MessageForward) -> Node {
                 </div>
             </modal::Content>
             <div className={modal_styles::footerSection} data-flx="messaging.forward-modal.div--8">
+                <RelayForwardNotice message={&message} selected={chosen.clone()} />
                 <ForwardMessagePreview message={&message} selection={selection} embedChannel={composer_channel.clone()} />
                 <Comment channel={composer_channel} messageChannel={message.channel_id} text={comment} disabled={is_comment_disabled}
                     notice={resolve_notice(&selected_options)} onSubmit={submit} />

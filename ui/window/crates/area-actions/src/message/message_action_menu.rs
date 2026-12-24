@@ -88,6 +88,14 @@ impl Asked<'_> {
             });
             MenuEntry::action(tr!("Reply"), press).icon(jsx! { <ReplyIcon size={20} /> }).shortcut(keys(KeybindCommand::MessageReply))
         });
+        let forward = self.may.filter(|may| may.can_forward_message && self.is_interactive()).map(|may| {
+            let (message, channel, on_close) = (message.clone(), may.channel.clone(), self.on_close.clone());
+            let press = move || untracked(|| {
+                on_close.run();
+                request_message_forward(message.clone(), Some(channel.clone()));
+            });
+            MenuEntry::action(tr!("Forward"), press).icon(jsx! { <ForwardIcon size={20} /> }).shortcut(keys(KeybindCommand::MessageForward))
+        });
         let create_thread = self.may.filter(|may| may.can_create_thread).map(|may| {
             let about = (may.channel.clone(), Some(message.clone()));
             let press = move || slots::OPEN_CREATE_THREAD.call(about.clone());
@@ -100,6 +108,7 @@ impl Asked<'_> {
                     .shortcut(keys(KeybindCommand::MessageEdit))
             }),
             reply,
+            forward,
             create_thread,
         ]
     }

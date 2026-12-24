@@ -49,7 +49,7 @@ json.dump({'tokens':t,'users':ids,'channels':ch,'general':ch['general'],'base':b
 client=sys.argv[1] if len(sys.argv)>1 else W+'/web'
 for i,(n,p) in enumerate((('Alex',P0+1),('Mira',P0+2))):
     d=R/n; d.mkdir()
-    env={**os.environ,'DISPLAY':':99','HOME':str(d),'RELAY_CONFIG_DIR':str(d/'cfg'),'RELAY_CRYPTO_DIR':str(d/'crypto'),'RELAY_TEST_SERVER':base,'RELAY_TEST_USERNAME':n,'RELAY_TEST_PASSWORD':PW}
+    env={**os.environ,'DISPLAY':':99','HOME':str(d),'RELAY_CONFIG_DIR':str(d/'cfg'),'RELAY_CRYPTO_DIR':str(d/'crypto'),'RELAY_TEST_SERVER':base,'RELAY_TEST_USERNAME':n,'RELAY_TEST_PASSWORD':PW,**({'RELAY_DEV_VAULT':str(d/'vault')} if os.environ.get('RIG_VAULT') else {})} # RIG_VAULT: can write encrypted messages
     bg([B+'relay-web','--client',client if n=='Alex' else os.environ.get('RIG_MIRA',W+'/web'), # Mira only acts for others: the present window, unless asked otherwise
         '--loopback',str(p)],n+'.log',env)
 print('ok')
