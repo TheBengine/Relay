@@ -7,4 +7,5 @@ pub mod relay_clips;
 pub mod relay_guild_admin;
 pub mod relay_messaging;
 pub mod relay_notifications;
+pub mod relay_send_invite;
 pub mod relay_sounds;

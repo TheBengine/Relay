@@ -16,7 +16,7 @@ const watch = () => {
 };
 // Names in order, so that who writes the object does not matter.
 const body = t => { try { return JSON.stringify(JSON.parse(t), (k, v) => /^synced_preferences/.test(k) ? 'PREFERENCES' : v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort()) : v).slice(0, 400); } catch { return t.slice(0, 300); } };
-const mask = t => t.replace(/\[\d\d:\d\d:\d\d\]/g, '[TIME]').replace(/\n\s+at [\s\S]*/, '').replace(/\b\d{15,20}\b/g, 'ID').replace(/\b[0-9a-f]{8}-[0-9a-f-]{27}\b/g, 'UUID').replace(/https?:\/\/127\.0\.0\.1:\d+/g, 'HOST').replace(/"nonce":"[^"]*"/g, '"nonce":"N"');
+const mask = t => t.replace(/(github\.io\/Relay\/#)v=[^") ]*/g, '$1INVITATION').replace(/\[\d\d:\d\d:\d\d\]/g, '[TIME]').replace(/\n\s+at [\s\S]*/, '').replace(/\b\d{15,20}\b/g, 'ID').replace(/\b[0-9a-f]{8}-[0-9a-f-]{27}\b/g, 'UUID').replace(/https?:\/\/127\.0\.0\.1:\d+/g, 'HOST').replace(/"nonce":"[^"]*"/g, '"nonce":"N"');
 (async () => {
 	const w = {ask, PORT, pcs, at: {}}; const did = {}, got = {};
 	const start = async pc => {

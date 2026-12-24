@@ -44,7 +44,7 @@ crate::slots! {
     /// The communities this person can be invited to, by name.
     pub INVITABLE_COMMUNITIES(Id) -> Vec<InvitableCommunity>;
     /// Makes an invite and sends it to them.
-    pub INVITE_TO_COMMUNITY((Id, InvitableCommunity));
+    pub INVITE_TO_COMMUNITY(InviteToCommunity);
     /// Of a folder in the rail, with the communities in it.
     pub GUILD_FOLDER_CONTEXT_MENU(MenuFor<(Option<i64>, Vec<Rc<Guild>>)>) -> Node;
     pub FAVORITES_CONTEXT_MENU(MenuFor<()>) -> Node;
@@ -420,7 +420,7 @@ crate::slots! {
     /// The lock before a community's name, and its size.
     pub RELAY_KIND_MARK((Id, u32)) -> Node;
     /// The same in words; with the space below it in pixels.
-    pub RELAY_KIND_NOTICE((Id, u32)) -> Node;
+    pub RELAY_KIND_NOTICE((Id, &'static str, u32)) -> Node;
     /// The Sounds part of Voice & video, with the name the menu scrolls to.
     pub RELAY_SOUNDS_SECTION(Str) -> Node;
     /// "Check access", at the end of a channel's permissions.
@@ -953,8 +953,15 @@ pub enum InviteListPart {
 pub struct InvitableCommunity {
     pub guild: Id,
     pub name: Str,
-    /// The channel an invite is made for.
-    pub channel: Id,
+}
+#[derive(Clone)]
+pub struct InviteToCommunity {
+    pub user: Id,
+    pub community: InvitableCommunity,
+    /// Not called when the same invite is already on its way.
+    pub on_begin: Callback,
+    /// Sent, or refused and said so.
+    pub on_done: Callback,
 }
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum RelationshipChange {

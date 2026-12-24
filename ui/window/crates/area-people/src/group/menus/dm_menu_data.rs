@@ -15,7 +15,7 @@ use base::{tr, Id};
 use host::log::Logger;
 use state::read_state::read_state_commands;
 use state::channel::private_channel_commands as commands;
-use state::slots::{self, ChangeRelationship, RecordDebug, RelationshipChange, UserProfileWindow};
+use state::slots::{self, ChangeRelationship, InviteToCommunity, RecordDebug, RelationshipChange, UserProfileWindow};
 use state::user::account_gates::can_perform;
 use state::user::nickname_utils;
 use state::{channels, favorites, read_states, relationships, runtime_config, user_settings, users, Channel, User};
@@ -200,8 +200,12 @@ fn relationship_group(person: &Rc<User>, on_close: &Callback<()>) -> Vec<MenuEnt
     let invite = (!communities.is_empty()).then(|| {
         let entries = communities.into_iter().map(|community| {
             MenuEntry::action(community.name.clone(), with!((on_close) move || {
-                on_close.call(());
-                slots::INVITE_TO_COMMUNITY.call((id, community.clone()));
+                slots::INVITE_TO_COMMUNITY.call(InviteToCommunity {
+                    user: id,
+                    community: community.clone(),
+                    on_begin: on_close.clone(),
+                    on_done: Callback::new(|()| ()),
+                });
             }))
             .icon(jsx! { <SendInviteToCommunityIcon size={20} /> })
         });

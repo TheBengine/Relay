@@ -15,6 +15,7 @@ use state::channel::link_channel_commands::{open_link_channel, OpenLinkChannelOp
 use state::navigation::app_links::{self, AppPage, ChannelLink, UserSettingsLink};
 use state::navigation::navigation::NavigationMode;
 use state::navigation::navigation_commands;
+use state::relay::relay_guild_admin::relay_invitation_action;
 use state::slots::{self, ErrorDialog, InAppLink, LinkedProfile, OpenChannel};
 use state::{channels, navigation, Channel};
 use std::rc::Rc;
@@ -171,6 +172,10 @@ fn named_place(url: &str, place: &str) -> Option<Str> {
 pub fn get_in_app_link_action(link: InAppLink) -> Option<Callback> {
     let does = |run: Rc<dyn Fn()>| Some(Callback::new(move |()| run()));
     let InAppLink { url, guild, back } = link;
+    // An invitation from a friend opens Relay's own join screen.
+    if let Some(join) = relay_invitation_action(&url) {
+        return Some(join);
+    }
     if let Some(user) = named_place(&url, "users").and_then(|user| Id::parse(&user)).filter(|user| user.is_snowflake()) {
         return does(Rc::new(move || slots::OPEN_LINKED_PROFILE.call(LinkedProfile { user, guild })));
     }
