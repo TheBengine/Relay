@@ -58,10 +58,13 @@ Written, but switched off in the present window too: forwarding (`relayOffers('f
 `scripts/try-window.py` gives the published, unchanged Relay this window with its own option `--client`, on GitHub's standard Windows machine
 (`.github/workflows/rust-window-windows.yml`: change `scripts/windows-run.txt` and push to a branch named there; about 20 minutes; never on main).
 
-- Start, sign-in, channels, sending and typing, 16 channel changes, seven settings pages, loading again, and calls without a sound card pass; no panic and nothing uncaught.
-  The first of these also at 125 and 150 %.
-- The middle channel change took 71 to 83 ms, the present window 80 to 94 ms. More numbers: `MEASURES.md`.
-- `scripts/windows_hands.py` gives it real keys, mouse, clipboard, file dialog and dragging through Windows.
+- Start, sign-in, channels, sending and typing, 16 channel changes, seven settings pages, loading again, and calls without a sound card (join, mute, other room, deafen, leave) pass;
+  no panic and nothing uncaught. The first of these also at 125 and 150 % (`--force-device-scale-factor`, a stand-in for Windows' own setting).
+- `scripts/windows_hands.py` works through Windows itself (`SendInput`, Danish keyboard): æøå, dead keys, AltGr signs, Ctrl+B/Z/A/X/V, the quick switcher, pasting a picture,
+  choosing a file in Windows' dialog and dragging one in pass in both windows, and the messages reach the server.
+- Pictures are 0.2 to 0.4 % off, mostly the avatar's colour, which comes from the account's random number. `signed-in` (3 to 4 %) is not looked into.
+- The middle channel change took 82 ms, the present window 90 ms; at 125 % 85 and 96 ms. More numbers: `MEASURES.md`.
+- The emoji panel (Win and full stop) opens but gives no emoji on GitHub's machine, in either window: try it on a real PC.
 - Not tried: a microphone, sharing, the tray, a slow PC, a real graphics card, a real input method, screen readers.
 
 ## Calls: what must be tried on Windows
