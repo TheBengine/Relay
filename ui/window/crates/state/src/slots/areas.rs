@@ -654,6 +654,8 @@ pub struct UploadManager {
 pub struct GroupAvatar {
     pub channel: Rc<Channel>,
     pub size: u32,
+    /// `disableStatusIndicator`
+    pub hides_status: bool,
 }
 #[derive(Clone)]
 pub struct CustomStatusShown {

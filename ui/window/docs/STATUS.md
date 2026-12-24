@@ -451,7 +451,7 @@ Both windows driven through the same screens in the same order (23 Dec): 26 `peo
 - `AttachmentUrlRefresher` is left out: Relay signs no attachment addresses, so there is nothing to renew.
 - `messaging_messages().get_messages(..)` is not followed, as in the source; read `.version()` too. Reactions and votes are followed without subscribing.
 - Copied faults: a call's `ended_timestamp` is lost when a message is updated; a mute of more than 24.8 days overflows the timer.
-- `PollsRollout`, guild visits and self-assignable roles answer false: Relay does not answer `/experiments`.
+- Guild visits and self-assignable roles answer false. `PollsRollout` asks `/experiments` once for each account that is ready: Relay answers since PR 97, and without that answer "Create poll" is not offered.
 - Sounds: only Relay's core plays them, so the browser's playing, its queue, previews and own sound files are left out, and with them
   `CustomSoundDB`, `SoundLabels`, entrance sounds (Relay hides them) and `PLAY_SOUND`. Calls set `sound().set_self_deafened_resolver(..)`.
 - Notifications: only Relay's own. Left out: `AccountEngineNotifications` (Electron), web push, `NotificationTracker` (nothing can be closed), icons.
@@ -591,3 +591,30 @@ and one in the present one; then the other way round.
 - `UploadDropZone` and `UploadSlotInfo` are used only by a community's emoji and sticker settings and belong there.
 - Kept from the source though odd: `/me`, `/spoiler` and `/tts` ask twice about a mention of everyone.
 - A file dragged within one drawing over several others can leave a drop mark until the next move; at a hand's speed both windows are the same.
+
+## Between people
+
+`scripts/between-all.sh` (what it needs: `compare/rig/README.md`) runs two or three signed-in windows against a real Friends service in headless Chromium on Linux:
+90 steps in six parts (friends, direct conversation with everything done to its messages and blocking, groups and status, private calls, coming back after being
+offline, the same account on two PCs).
+It keeps what everybody sees after each step, the sounds and notifications Relay's core is asked for, the title and every request that changes something.
+Run on 24 Dec with the present window for everybody, this one for everybody, and mixed both ways (one with this window among two present ones, and the reverse): both kinds
+understand each other in every step, and apart from the points below everybody sees the same elements, hears the same sounds and gets the same notifications. In taken calls
+the seconds until the sound is there differ from run to run in both windows, and with them the sounds of coming and going.
+
+Repaired after comparing it with the present window for everybody:
+
+- **"Create poll" was missing.** Its window, the question to Relay whether polls are there and the sending are written (`area-composer/src/dialogs/create_poll_modal.rs`,
+  `poll_form.rs`, `use_poll_draft.rs`, `state/src/messaging/polls_rollout.rs`), with the limits of patch `messaging/0008`. The rows about polls in the pages of roles
+  and channel permissions follow from the same answer.
+- The picture of a group with unread messages in the left rail had a status dot; so would have the picture of a ringing group and the one above search results.
+- A popup whose list comes a moment later (pinned messages) gave the focus to the first message of that list, which showed its buttons. Now what is there when it opens gets it.
+
+Different on purpose or by the present window's own faults:
+
+- "The call was not answered." and other words of Relay's core about a call show from the start here. The present window begins to listen only at its first joined
+  call, so whoever rings first is told nothing.
+- When a call is taken, the present window starts the ringing sound once more for a moment.
+- How high the picture of a call can be drawn is measured at once here (723 px in these runs); the present window keeps its first guess (680 px) until the window's size changes.
+- A muted conversation is sent with `unread_badges: null`; the present window leaves out what was never set.
+- Reactions: `click()` without resting on the reaction first does nothing in the present window (seen three times; why was not looked for). No hand is that quick.

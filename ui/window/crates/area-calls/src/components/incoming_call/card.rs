@@ -85,7 +85,7 @@ pub fn IncomingCallCard(
     let show_shortcuts = !accessibility().hide_keyboard_hints() && (accept_combo.has_key() || decline_combo.has_key());
     use_effect(channel.id, with!((announcement) move || announce(announcement)));
     let avatar = if channel.is_group_dm() {
-        GROUP_DM_AVATAR.call(GroupAvatar { channel: channel.clone(), size: 40 })
+        GROUP_DM_AVATAR.call(GroupAvatar { channel: channel.clone(), size: 40, hides_status: true })
     } else {
         initiator.map_or(Node::Empty, |user| jsx! { <Avatar user={user} size={40} data-flx="voice.incoming-call-ui.user-avatar" /> })
     };

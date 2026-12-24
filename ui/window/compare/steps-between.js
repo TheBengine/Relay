@@ -66,7 +66,7 @@ S['message/edited-last'] = async w => { await editor(w.noor).click(); await w.no
 S['message/replied'] = async w => { await menuOn(w.mira, 'Seven o clock', 'Reply'); await w.mira.keyboard.type('Fine'); await w.mira.keyboard.press('Enter'); await sees(w.noor, 'Fine'); };
 S['message/deleted'] = async w => { await say(w.noor, 'Oh no'); await sees(w.mira, 'Oh no'); await menuOn(w.noor, 'Oh no', /^Delete message/); await confirm(w.noor, /^Delete/); };
 S['message/answered-deleted'] = async w => { await right(w.noor, w.noor.locator('[data-message-id]:visible').filter({hasText: 'Seven o clock sharp'}).first()); await pick(w.noor, /^Delete message/); await confirm(w.noor, /^Delete/); };
-// A hand rests on the reaction before it presses: the present window makes the button anew when its tooltip opens.
+// A hand rests on the reaction before it presses; the present window ignores a press without that.
 const press = async (p, at) => { await at.hover(); await wait(p, 700); await at.click(); };
 S['message/reacted'] = async w => { await say(w.noor, 'Cake?'); await sees(w.mira, 'Cake?'); await say(w.mira, '+:thumbsup:'); };
 S['message/reacted-too'] = async w => { await press(w.noor, flx(w.noor, 'channel.message-reactions.message-reaction-item.reaction-button.click').last()); await wait(w.noor, 900); };
