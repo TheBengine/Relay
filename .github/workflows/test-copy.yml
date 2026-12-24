@@ -35,6 +35,7 @@ jobs:
     outputs:
       missing: ${{ steps.plan.outputs.missing }}
       update: ${{ steps.update.outputs.update }}
+      window: ${{ steps.window.outputs.wanted }}
     steps:
       # For a pull request this is it merged into main: main first, then it.
       - uses: actions/checkout@v4
@@ -45,6 +46,12 @@ jobs:
         run: python3 scripts/test-copy.py plan
       - id: update
         run: python3 scripts/test-real-update.py wanted
+      - id: window
+        run: |
+          changed=$(git diff --name-only HEAD^1 HEAD -- ui crates/relay-client crates/relay-fluxer-bridge \
+            scripts/build-web-ui.sh scripts/test-window-choice.py scripts/test-web-ui.py .github/workflows/test-copy.yml .github/actions | wc -l)
+          echo "$changed changed files belong to the window"
+          echo "wanted=$([ "$changed" = 0 ] && echo false || echo true)" >> "$GITHUB_OUTPUT"
 
   windows:
     name: Build ${{ matrix.file }}
@@ -195,7 +202,7 @@ jobs:
   window:
     name: Both windows on Windows
     needs: [plan, ready]
-    if: ${{ !cancelled() && needs.ready.result == 'success' && (contains(needs.plan.outputs.missing, 'relay.exe') || contains(needs.plan.outputs.missing, 'web.zip')) }}
+    if: ${{ !cancelled() && needs.ready.result == 'success' && needs.plan.outputs.window == 'true' }}
     runs-on: windows-latest
     timeout-minutes: 45
     permissions:
