@@ -218,6 +218,26 @@ describe('RelayVoiceEngine', () => {
 		expect(ended).toEqual(expect.arrayContaining(['10:camera', '10:screen']));
 	});
 
+	it('keeps our own camera tile while Fluxer changes to another camera', async () => {
+		const {room, emit, tracks, ended} = await connected([me]);
+		const local = room.localParticipant;
+		emit('call', {type: 'state', phase: 'connected', camera: true, sharing: false});
+		const track = local.getTrackPublication(Track.Source.Camera)?.track;
+		if (!track) throw new Error('no camera tile');
+		// Fluxer's refreshCameraCapture: take the old camera away, start the new
+		// one. Rust says `camera: true` the whole time.
+		await local.unpublishTrack(track as never);
+		await local.setCameraEnabled(true, {deviceId: 'cam-2'});
+		emit('call', {type: 'state', phase: 'connected', camera: true, sharing: false});
+		expect(local.getTrackPublication(Track.Source.Camera)?.track).toBe(track);
+		expect(tracks.get('10:camera')?.stopped).toBe(false);
+		expect(ended).not.toContain('10:camera');
+
+		emit('call', {type: 'state', phase: 'connected', camera: false, sharing: false});
+		expect(local.getTrackPublication(Track.Source.Camera)).toBeUndefined();
+		await room.disconnect();
+	});
+
 	it('reports speaking from Rust for us and for others', async () => {
 		const {room, emit, speaking} = await connected([me, alice()]);
 		const changes: Array<Array<string>> = [];
