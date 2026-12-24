@@ -11,10 +11,12 @@ const styles = () => page.evaluate(async href => { if (document.querySelector('l
 	const link = Object.assign(document.createElement('link'), {rel: 'stylesheet', href}); document.head.append(link); await new Promise(r => link.onload = link.onerror = r); }, `/web/assets/${sheet}`);
 await styles();
 const file = new URL('./scrolling.json', `file://${process.cwd()}/crates/ui-base-tests/run/`), known = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file)) : {};
+/** Attributes by name: `view` writes the fixed ones first, and their order means nothing. */
+const sorted = html => typeof html === 'string' ? html.replace(/<([\w-]+)((?: [\w:-]+="[^"]*")+)/g, (_, tag, all) => `<${tag}${all.match(/ [\w:-]+="[^"]*"/g).sort().join('')}`) : html;
 /** Runs the steps, each `[name, action]`, and compares what `see` answers after each. */
 const same = async (name, steps, see) => { const seen = {}; for (const [step, act] of steps) { await act(); seen[step] = await see(); }
 	if (process.env.ORACLE) { known[name] = seen; fs.writeFileSync(file, JSON.stringify(known, null, '\t') + '\n'); return; }
-	const wrong = Object.keys(seen).filter(step => JSON.stringify(seen[step]) !== JSON.stringify(known[name]?.[step])); if (wrong.length) throw Error(wrong.slice(0, 6).map(step => `${step}\n     got  ${seen[step]}\n     want ${known[name]?.[step]}`).join('\n     ')); };
+	const wrong = Object.keys(seen).filter(step => JSON.stringify(sorted(seen[step])) !== JSON.stringify(sorted(known[name]?.[step]))); if (wrong.length) throw Error(wrong.slice(0, 6).map(step => `${step}\n     got  ${seen[step]}\n     want ${known[name]?.[step]}`).join('\n     ')); };
 const wait = ms => page.waitForTimeout(ms);
 const frames = (n = 2) => page.evaluate(async n => { while (n--) await new Promise(requestAnimationFrame); }, n);
 const cmd = detail => page.evaluate(detail => { dispatchEvent(new CustomEvent('cmd', {detail})); }, detail);
@@ -139,7 +141,7 @@ await test('hooks', async () => {
 				const said = run(x, detail => x.dispatchEvent(new x.CustomEvent('cmd', {detail})), el, key, () => d.activeElement.id); await new Promise(r => setTimeout(r, settle));
 				all.push(`${said ?? ''} | ${m.take_log()} | ${el('scroll').scrollTop} | ${d.activeElement.id} | ${d.querySelector('main main').innerHTML}`.replace(/ (class|value)="[^"]*"/g, '').replace(/ style="[^"]*"/g, '')); }
 			return all; }, {act, settle});
-		seen.push(`${step}: ${want.replace(/<main>.*/, '').slice(0, 300)}`); if (want !== got) { let i = 0; while (want[i] === got[i]) i++; throw Error(`${step} at ${i}\n     got  ${got.slice(0, 120)} ... ${got.slice(Math.max(0, i - 80), i + 80)}\n     want ${want.slice(0, 120)} ... ${want.slice(Math.max(0, i - 80), i + 80)}`); } };
+		seen.push(`${step}: ${want.replace(/<main>.*/, '').slice(0, 300)}`); if (sorted(want) !== sorted(got)) { let i = 0; while (want[i] === got[i]) i++; throw Error(`${step} at ${i}\n     got  ${got.slice(0, 120)} ... ${got.slice(Math.max(0, i - 80), i + 80)}\n     want ${want.slice(0, 120)} ... ${want.slice(Math.max(0, i - 80), i + 80)}`); } };
 	const cmd = (detail, settle) => both(detail, `cmd(${JSON.stringify(detail)})`, settle);
 	await both('at first', "for (const y of [x]) y.document.body.style.setProperty('--w', '200px')", 200);
 	// The list with one Tab stop.
