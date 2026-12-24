@@ -100,3 +100,13 @@ fn same_relay_id_under_two_kinds_gets_two_snowflakes() {
     assert_eq!(map.relay_id(as_channel), Some((Kind::Channel, "shared")));
     assert_eq!(map.relay_id(as_role), Some((Kind::Role, "shared")));
 }
+
+#[test]
+fn the_persons_own_id_survives_a_hard_stop_right_after_the_first_sign_in() {
+    let dir = tempfile::tempdir().unwrap();
+    let own = |map: &mut IdMap, at| map.snowflake(Kind::User, crate::world::OWN_USER_KEY, at);
+    let first = own(&mut IdMap::open(dir.path()).unwrap(), CREATED_MS);
+    // Nothing called `save`: Relay was stopped before its next regular one.
+    let again = own(&mut IdMap::open(dir.path()).unwrap(), CREATED_MS + 60_000);
+    assert_eq!(first, again);
+}

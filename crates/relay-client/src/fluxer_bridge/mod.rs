@@ -1379,6 +1379,12 @@ pub(crate) fn run(
         let login = (!smoke_run)
             .then(|| crate::credential_vault::load(&url).ok().flatten())
             .flatten();
+        // The servers of this PC share one address. Only the one signed in to
+        // there runs; the others wait in the list of hosted servers.
+        let other = login.as_ref().and_then(|login| login.server_id.as_deref());
+        if crate::local_host::is_local_url(&url) && other.is_some_and(|id| id != server_id) {
+            continue;
+        }
         if let Some(login) = login {
             let preferred = preferred_url.as_deref() == Some(url.as_str());
             if preferred {
