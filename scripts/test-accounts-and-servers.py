@@ -96,6 +96,15 @@ FRIENDS_SERVER = "The Boathouse"
 OWN_SERVER = "Relay House"  # What Relay names a server made on this PC.
 WELCOME = "Welcome to my server."
 # The connections the page opens to Relay, from the first script on.
+# Keeps what Relay's core last told the page about the call.
+FOLLOW_CALL = """(host => {
+  const deliver = host.deliver;
+  host.deliver = message => {
+    if (message.kind === 'event' && message.topic === 'call' && message.value.type === 'state')
+      window.__relayCall = message.value;
+    return deliver.call(host, message);
+  };
+})(window.__relayHost)"""
 CONNECTIONS = """
 window.__connections = [];
 let real = window.WebSocket;
@@ -484,6 +493,24 @@ def groups(bench, start):
         other.steps.click("Decline")
         steps.see("The call was not answered.")
         steps.done("nobody-answered")
+
+        steps.until("the end of connecting", lambda: not steps.has("Connecting"), 5)
+
+        # Mute pressed while it rings reaches Relay, and hanging up ends the ringing.
+        told = "(s => s && [s.phase, s.muted])(window.__relayCall)"
+        steps.page.evaluate(FOLLOW_CALL)
+        steps.click("Start voice call")
+        steps.see("Start a voice call?")
+        steps.click("Start voice call", last=True)
+        other.steps.see("Decline")
+        steps.until("ringing", lambda: steps.page.evaluate(told) == ["ringing", False])
+        steps.click("Mute microphone")
+        steps.until("Relay's own mute", lambda: steps.page.evaluate(told) == ["ringing", True])
+        steps.click("Disconnect")
+        steps.until("Relay's end of the call, still muted", lambda: steps.page.evaluate(told) == ["idle", True])
+        other.steps.until("the end of the ringing", lambda: not other.steps.has("Decline"))
+        steps.click("Unmute microphone")
+        steps.done("hung-up-while-it-rang")
 
         # Once they are no longer friends, a call is not offered.
         friends.call("DELETE", f"/api/friends/{noor_id}", mira)

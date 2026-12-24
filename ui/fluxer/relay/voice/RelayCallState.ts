@@ -67,6 +67,7 @@ export class RelayCallState {
 
 	private host: RelayHostLike | null = null;
 	private unsubscribe: (() => void) | null = null;
+	private readonly phaseListeners = new Set<(phase: RelayCallPhase) => void>();
 
 	constructor() {
 		makeObservable<RelayCallState, 'apply' | 'soundWasUp'>(this, {
@@ -93,7 +94,11 @@ export class RelayCallState {
 		if (this.host === host) return;
 		this.stop();
 		this.host = host;
-		this.unsubscribe = host.subscribe('call', (value) => this.apply(value));
+		this.unsubscribe = host.subscribe('call', (value) => {
+			this.apply(value);
+			if ((value as {type?: unknown} | null)?.type !== 'state') return;
+			for (const listener of this.phaseListeners) listener(this.phase);
+		});
 		void host.call('call.state').catch(() => undefined);
 	}
 
@@ -101,6 +106,12 @@ export class RelayCallState {
 		this.unsubscribe?.();
 		this.unsubscribe = null;
 		this.host = null;
+	}
+
+	/** Every state Relay sends, also when the phase is the same as before. */
+	onPhase(listener: (phase: RelayCallPhase) => void): () => void {
+		this.phaseListeners.add(listener);
+		return () => this.phaseListeners.delete(listener);
 	}
 
 	get inCall(): boolean {
