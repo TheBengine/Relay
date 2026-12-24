@@ -10,9 +10,9 @@ use super::counted_set_users_fetch::{
 use super::interaction_request_utils::{handle_interaction_access_error, retry_with_exponential_backoff, with_session_query};
 use super::tasks::{spawn, Shared};
 use crate::app::endpoints;
-use crate::slots::{self, Confirm, Toast};
+use crate::slots::{self, Toast};
 use crate::user::account_limit_utils::block_if_account_limited;
-use crate::{message_poll_votes, messaging_messages, users, Message};
+use crate::{message_poll_votes, messaging_messages, users};
 use base::constants::api_error_codes::api_error_codes;
 use base::{tr, wire, Id, Str};
 use host::http::{self, Error};
@@ -21,7 +21,6 @@ use serde::Deserialize;
 use serde_json::json;
 use std::cell::RefCell;
 use std::collections::HashMap;
-use std::rc::Rc;
 
 const LOGGER: Logger = Logger::new("PollCommands");
 const VOTERS_FIRST_PAGE: u32 = 25;
@@ -163,31 +162,4 @@ pub async fn get_voters(
 pub async fn load_more_voters(channel_id: Id, message_id: Id, answer_id: u32, total_count: Option<u32>) {
     let request = |limit, after| request_voters(channel_id, message_id, answer_id, limit, after);
     load_more_counted_set_users(message_poll_votes(), message_id, &answer_id, VOTERS_PAGE, total_count, request).await;
-}
-
-async fn end_poll(channel_id: Id, message_id: Id) {
-    match http::post(endpoints::channel_poll_expire(channel_id, message_id)).send::<Option<wire::Message>>().await {
-        Ok(Some(message)) => {
-            messaging_messages().handle_message_update(&message);
-        }
-        Ok(None) => {}
-        Err(error) => {
-            LOGGER.warn(format!("Ending poll {message_id} failed: {error}"));
-            let failed = || tr!("The poll couldn't be ended. Try again.");
-            if !handle_interaction_access_error(&error, failed()) {
-                show_error_toast(failed());
-            }
-        }
-    }
-}
-
-pub fn confirm_end_poll(message: &Message) {
-    let (channel_id, message_id) = (message.channel_id, message.id);
-    slots::CONFIRM.call(Confirm {
-        title: tr!("End poll now?"),
-        description: tr!("Voting stops right away and everyone sees the final results."),
-        primary_text: tr!("End poll"),
-        primary_variant: "primary",
-        on_primary: Rc::new(move || spawn(end_poll(channel_id, message_id))),
-    });
 }

@@ -114,11 +114,6 @@ impl Session {
         self.account(&self.account_key()?)
     }
 
-    /// The server no longer accepts the token: the person is signed out, and the sign-in screen should come.
-    pub fn on_invalidated(&'static self, run: impl Fn() + 'static) -> Subscription {
-        self.invalidated.add(move |()| run())
-    }
-
     /// Another account took over, or nobody did: `ResettableStates.resetAll()`. The new account's settings are
     /// already readable, and its connection starts afterwards.
     pub fn on_reset(&'static self, run: impl Fn(Transition) + 'static) -> Subscription {
@@ -261,45 +256,6 @@ impl Session {
             return Ok(());
         }
         self.enter(account).await
-    }
-
-    /// Goes to another account of the list, and connects.
-    pub async fn switch_account(&'static self, key: &str) -> Result<(), SwitchError> {
-        self.initialize().await;
-        let _turn = self.turns.take().await;
-        if self.account_key.get_untracked().as_deref() == Some(key) {
-            return Ok(());
-        }
-        let mut account = self.account(key).ok_or(SwitchError::UnknownAccount)?;
-        if !account.is_valid || account.token.is_empty() {
-            return Err(SwitchError::Expired);
-        }
-        self.validate(&account).await?;
-        account.last_active = now();
-        self.state.set(State::Switching);
-        let entered = self.enter(account).await;
-        if entered.is_err() {
-            self.state.set(if self.token.get_untracked().is_some() { State::Authenticated } else { State::Idle });
-        }
-        entered
-    }
-
-    async fn validate(&'static self, account: &Account) -> Result<(), SwitchError> {
-        let answer = http::get("/users/@me")
-            .without_auth()
-            .header("Authorization", &*account.token)
-            .timeout(VALIDATION_TIMEOUT)
-            .retries(0)
-            .send::<Value>()
-            .await;
-        match answer {
-            Ok(user) if user["id"].as_str().and_then(Id::parse) == Some(account.user_id) => Ok(()),
-            Err(error) if error.status != 401 => Err(SwitchError::Unavailable(error.to_string().into())),
-            _ => {
-                self.mark_invalid(&account.key).await;
-                Err(SwitchError::Expired)
-            }
-        }
     }
 
     async fn enter(&'static self, account: Account) -> Result<(), SwitchError> {

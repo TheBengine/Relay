@@ -3,7 +3,7 @@
 
 use crate::app::resettable_states::register;
 use base::{Id, Str};
-use rx::{Disposer, ObsMap};
+use rx::ObsMap;
 
 const MESSAGE_EDIT_STORAGE_KEY: &str = "MessageEdit";
 
@@ -51,13 +51,6 @@ impl MessageEditStore {
 
     pub fn clear_draft_content(&self, message_id: Id) {
         self.editing_contents.remove(&message_id);
-    }
-
-    /// Calls `callback` now and whenever another message is edited, or none.
-    pub fn subscribe(&'static self, callback: impl Fn() + 'static) -> Disposer {
-        callback();
-        let entries = || self.editing_message_ids.with_all(|all| all.iter().map(|(channel, message)| (*channel, *message)).collect::<Vec<_>>());
-        rx::reaction(entries, move |_, _| callback())
     }
 
     pub fn reset(&self) {

@@ -76,7 +76,6 @@ const Initial = () => {
 			<Modal.ScreenReaderLabel text="Only heard" />
 			<Modal.InsetCloseButton onClick={() => log('inset')} />
 			<Modal.Content padding="none" className="content"><input id="a" /><input id="b" ref={second} /></Modal.Content>
-			<Modal.FormFooter stretchButtons className="foot"><Button>One</Button><Button>Two</Button></Modal.FormFooter>
 		</Modal.Root>
 	);
 };

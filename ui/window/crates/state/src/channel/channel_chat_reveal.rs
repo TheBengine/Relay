@@ -10,9 +10,6 @@ pub struct ChannelChatRevealStore {
 }
 
 impl ChannelChatRevealStore {
-    pub fn channel_id(&self) -> Option<Id> {
-        self.channel_id.get()
-    }
     pub fn request(&self, channel_id: Id) {
         self.channel_id.set(Some(channel_id));
     }

@@ -88,14 +88,6 @@ impl<T: 'static, C: 'static> DragSpec<T, C> {
             preview_options: self.preview_options,
         }
     }
-    pub fn options(mut self, options: DragSourceOptions) -> Self {
-        self.options = Some(options);
-        self
-    }
-    pub fn preview_options(mut self, options: DragPreviewOptions) -> Self {
-        self.preview_options = Some(options);
-        self
-    }
 }
 
 struct DragSourceImpl<T, C> {

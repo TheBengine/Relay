@@ -4,7 +4,7 @@
 
 use crate::log;
 use ui_base::motion::{
-    self, animate, use_is_present, use_motion_value, use_transform, AnimatePresence, Ease, MotionStyle, PresenceMode, Repeat,
+    self, animate, use_motion_value, use_transform, AnimatePresence, Ease, MotionStyle, PresenceMode, Repeat,
     Transition, Val, Variants,
 };
 use ui_base::target;
@@ -89,12 +89,6 @@ fn Height() -> Node {
 }
 
 #[component]
-fn Gone() -> Node {
-    log(if use_is_present() { "here" } else { "leaving" });
-    Node::Empty
-}
-
-#[component]
 fn Presence() -> Node {
     let step = use_step();
     let closed = target! { "height" => 0, "opacity" => 0 };
@@ -103,7 +97,7 @@ fn Presence() -> Node {
             {(step != 1).then(|| jsx! {
                 <motion::Div key="a" data-k="a" style={style! { "overflow" => "hidden" }} initial={&closed}
                     animate={target! { "height" => "auto", "opacity" => 1 }} exit={&closed} transition={Transition::tween(0.2).ease(Ease::EaseOut)}>
-                    <Gone /><div style={style! { "height" => px(90) }} />
+                    <div style={style! { "height" => px(90) }} />
                 </motion::Div>
             })}
             <motion::P key="b" data-k="b">"b"</motion::P>
@@ -170,7 +164,7 @@ fn Values() -> Node {
     let step = use_step();
     let x = use_motion_value(0);
     let half = use_transform(&x, |x| x / 2.0);
-    let seen = use_memo(x.clone(), || x.map_range([0.0, 200.0], [1.0, 0.0]));
+    let seen = use_transform(&x, |x| 1.0 - (x / 200.0).clamp(0.0, 1.0));
     use_effect(step, with!((x) move || {
         let moving = (step != 0).then(|| {
             animate(&x, if step == 1 { 200 } else { 0 }, Transition::spring(300.0, 20.0)).on_complete(|| log("done"))
@@ -277,7 +271,7 @@ fn AnimeSurface() -> Node {
         let one = motion::anime(&first, &target! { "opacity" => [0, 1], "translateY" => [14, 0], "scale" => [0.985, 1.0] }, &way);
         let two = motion::anime(&second, &target! { "opacity" => [0, 1], "translateY" => [8, 0] }, &Transition::tween(0.18));
         let two = two.on_complete(|| log("done"));
-        Some(move || [one, two].iter().for_each(motion::Anime::revert))
+        Some(move || [one, two].iter().for_each(motion::Anime::cancel))
     });
     jsx! { <><div ref={first} data-k="a" style={boxed()} /><div ref={second} data-k="b">"b"</div></> }
 }

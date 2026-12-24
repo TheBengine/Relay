@@ -24,21 +24,20 @@ const until = async (f, what, ms = 10000) => { for (const end = Date.now() + ms;
 const ask = async (method, at, body) => JSON.parse(await p.evaluate(a => t.request(...a), [method, at, body && JSON.stringify(body)]));
 
 // What the present window wrote on the saved screens, in the time zone and language they were taken in.
-const saved = {seconds: new Map(), relative: new Map()};
+const saved = {seconds: new Map()};
 const walk = d => { for (const e of fs.readdirSync(d, {withFileTypes: true})) { const f = path.join(d, e.name); if (e.isDirectory()) walk(f); else if (f.endsWith('.html')) { const s = fs.readFileSync(f, 'utf8');
-	for (const m of s.matchAll(/<time datetime="([^"]+)" data-full-date-time="([^"]+)"[^>]*>(.*?)<\/time>/gs)) { saved.seconds.set(m[1], m[2]); const seen = m[3].replace(/<[^>]*>/g, '').trim(); saved.relative.set(m[1] + ' ' + seen, [m[1], seen]); } } } };
+	for (const m of s.matchAll(/<time datetime="([^"]+)" data-full-date-time="([^"]+)"[^>]*>(.*?)<\/time>/gs)) { saved.seconds.set(m[1], m[2]); } } } };
 walk(reference);
 await rust();
 if (process.env.SHOW) console.log(await p.evaluate(async () => [(await indexedDB.databases()).map(d => d.name + ' ' + d.version), Object.entries(localStorage).map(([k, v]) => k + '=' + v.slice(0, 60))])); // the present window hides localStorage from its own page
 await test('dates', async () => {
-	const all = (at, now, locale = 'en-GB', half = false) => p.evaluate(a => JSON.parse(t.dates(...a)), [at, now, locale, half]);
-	yes(saved.seconds.size > 20, 'too few saved moments'); const shown = new Set();
-	for (const [at, want] of saved.seconds) is((await all(Date.parse(at), Date.parse(at))).seconds, want, at);
-	for (const [at, seen] of saved.relative.values()) { const d = await all(Date.parse(at), Date.parse(at) + 6e4); shown.add(seen.replace(/\d/g, '0')); yes([d.relative_date, d.clock_time].some(w => seen.includes(w)), `${at}: ${seen} is neither ${d.relative_date} nor ${d.clock_time}`); }
-	console.log(`     ${saved.seconds.size} moments, ${saved.relative.size} texts of the saved screens, shapes: ${[...shown].slice(0, 6).join(' | ')}`);
-	const at = Date.UTC(2026, 10, 14, 21, 3, 9), d = await all(at, at + 36e5 * 24);
-	is([d.short_date, d.long_date, d.compact, d.relative_date, d.iso, d.dmy, d.mdy], ['14 Nov 2026', '14 November 2026', '14/11/26, 21:03', 'Yesterday at 21:03', ['2026-11-14', '21:03:09', '2026-11-14 21:03'], ['14/11/2026', '21:03:09', '14/11/2026 21:03'], ['11/14/2026', '21:03:09', '11/14/2026 21:03']]);
-	is((await all(at, at, 'en-US', true)).seconds, 'Saturday, November 14, 2026 9:03:09 PM'); is(await p.evaluate(() => t.relative(-1, 'year', 'en-GB')), 'last year');
+	const all = (at, locale = 'en-GB', half = false) => p.evaluate(a => JSON.parse(t.dates(...a)), [at, locale, half]);
+	yes(saved.seconds.size > 20, 'too few saved moments');
+	for (const [at, want] of saved.seconds) is((await all(Date.parse(at))).seconds, want, at);
+	console.log(`     ${saved.seconds.size} moments of the saved screens`);
+	const at = Date.UTC(2026, 10, 14, 21, 3, 9), d = await all(at);
+	is([d.short_date, d.compact, d.iso, d.dmy, d.mdy], ['14 Nov 2026', '14/11/26, 21:03', ['2026-11-14', '21:03:09', '2026-11-14 21:03'], ['14/11/2026', '21:03:09', '14/11/2026 21:03'], ['11/14/2026', '21:03:09', '11/14/2026 21:03']]);
+	is((await all(at, 'en-US', true)).seconds, 'Saturday, November 14, 2026 9:03:09 PM'); is(await p.evaluate(() => t.relative(-1, 'year', 'en-GB')), 'last year');
 });
 await test('finds the sign-in of the present window', async () => {
 	const s = JSON.parse(await p.evaluate(() => t.boot())); if (process.env.SHOW) console.log(s);

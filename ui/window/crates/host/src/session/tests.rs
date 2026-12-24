@@ -46,16 +46,6 @@ fn accounts_come_and_go() {
     run(async move { *list.borrow_mut() = accounts::list().await });
     assert!(stored.borrow().iter().any(|account| account.user_id == ANNA && &*account.token == "anna-2"));
 
-    let key = accounts::account_key(ANNA);
-    run(async move { session().switch_account(&key).await.unwrap() });
-    assert_eq!(session().token().as_deref(), Some("anna-2"));
-    assert_eq!(app().get("AccountOnly").as_deref(), Some("of anna"));
-
-    let key = accounts::account_key(BO);
-    run(async move { assert_eq!(session().switch_account(&key).await, Err(SwitchError::Expired)) });
-    assert!(session().accounts().iter().any(|account| account.user_id == BO && !account.is_valid));
-    assert_eq!(session().user_id(), Some(ANNA));
-
     run(session().logout(true));
     assert_eq!(asked.borrow().last().map(String::as_str), Some("/auth/logout"));
     assert!(!session().is_authenticated() && raw::get(TOKEN).is_none());

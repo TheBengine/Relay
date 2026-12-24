@@ -37,10 +37,6 @@ impl GuildsStore {
         self.guilds.values()
     }
 
-    pub fn get_owned_guilds(&self, user_id: Id) -> Vec<Rc<Guild>> {
-        self.guilds.with_all(|guilds| guilds.values().filter(|guild| guild.owner_id == user_id).cloned().collect())
-    }
-
     pub fn handle_gateway_ready(&self, guilds: &[wire::GuildReady]) {
         let stale = rx::untracked(|| crate::initialization().is_stale());
         self.ready(guilds, stale);
@@ -160,7 +156,6 @@ mod tests {
         store.ready(&guilds, false);
         assert_eq!(store.get_guild_ids(), [Id(7), Id(5)]);
         assert_eq!(store.get_guild_roles(Id(7), false).len(), 1);
-        assert_eq!(store.get_owned_guilds(Id(2)).len(), 1);
         let before = store.get_guild(Id(7)).unwrap();
 
         // An update names no roles and no day of joining: both stay.

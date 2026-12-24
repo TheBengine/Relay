@@ -13,7 +13,6 @@ pub(crate) use fetch::fetch_text;
 use rx::ObsMap;
 use std::rc::Rc;
 
-const SNAPSHOT_CACHE_TTL_MS: f64 = 60.0 * 60.0 * 1000.0;
 const SNAPSHOT_CACHE_MAX_ENTRIES: usize = 256;
 const INSTANCE_DISCOVERY_TIMEOUT_MS: u32 = 5000;
 const INSTANCE_DISCOVERY_PATH: &str = "/.well-known/fluxer";
@@ -115,18 +114,6 @@ impl InstanceSnapshotStore {
 
     fn find_by(&self, matches: impl Fn(&InstanceSnapshotEntry) -> bool) -> Option<(Str, InstanceSnapshotEntry)> {
         self.entries.with_all(|all| all.iter().find(|(_, entry)| matches(entry)).map(|(key, entry)| (key.clone(), entry.clone())))
-    }
-
-    pub async fn resolve(&self, input: &str) -> Result<InstanceSnapshotResolution, Str> {
-        let api_endpoint = resolve_discovery_api_endpoint(input)?;
-        let now = base::time::now();
-        let fresh = |entry: &InstanceSnapshotEntry| {
-            entry.snapshot.api_endpoint == api_endpoint && (0.0..=SNAPSHOT_CACHE_TTL_MS).contains(&(now - entry.fetched_at))
-        };
-        if let Some((instance_key, entry)) = rx::untracked(|| self.find_by(fresh)) {
-            return Ok(Self::to_resolution(instance_key, &entry));
-        }
-        self.discover(&api_endpoint).await
     }
 
     pub async fn refresh(&self, input: &str) -> Result<InstanceSnapshotResolution, Str> {

@@ -11,7 +11,7 @@ use base::wire::{self, Field, GuildReady, MuteConfig};
 use base::Id;
 use host::log::Logger;
 use rustc_hash::{FxHashMap, FxHashSet};
-use rx::{Disposer, Obs, ObsMap};
+use rx::{Obs, ObsMap};
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::rc::Rc;
@@ -443,15 +443,6 @@ impl UserGuildSettingsStore {
 
     pub fn consume_pending_guild_updates(&self) -> Vec<Option<Id>> {
         self.pending_guild_updates.take()
-    }
-
-    /// Calls at once and then after every change.
-    pub fn subscribe(&self, callback: impl Fn() + 'static) -> Disposer {
-        let callback = Rc::new(callback);
-        let later = callback.clone();
-        let subscription = rx::reaction(|| user_guild_settings().version(), move |_, _| later());
-        rx::untracked(|| callback());
-        subscription
     }
 }
 

@@ -22,7 +22,6 @@ fn restored_members_stay_until_the_server_denies_them() {
     store.handle_guild_role_delete(Id(1), Id(5));
     assert!(store.get_member(Id(1), Id(11)).unwrap().roles.is_empty());
     store.handle_gateway_ready(&[guild(1, vec![member(10, &[])])], true);
-    assert_eq!(store.get_member_count(Id(1)), 2);
     assert_eq!(store.get_missing_member_ids(Id(1), &[Id(0), Id(10), Id(11), Id(12), Id(11)]), [Id(11), Id(12)]);
 
     let (resolve, mut answer) = promise();
@@ -58,7 +57,6 @@ fn restored_members_stay_until_the_server_denies_them() {
 
     store.handle_member_remove(Id(1), Id(10));
     store.handle_member_remove(Id(1), Id(13));
-    assert_eq!(store.get_member_count(Id(1)), 0);
     store.handle_member_add(Id(1), &member(10, &[]));
     assert!(store.get_member(Id(1), Id(10)).is_some());
 }

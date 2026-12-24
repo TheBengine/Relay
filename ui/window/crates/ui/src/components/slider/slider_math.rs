@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/ui/components/slider/SliderMath.ts
 
+pub use ui_base::utils::slider_math::clamp;
+
 #[derive(Clone, PartialEq, Debug)]
 pub struct MarkerState {
     pub min: f64,
@@ -9,11 +11,6 @@ pub struct MarkerState {
     pub sorted_markers: Vec<f64>,
     /// In percent, one for each marker.
     pub marker_positions: Vec<f64>,
-}
-
-/// As `Math.min(max, Math.max(min, value))`: does not panic when `min` is the larger.
-pub fn clamp(value: f64, min: f64, max: f64) -> f64 {
-    max.min(min.max(value))
 }
 
 fn closest_marker(value: f64, markers: &[f64]) -> f64 {

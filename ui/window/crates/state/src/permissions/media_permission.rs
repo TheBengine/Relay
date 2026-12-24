@@ -70,10 +70,6 @@ pub struct MediaPermissionStore {
 }
 
 impl MediaPermissionStore {
-    pub fn is_initialized(&self) -> bool {
-        self.initialized.get()
-    }
-
     async fn initialize(&'static self) {
         if !secure() {
             rx::batch(|| {

@@ -3,7 +3,6 @@
 
 //! With EmoticonConversionUtils.ts, SilentMessagePrefix.ts, UrlSanitizationUtils.ts and
 //! `hasVisibleContent` of packages/schema/src/primitives/MessageValidators.ts.
-
 use crate::{chat_input_settings, user_settings};
 use super::tracking_url_sanitizer::sanitize_tracking_url;
 use base::constants::channel_constants::message_flags;

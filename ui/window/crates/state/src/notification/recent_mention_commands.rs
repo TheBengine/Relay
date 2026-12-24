@@ -2,7 +2,6 @@
 // From fluxer_app/src/features/notification/commands/RecentMentionCommands.ts
 
 use crate::app::endpoints;
-#[allow(unused_imports)]
 use crate::mention_feed;
 use crate::notification::mention_feed_filters::MentionFilters;
 use crate::read_state::read_state_commands::{bulk_ack_entries, BulkAckEntry};
@@ -14,6 +13,7 @@ use host::http::{self, Error};
 use host::log::Logger;
 use indexmap::IndexMap;
 use std::rc::Rc;
+#[allow(unused_imports)]
 
 const LOGGER: Logger = Logger::new("Mentions");
 

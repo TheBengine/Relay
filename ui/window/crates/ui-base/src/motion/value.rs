@@ -159,13 +159,6 @@ impl MotionValue {
         self.0.told.borrow_mut().push((id, Rc::new(told)));
         Following(Rc::downgrade(&self.0), id)
     }
-    /// `useTransform(value, [0, 200], [1, 0])`: stays at the ends outside the range.
-    pub fn map_range(&self, from: [f64; 2], to: [f64; 2]) -> MotionValue {
-        self.map(move |value| {
-            let part = if from[0] == from[1] { 1.0 } else { (value - from[0]) / (from[1] - from[0]) };
-            to[0] + (to[1] - to[0]) * part.clamp(0.0, 1.0)
-        })
-    }
     /// One that follows this one: `useTransform(value, f)`.
     pub fn map<T: Into<Val>>(&self, f: impl Fn(f64) -> T + 'static) -> MotionValue {
         let made = MotionValue::new(f(self.get()));
@@ -257,9 +250,6 @@ impl Playing {
         if own.is_some() {
             self.value.stop();
         }
-    }
-    pub fn is_done(&self) -> bool {
-        self.told.done.get()
     }
 }
 

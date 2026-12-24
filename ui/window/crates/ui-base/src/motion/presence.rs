@@ -290,7 +290,3 @@ pub fn AnimatePresence(
     )
 }
 
-/// False while the element stays only for its last movement.
-pub fn use_is_present() -> bool {
-    use_context(&PRESENCE).is_none_or(|presence| presence.is_present())
-}

@@ -19,8 +19,7 @@ pub use accessibility_settings::{
     AccessibilityPatch, AccessibilitySettings, ChannelTypingIndicatorMode, DmMessagePreviewMode, HdrDisplayMode,
 };
 pub use accessibility_storage::{
-    normalize_custom_theme_css, read_custom_theme_css, CUSTOM_THEME_KEY, CUSTOM_THEME_SYNC_KEY, 
-    ZOOM_LEVEL_MAX, ZOOM_LEVEL_MIN,
+    normalize_custom_theme_css, read_custom_theme_css, CUSTOM_THEME_KEY, CUSTOM_THEME_SYNC_KEY, ZOOM_LEVEL_MAX, ZOOM_LEVEL_MIN,
 };
 pub use accessibility_store::{accessibility, Accessibility};
 pub use focusable_elements::{

@@ -43,23 +43,9 @@ fn default_index(item_count: usize, initial_index: usize) -> Option<usize> {
 }
 
 impl ListNavigation {
-    pub fn keyboard_focus_index(self) -> Option<usize> {
-        self.selected.get()
-    }
     /// `None` until the mouse has moved over a row.
     pub fn hover_index(self) -> Option<usize> {
         self.hovered.get().filter(|_| self.has_mouse_interacted.get())
-    }
-    /// Past the last comes the first.
-    pub fn navigate(self, direction: NavigationDirection) {
-        let Some(last) = self.item_count.checked_sub(1) else { return };
-        let selected = rx::untracked(|| self.selected.get());
-        self.selected.set(Some(match direction {
-            NavigationDirection::Down => selected.map_or(0, |at| if at >= last { 0 } else { at + 1 }),
-            NavigationDirection::Up => selected.and_then(|at| at.checked_sub(1)).unwrap_or(last),
-            NavigationDirection::Home => 0,
-            NavigationDirection::End => last,
-        }));
     }
     pub fn mouse_enter(self, index: usize) {
         self.hovered.set(Some(index));
@@ -72,8 +58,5 @@ impl ListNavigation {
         self.selected.set(default_index(self.item_count, self.initial_index));
         self.hovered.set(None);
         self.has_mouse_interacted.set(false);
-    }
-    pub fn set_selected_index(self, index: Option<usize>) {
-        self.selected.set(index);
     }
 }

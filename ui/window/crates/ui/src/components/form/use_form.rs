@@ -97,10 +97,6 @@ impl<T: Clone + PartialEq + 'static> FormHandle<T> {
     pub fn values(self) -> T {
         untracked(|| self.values.get())
     }
-    /// `formState.defaultValues`
-    pub fn default_values(self) -> T {
-        self.defaults.get()
-    }
     /// `formState.errors.name?.message`
     pub fn error(self, name: impl FieldName) -> Option<Str> {
         self.errors.with(|errors| errors.get(&name.field_name()).map(|error| error.message.clone()))
@@ -323,27 +319,6 @@ impl<T: Clone + PartialEq + 'static> FormHandle<T> {
         self.is_submitted.set(false);
         self.is_submitting.set(false);
         self.write_texts(None);
-    }
-
-    /// `reset()`: also resets the `<form>` that the fields stand in, as its switches and boxes expect.
-    pub fn reset_to_defaults(self) {
-        let forms = self.fields.with(|fields| {
-            let forms = fields.iter().filter_map(|known| known.element.as_ref()?.closest("form").ok()?);
-            forms.map(|form| form.unchecked_into::<web::HtmlFormElement>()).next()
-        });
-        if let Some(form) = forms {
-            form.reset();
-        }
-        self.reset(untracked(|| self.defaults.get()));
-    }
-
-    /// `resetField(name, {keepError})`
-    pub fn reset_field<V: Clone + PartialEq + 'static>(self, field: Field<T, V>, keep_error: bool) {
-        let value = untracked(|| self.defaults.with(|defaults| (field.get)(defaults).clone()));
-        self.set_value(field, value, SetValue::DIRTY);
-        if !keep_error {
-            self.clear_error(field);
-        }
     }
 }
 

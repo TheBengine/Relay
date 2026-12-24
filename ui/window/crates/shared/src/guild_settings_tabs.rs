@@ -15,14 +15,6 @@ pub enum GuildSettingsCategory {
     UserManagement,
 }
 impl GuildSettingsCategory {
-    pub fn label(self) -> Str {
-        match self {
-            Self::GuildSettings => Str::default(),
-            Self::Expressions => tr!("Expressions"),
-            Self::Integrations => tr!("Integrations"),
-            Self::UserManagement => tr!("People"),
-        }
-    }
 }
 
 #[derive(Clone)]

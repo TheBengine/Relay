@@ -4,7 +4,7 @@
 //! One request on its way, by `XMLHttpRequest`, because only that tells how much of an upload has been sent.
 
 use super::{Kind, Method};
-use crate::listeners::{Listeners, Subscription};
+use crate::listeners::Listeners;
 use crate::turns::Waiting;
 use serde_json::Value;
 use std::cell::{Cell, RefCell};
@@ -116,7 +116,6 @@ pub fn answer_with(answer: impl Fn(&Outgoing) -> Reply + 'static) {
         configure(Some(Routing { base: String::new(), version: 1 }));
     }
 }
-
 fn is_absolute(path: &str) -> bool {
     path.starts_with("//") || path.split_once("://").is_some_and(|(scheme, _)| scheme.bytes().all(|byte| byte.is_ascii_alphanumeric() || b"+.-".contains(&byte)))
 }
@@ -150,11 +149,6 @@ pub enum Blocked {
 }
 
 rx::store! { fn blocked() -> Listeners<Blocked> = Listeners::new(); }
-
-/// For the windows that say so.
-pub fn on_blocked(show: impl Fn(&Blocked) + 'static) -> Subscription {
-    blocked().add(show)
-}
 
 pub(super) fn tell_refused(reply: &Reply, authorized: bool, says_blocked: bool) {
     let Some(body) = reply.json() else { return };

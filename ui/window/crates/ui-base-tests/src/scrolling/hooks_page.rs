@@ -81,25 +81,6 @@ fn Cut(id: Str, text: String, vertical: bool, range: bool) -> Node {
 }
 
 #[component]
-fn Held() -> Node {
-    let value = use_value("banner", None, maybe);
-    let immediate = use_value("immediate", false, yes);
-    let active = use_value("active", false, yes);
-    let shown = use_layout_held_until_input(value, immediate);
-    use_cleared_on_input(active, || log("cleared"));
-    jsx! { <p id="held">{shown.unwrap_or("nothing".into())}</p> }
-}
-
-#[component]
-fn Deferred() -> Node {
-    let items = use_value("order", words("a,b,c"), words);
-    let hovering = use_value("over", false, yes);
-    let release = use_value("release", String::new(), str::to_owned);
-    let shown = use_hover_deferred_ordered_items(items, |x: &String| x.chars().next(), hovering, release);
-    jsx! { <p id="order">{shown.join(" ")}</p> }
-}
-
-#[component]
 fn Anchored() -> Node {
     let above = use_value("above", 100.0, number);
     let anchor = use_scroll_anchor(None, 400.0);
@@ -116,51 +97,24 @@ fn Anchored() -> Node {
 fn List() -> Node {
     let count = use_value("count", 3.0, number);
     let list = use_list_navigation(count as usize, 1);
-    action("go", move |way| list.navigate(match way {
-        "up" => NavigationDirection::Up,
-        "down" => NavigationDirection::Down,
-        "home" => NavigationDirection::Home,
-        _ => NavigationDirection::End,
-    }));
     action("mouse", move |x| match x.parse() {
         Ok(index) => list.mouse_enter(index),
         Err(_) => list.mouse_leave(),
     });
     action("reset", move |_| list.reset());
     let show = |index: Option<usize>| index.map_or("-1".into(), |index| index.to_string());
-    jsx! { <p id="list">{show(list.keyboard_focus_index())} " " {show(list.hover_index())}</p> }
+    jsx! { <p id="list">{show(list.hover_index())}</p> }
 }
-
-rx::store!(fn menu_target() -> Obs<Option<Element>> = Obs::new(None););
 
 #[component]
 fn Fields() -> Node {
     let text = use_value("text", "some text".to_owned(), str::to_owned);
     let search = use_ref(|| None::<web::HtmlInputElement>);
-    let hovered = use_ref(|| None::<HtmlElement>);
     let end = use_cursor_at_end();
-    let (hover, is_hovering) = use_hover(20);
-    let menu = use_context_menu_trigger();
-    let looks_hovered = use_context_menu_hover_state(hovered, use_value("menus", true, yes));
     use_search_input_autofocus(search);
-    let closers = use_ref(Vec::<(String, Callback)>::new);
-    action("open", move |x| {
-        let name = x.to_owned();
-        let close = menu.tracking(Some(Callback::new(move |()| log(format!("closed{name}")))));
-        closers.update(|all| all.push((x.to_owned(), close)));
-    });
-    action("close", move |x| {
-        let close = closers.with(|all| all.iter().find(|(name, _)| name == x).map(|(_, close)| close.clone()));
-        if let Some(close) = close {
-            close.run();
-        }
-    });
-    action("menu", |x| menu_target().set(dom::document().get_element_by_id(x)));
     jsx! {
         <div>
             <input id="search" ref={search} /><input id="end" ref={end} value={text} readOnly={true} />
-            <div id="hover" ref={hover} style={style! { "width" => "100px", "height" => "30px" }}>{is_hovering.to_string()}</div>
-            <div ref={hovered}><b id="inner">{looks_hovered.to_string()}</b></div><i id="menu">{menu.is_open().to_string()}</i>
         </div>
     }
 }
@@ -188,7 +142,6 @@ fn Loaded() -> Node {
 
 #[component]
 pub fn HooksPage() -> Node {
-    let scope = use_ref(|| None::<HtmlElement>);
     let text = use_value("cut", "short".to_owned(), str::to_owned);
     use_memo((), || {
         connect_focus_blockers(FocusBlockers {
@@ -197,7 +150,6 @@ pub fn HooksPage() -> Node {
             is_media_viewer_open: Rc::new(|| false),
             is_quick_switcher_open: Rc::new(|| SWITCHER.get()),
         });
-        set_context_menu_target(|| menu_target().get().map(Into::into));
     });
     action("modal", |x| MODAL.set(yes(x)));
     action("switcher", |x| SWITCHER.set(yes(x)));
@@ -214,12 +166,8 @@ pub fn HooksPage() -> Node {
     jsx! {
         <main>
             <Fields /><Roving /><button id="outside" type="button">"outside"</button>
-            <div ref={scope}>
-                <button id="inside" type="button">"inside"</button>
-                {LAYOUT_HOLD_SCOPE.provide(Some(scope.into()), jsx! { <Held /> })}
-            </div>
             <Cut id="one" text={&text} /><Cut id="two" text={&text} vertical={true} /><Cut id="three" text={&text} range={true} />
-            <Deferred /><Anchored /><List /><Loaded />
+            <Anchored /><List /><Loaded />
         </main>
     }
 }

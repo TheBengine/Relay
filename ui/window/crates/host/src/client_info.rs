@@ -159,13 +159,3 @@ fn can_encrypt_calls() -> bool {
     false
 }
 
-#[test]
-fn webview() {
-    let agent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 \
-                 Safari/537.36 Edg/143.0.0.0";
-    let info = read(agent, "Win32");
-    assert_eq!(info.browser_name.as_deref(), Some("Microsoft Edge"));
-    assert_eq!(info.browser_version.as_deref(), Some("143.0.0.0"));
-    assert_eq!((info.os_name.as_deref(), info.os_version.as_deref()), (Some("Windows"), Some("NT 10.0")));
-    assert_eq!(info.arch, Some("x64"));
-}

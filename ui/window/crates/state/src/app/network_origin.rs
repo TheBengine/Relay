@@ -161,12 +161,6 @@ pub const OFFICIAL_INSTANCE_HOSTS: &[&str] = &[
     "canary.fluxer.com",
 ];
 
-pub fn is_official_instance_host(value: &str) -> bool {
-    normalize_instance_endpoint(value, InstanceEndpointKind::Service)
-        .and_then(|endpoint| Address::parse(&endpoint))
-        .is_some_and(|url| OFFICIAL_INSTANCE_HOSTS.contains(&url.host().as_str()))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -185,7 +179,5 @@ mod tests {
         assert_eq!(normalize_instance_endpoint("https://a.b/c", InstanceEndpointKind::Webapp), None);
         let gateway = normalize_instance_endpoint("ws://relay-app.localhost/gateway", InstanceEndpointKind::Gateway);
         assert_eq!(gateway.as_deref(), Some("ws://relay-app.localhost/gateway"));
-        assert!(is_official_instance_host("https://web.fluxer.app/api"));
-        assert!(!is_official_instance_host("relay.example"));
     }
 }

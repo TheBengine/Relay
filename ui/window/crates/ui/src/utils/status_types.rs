@@ -9,10 +9,6 @@ pub fn normalize_status(status: &str) -> &'static str {
     ENTRIES.iter().find(|(_, known)| *known == status).map_or(OFFLINE, |(_, known)| known)
 }
 
-pub fn is_offline_status(status: &str) -> bool {
-    status == OFFLINE || status == INVISIBLE
-}
-
 /// `getStatusTypeLabel`
 pub fn status_type_label(status: &str) -> Str {
     match normalize_status(status) {

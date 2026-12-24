@@ -2,9 +2,17 @@
 // From fluxer_app/src/features/ui/scroller/ScrollerTrack.tsx
 
 use super::{ScrollAxis, Scrollbar};
-use crate::hooks::use_pressable::is_touch_device;
 use css::ScrollerTrack as styles;
 use view::prelude::*;
+
+thread_local! {
+    /// The device has no mouse. Asked once, when the first bar is shown.
+    static IS_TOUCH_DEVICE: bool = dom::window()
+        .match_media("(hover: none) and (pointer: coarse)")
+        .ok()
+        .flatten()
+        .is_some_and(|query| query.matches());
+}
 
 #[component]
 pub fn ScrollerTrack(
@@ -30,7 +38,7 @@ pub fn ScrollerTrack(
         (scrollbar == Scrollbar::Regular, styles::regular),
         (is_visible, styles::visible),
     ];
-    let pointer_events = if !is_touch_device() && is_visible { "auto" } else { "none" };
+    let pointer_events = if !IS_TOUCH_DEVICE.with(|is| *is) && is_visible { "auto" } else { "none" };
     jsx! {
         <div
             ref={track_ref}

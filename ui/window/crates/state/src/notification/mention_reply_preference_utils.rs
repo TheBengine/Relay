@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/notification/utils/MentionReplyPreferenceUtils.ts
-
 use crate::{guild_members, users};
 use base::constants::user_constants::mention_reply_preferences::{NO_PREFERENCE, PREFER_MENTION, PREFER_NO_MENTION};
 use base::Id;

@@ -51,13 +51,6 @@ fn is_visible() -> bool {
 }
 
 impl StatusPageStore {
-    pub fn incident(&self) -> Option<StatusPageIncident> {
-        self.incident.get()
-    }
-    pub fn scheduled_maintenance(&self) -> Option<StatusPageMaintenance> {
-        self.scheduled_maintenance.get()
-    }
-
     fn handle_status_page_url_change(&'static self) {
         rx::batch(|| {
             self.incident.set(None);

@@ -20,7 +20,7 @@ pub use request::{delete, get, patch, post, put, Method, Request};
 pub(crate) use sudo::sudo;
 pub use sudo::{Later, Sudo};
 pub(crate) use transport::{configure, Routing};
-pub use transport::{answer_with, on_blocked, Blocked, Body, Outgoing, Reply};
+pub use transport::{answer_with, Blocked, Body, Outgoing, Reply};
 
 /// Another account may ask at once.
 pub(crate) fn forget_pacing() {

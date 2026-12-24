@@ -33,9 +33,6 @@ impl InitializationStore {
     pub fn shows_restored_view(&self) -> bool {
         self.shows_restored_view.get()
     }
-    pub fn error(&self) -> Option<Str> {
-        self.error.get()
-    }
     pub fn is_ready(&self) -> bool {
         self.state() == InitializationState::Ready
     }
@@ -87,13 +84,6 @@ impl InitializationStore {
         });
     }
 
-    pub fn set_error(&self, error: impl Into<Str>) {
-        batch(|| {
-            self.state.set(InitializationState::Error);
-            self.error.set(Some(error.into()));
-        });
-    }
-
     pub fn reset(&self) {
         batch(|| {
             self.state.set(InitializationState::Loading);
@@ -122,7 +112,5 @@ mod tests {
         assert_eq!(store.state(), InitializationState::Connecting);
         store.set_loading();
         assert!(!store.set_stale(), "not once something was loaded");
-        store.set_error("gone");
-        assert!(store.has_error() && store.error().as_deref() == Some("gone"));
     }
 }

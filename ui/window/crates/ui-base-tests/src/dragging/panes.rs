@@ -6,7 +6,6 @@ use super::say;
 use ui_base::floating::Placement;
 use ui_base::panes::*;
 use ui_base::popover::*;
-use ui_base::state::sidebar_width::sidebar_width;
 use view::prelude::*;
 use wasm_bindgen::prelude::*;
 
@@ -67,39 +66,11 @@ fn Floating() -> Node {
     }
 }
 
-#[component]
-fn Side() -> Node {
-    let width = use_state(|| 300.0);
-    let resize = move |to: f64| {
-        say(format!("side {to}"));
-        width.set(to);
-    };
-    jsx! {
-        <div style={style! { "position" => "absolute", "right" => "0px", "top" => "0px", "height" => "300px",
-            "max-width" => "400px", "width" => px(width.get()) }}>
-            <SidePanelResizeHandle width={width.get()} onResize={resize} data-flx="test.side" />
-        </div>
-    }
-}
-
-#[component]
-fn Sidebar() -> Node {
-    let width = sidebar_width().width().unwrap_or(270.0);
-    jsx! {
-        <div id="frame" data-css={sidebar_width().css_value().unwrap_or("none".into())}
-            style={style! { "position" => "relative", "height" => "300px", "width" => px(width) }}>
-            <SidebarResizeHandle />
-        </div>
-    }
-}
-
 pub fn page(name: &str) -> Option<Node> {
     Some(match name {
         "pane" => in_popout(None, jsx! { <Pane /> }),
         "pane_snaps" => in_popout(Some(Placement::BOTTOM_END), jsx! { <Pane snap={true} /> }),
         "pane_floats" => jsx! { <Floating /> },
-        "pane_side" => jsx! { <Side /> },
-        "pane_sidebar" => jsx! { <Sidebar /> },
         _ => return None,
     })
 }

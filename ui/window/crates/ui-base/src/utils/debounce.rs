@@ -58,10 +58,6 @@ impl<A: 'static> Debounced<A> {
         later(self.0.timer.replace(Some(timer)));
     }
 
-    pub fn is_pending(&self) -> bool {
-        self.0.timer.borrow().is_some()
-    }
-
     /// Runs now what waits.
     pub fn flush(&self) {
         later(self.0.timer.take());

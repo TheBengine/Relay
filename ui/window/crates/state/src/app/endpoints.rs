@@ -55,9 +55,6 @@ pub fn channel_messages(channel_id: impl Display) -> Str {
 pub fn channel_message(channel_id: impl Display, message_id: impl Display) -> Str {
     format!("/channels/{channel_id}/messages/{message_id}").into()
 }
-pub fn channel_message_crosspost(channel_id: impl Display, message_id: impl Display) -> Str {
-    format!("/channels/{channel_id}/messages/{message_id}/crosspost").into()
-}
 pub fn channel_message_reaction(channel_id: impl Display, message_id: impl Display, emoji: impl Display) -> Str {
     format!("/channels/{channel_id}/messages/{message_id}/reactions/{emoji}").into()
 }
@@ -70,14 +67,8 @@ pub fn channel_poll_my_answers(channel_id: impl Display, message_id: impl Displa
 pub fn channel_poll_answer_voters(channel_id: impl Display, message_id: impl Display, answer_id: impl Display) -> Str {
     format!("/channels/{channel_id}/polls/{message_id}/answers/{answer_id}").into()
 }
-pub fn channel_poll_expire(channel_id: impl Display, message_id: impl Display) -> Str {
-    format!("/channels/{channel_id}/polls/{message_id}/expire").into()
-}
 pub fn channel_message_reaction_query(channel_id: impl Display, message_id: impl Display, emoji: impl Display, query: impl Display) -> Str {
     format!("/channels/{channel_id}/messages/{message_id}/reactions/{emoji}/{query}").into()
-}
-pub fn channel_message_reactions(channel_id: impl Display, message_id: impl Display) -> Str {
-    format!("/channels/{channel_id}/messages/{message_id}/reactions").into()
 }
 pub fn channel_messages_purge(channel_id: impl Display) -> Str {
     format!("/channels/{channel_id}/messages/purge").into()
@@ -145,9 +136,6 @@ pub fn channel_tags(channel_id: impl Display) -> Str {
 pub fn channel_tag(channel_id: impl Display, tag_id: impl Display) -> Str {
     format!("/channels/{channel_id}/tags/{tag_id}").into()
 }
-pub fn guild(guild_id: impl Display) -> Str {
-    format!("/guilds/{guild_id}").into()
-}
 pub fn guild_channels(guild_id: impl Display) -> Str {
     format!("/guilds/{guild_id}/channels").into()
 }
@@ -159,15 +147,6 @@ pub fn guild_members_search(guild_id: impl Display) -> Str {
 }
 pub fn guild_member_role(guild_id: impl Display, user_id: impl Display, role_id: impl Display) -> Str {
     format!("/guilds/{guild_id}/members/{user_id}/roles/{role_id}").into()
-}
-pub fn guild_bans(guild_id: impl Display) -> Str {
-    format!("/guilds/{guild_id}/bans").into()
-}
-pub fn guild_role(guild_id: impl Display, role_id: impl Display) -> Str {
-    format!("/guilds/{guild_id}/roles/{role_id}").into()
-}
-pub fn guild_roles(guild_id: impl Display) -> Str {
-    format!("/guilds/{guild_id}/roles").into()
 }
 pub fn guild_emoji(guild_id: impl Display, emoji_id: impl Display) -> Str {
     format!("/guilds/{guild_id}/emojis/{emoji_id}").into()
@@ -199,29 +178,14 @@ pub fn emoji_source(emoji_id: impl Display) -> Str {
 pub fn sticker_source(sticker_id: impl Display) -> Str {
     format!("/stickers/{sticker_id}/source").into()
 }
-pub fn guild_invites(guild_id: impl Display) -> Str {
-    format!("/guilds/{guild_id}/invites").into()
-}
 pub fn guild_webhooks(guild_id: impl Display) -> Str {
     format!("/guilds/{guild_id}/webhooks").into()
 }
 pub fn invite(code: impl Display) -> Str {
     format!("/invites/{code}").into()
 }
-pub fn gift(code: impl Display) -> Str {
-    format!("/gifts/{code}").into()
-}
-pub fn gift_redeem(code: impl Display) -> Str {
-    format!("/gifts/{code}/redeem").into()
-}
 pub fn user_channel_pin(channel_id: impl Display) -> Str {
     format!("/users/@me/channels/{channel_id}/pin").into()
-}
-pub fn user_guilds(guild_id: impl Display) -> Str {
-    format!("/users/@me/guilds/{guild_id}").into()
-}
-pub fn channel_bulk_delete_my_messages(channel_id: impl Display) -> Str {
-    format!("/channels/{channel_id}/messages/bulk-delete-mine").into()
 }
 pub fn user_mention(message_id: impl Display) -> Str {
     format!("/users/@me/mentions/{message_id}").into()
@@ -252,9 +216,6 @@ pub fn channel_message_favorite_memes(channel_id: impl Display, message_id: impl
 }
 pub fn stream_preview(stream_key: impl Display) -> Str {
     format!("/streams/{stream_key}/preview").into()
-}
-pub fn user_guild_settings(guild_id: impl Display) -> Str {
-    format!("/users/@me/guilds/{guild_id}/settings").into()
 }
 pub fn webhook(webhook_id: impl Display) -> Str {
     format!("/webhooks/{webhook_id}").into()

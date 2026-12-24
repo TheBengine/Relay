@@ -225,14 +225,6 @@ impl RangeSel {
     pub fn style(&self) -> Rc<str> {
         self.0.style.borrow().clone()
     }
-    pub fn set_format(&self, format: u32) {
-        self.0.format.set(format);
-        self.set_dirty(true);
-    }
-    pub fn set_style(&self, style: Rc<str>) {
-        *self.0.style.borrow_mut() = style;
-        self.set_dirty(true);
-    }
     pub(super) fn set_look(&self, format: u32, style: &Rc<str>) {
         self.0.format.set(format);
         *self.0.style.borrow_mut() = style.clone();

@@ -5,7 +5,7 @@ use crate::channel::channel_icon::channel_icon;
 use base::constants::channel_constants::channel_types::GUILD_TEXT;
 use css::ChannelItem as styles;
 use state::slots::ChannelIcon;
-use ui::utils::use_element_overflow::{use_element_overflow, OverflowAxis};
+use ui_base::hooks::{use_element_overflow, OverflowAxis};
 use ui::Tooltip;
 use view::prelude::*;
 

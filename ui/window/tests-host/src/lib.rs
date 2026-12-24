@@ -28,7 +28,7 @@ fn start() {
 
 /// Every way to write a moment, by name.
 #[wasm_bindgen]
-pub fn dates(at: f64, now: f64, locale: &str, hour12: bool) -> String {
+pub fn dates(at: f64, locale: &str, hour12: bool) -> String {
     let preset = |preset| {
         json!([
             time::preset_date(at, preset, locale),
@@ -39,12 +39,10 @@ pub fn dates(at: f64, now: f64, locale: &str, hour12: bool) -> String {
     json!({
         "date_time": time::date_time(at, locale, hour12),
         "short_date": time::short_date(at, locale),
-        "long_date": time::long_date(at, locale),
         "full_date": time::full_date(at, locale),
         "clock_time": time::clock_time(at, locale, hour12),
         "compact": time::compact_date_time(at, locale, hour12),
         "seconds": time::date_time_with_seconds(at, locale, hour12),
-        "relative_date": time::relative_date(at, locale, hour12, now),
         "iso": preset(time::Preset::Iso),
         "dmy": preset(time::Preset::DayMonthYear),
         "mdy": preset(time::Preset::MonthDayYear),

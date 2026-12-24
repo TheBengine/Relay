@@ -34,7 +34,6 @@ pub mod user_profile;
 pub mod user_profile_commands;
 pub mod user_settings;
 pub mod user_settings_commands;
-pub mod user_settings_mutation_presentation;
 pub mod user_tag_utils;
 pub mod users;
 pub mod web_authn_credentials;

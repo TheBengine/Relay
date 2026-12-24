@@ -1,7 +1,7 @@
 // The scenes of crates/ui-base-tests/src/moving.rs with the original framer-motion.
 import {AnimeButton, AnimePresence, AnimeSpan, createAnimeFlxElement} from '@app/features/ui/motion/AnimeElement';
 import {animate as anime} from 'animejs';
-import {AnimatePresence, animate, motion, useIsPresent, useMotionValue, useTransform} from 'framer-motion';
+import {AnimatePresence, animate, motion, useMotionValue, useTransform} from 'framer-motion';
 import {useEffect, useLayoutEffect, useRef, useState} from 'react';
 import {createRoot, type Root} from 'react-dom/client';
 import {flushSync} from 'react-dom';
@@ -21,7 +21,6 @@ function useStep() {
 	}, []);
 	return step;
 }
-function Gone() { log.push(useIsPresent() ? 'here' : 'leaving'); return null; }
 
 const Badge = createAnimeFlxElement('flx-ui-mention-badge-surface' as never) as any;
 const Folder = createAnimeFlxElement('flx-app-guild-folder-guilds' as never) as any;
@@ -38,7 +37,7 @@ const scenes: Record<string, () => React.ReactNode> = {
 	of: () => { const s = useStep(); return <motion.div data-k="a" style={box} initial={false} animate={{x: s === 1 ? 200 : 0, opacity: s === 1 ? 0.2 : 1, backgroundColor: s === 1 ? '#ff0000' : 'rgba(0, 0, 255, 0.5)', borderRadius: s === 1 ? '30%' : '50%'}} transition={{duration: 0.2, delay: 0.05, opacity: {duration: 0.4, ease: 'linear'}}} />; },
 	frames: () => <><motion.div data-k="a" style={box} animate={{x: ['-100%', '333%']}} transition={{duration: 0.4, ease: 'easeInOut', repeat: Infinity}} /><motion.div data-k="b" style={box} animate={{opacity: [1, 0.3, 0.8]}} transition={{duration: 0.3, times: [0, 0.2, 1], repeat: 1, repeatType: 'reverse'}} /><motion.div data-k="c" style={box} animate={{scale: [1, 2, 1], y: [0, 10, 0]}} /></>,
 	height: () => { const s = useStep(); return <motion.div data-k="a" style={{overflow: 'hidden'}} initial={false} animate={s === 1 ? {height: 0, opacity: 0} : {height: 'auto', opacity: 1}} transition={{duration: 0.25, ease: 'easeOut'}}><div style={{height: 130}} /></motion.div>; },
-	presence: () => { const s = useStep(); return <AnimatePresence initial={false} onExitComplete={() => log.push('gone')}>{s !== 1 && <motion.div key="a" data-k="a" style={{overflow: 'hidden'}} initial={{height: 0, opacity: 0}} animate={{height: 'auto', opacity: 1}} exit={{height: 0, opacity: 0}} transition={{duration: 0.2, ease: 'easeOut'}}><Gone /><div style={{height: 90}} /></motion.div>}<motion.p key="b" data-k="b">b</motion.p></AnimatePresence>; },
+	presence: () => { const s = useStep(); return <AnimatePresence initial={false} onExitComplete={() => log.push('gone')}>{s !== 1 && <motion.div key="a" data-k="a" style={{overflow: 'hidden'}} initial={{height: 0, opacity: 0}} animate={{height: 'auto', opacity: 1}} exit={{height: 0, opacity: 0}} transition={{duration: 0.2, ease: 'easeOut'}}><div style={{height: 90}} /></motion.div>}<motion.p key="b" data-k="b">b</motion.p></AnimatePresence>; },
 	wait: () => { const s = useStep(); return <AnimatePresence mode="wait" initial={false} onExitComplete={() => log.push('gone')}><motion.div key={s} data-k={`v${s}`} initial={{opacity: 0, y: 12}} animate={{opacity: 1, y: 0}} exit={{opacity: 0, y: -12}} transition={{duration: 0.15}}>{s}</motion.div></AnimatePresence>; },
 	carousel: () => { const s = useStep(); return <AnimatePresence mode="wait" initial={false} custom={s % 2 ? 1 : -1}><motion.div key={s} data-k={`v${s}`} custom={s % 2 ? 1 : -1} variants={{enter: (d: number) => ({opacity: 0, x: 24 * d}), center: {opacity: 1, x: 0, transition: {type: 'spring', stiffness: 520, damping: 42, mass: 0.7}}, exit: (d: number) => ({opacity: 0, x: -24 * d, transition: {duration: 0.08, ease: 'easeIn'}})}} initial="enter" animate="center" exit="exit">{s}</motion.div></AnimatePresence>; },
 	gestures: () => <motion.button data-k="a" style={{...box, position: 'absolute', left: 300, top: 100}} whileHover={{scale: 1.3, opacity: 0.5}} whileTap={{y: 8, scale: 0.9}} transition={{duration: 0.15}} />,

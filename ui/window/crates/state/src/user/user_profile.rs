@@ -75,12 +75,6 @@ impl UserProfileStore {
         self.clear_all_profiles();
     }
 
-    pub fn handle_profile_invalidate(&self, user_id: Id, guild_id: Option<Id>) {
-        let key = (user_id, guild_id.unwrap_or(Id::ME));
-        self.clear_profile_timeout(&key);
-        self.profiles.remove(&key);
-    }
-
     pub fn handle_guild_member_add(&self, user_id: Id) {
         self.clear_user_profiles(user_id);
     }

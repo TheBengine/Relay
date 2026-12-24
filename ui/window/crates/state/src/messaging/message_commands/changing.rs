@@ -1,16 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/messaging/commands/MessageCommands.tsx
 
-use super::dialogs::{show_crosspost_failure, show_delete_failure_modal, show_edit_failure_modal};
+use super::dialogs::{show_delete_failure_modal, show_edit_failure_modal};
 use super::LOGGER;
 use crate::app::endpoints;
 use crate::messaging::message_request_utils::{build_message_edit_request, ApiMessageEditAttachmentMetadata, MessageEditPayload};
 use crate::messaging::tasks::Shared;
 use crate::messaging_messages;
-use crate::slots::{self, Toast};
-use crate::user::account_limit_utils::block_if_account_limited;
 use base::wire::{self, AllowedMentions};
-use base::{tr, Id, Str};
+use base::{Id, Str};
 use host::http::{self, Error};
 use serde::Deserialize;
 use serde_json::json;
@@ -77,25 +75,6 @@ pub fn remove(channel_id: Id, message_id: Id) -> Shared<Result<(), Error>> {
     });
     PENDING_DELETE_PROMISES.with_borrow_mut(|all| all.insert(message_id, promise.clone()));
     promise
-}
-
-/// Publishes a message of an announcement channel to the channels that follow it.
-pub async fn crosspost(channel_id: Id, message_id: Id) -> bool {
-    LOGGER.debug(format!("Publishing message {message_id} in channel {channel_id}"));
-    if block_if_account_limited() {
-        return false;
-    }
-    match http::post(endpoints::channel_message_crosspost(channel_id, message_id)).without_blocked_modal().done().await {
-        Ok(()) => {
-            slots::TOAST.call(Toast { kind: "success", text: tr!("Message published") });
-            true
-        }
-        Err(error) => {
-            LOGGER.error(format!("Failed to publish message {message_id} in channel {channel_id}: {error}"));
-            show_crosspost_failure(&error);
-            false
-        }
-    }
 }
 
 /// How many there were.

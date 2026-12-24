@@ -44,8 +44,6 @@ struct Tween {
     ease: Curve,
     delay: f64,
     duration: f64,
-    /// What stood in the element's own style.
-    was: Option<Str>,
 }
 enum Way {
     Number { from: f64, to: f64, unit: Str },
@@ -200,12 +198,12 @@ fn computed(element: &HtmlElement, name: &str) -> Str {
     style.and_then(|style| style.get_property_value(name).ok()).unwrap_or_default().trim().to_owned().into()
 }
 /// What the element's own style says, else what is computed.
-fn read_style(element: &HtmlElement, name: &str) -> (Str, Option<Str>) {
+fn read_style(element: &HtmlElement, name: &str) -> Str {
     let own: Str = element.style().get_property_value(name).unwrap_or_default().into();
     let own = Some(own).filter(|own| !own.is_empty());
     let is_word = |text: &str| text != "auto" && text.bytes().all(|byte| byte.is_ascii_alphabetic());
-    let value = own.clone().filter(|own| !is_word(own)).unwrap_or_else(|| computed(element, name));
-    (if &*value == "auto" { "0".into() } else { value }, own)
+    let value = own.filter(|own| !is_word(own)).unwrap_or_else(|| computed(element, name));
+    if &*value == "auto" { "0".into() } else { value }
 }
 
 /// How many `to` are one `from`, measured in the place of the element.
@@ -306,10 +304,10 @@ impl Anime {
             .map(|(name, value)| {
                 let is_part = TRANSFORMS.contains(&&**name);
                 let name = if is_part { name.clone() } else { css::kebab(name) };
-                let (now, was) = if is_part {
+                let now = if is_part {
                     let own = parts.iter().find(|(known, _)| *known == name).map(|(_, value)| value.clone());
                     let rest = if name.starts_with("scale") { "1" } else if name.starts_with("rotate") { "0deg" } else { "0px" };
-                    (own.clone().unwrap_or_else(|| rest.into()), own)
+                    own.unwrap_or_else(|| rest.into())
                 } else {
                     read_style(&element, &name)
                 };
@@ -321,7 +319,7 @@ impl Anime {
                 };
                 let own = how.0.of.iter().rev().find(|(known, _)| css::kebab(known) == css::kebab(&name)).map(|(_, own)| own);
                 let (ease, delay, duration) = timing(own.unwrap_or(how));
-                Tween { way: Way::new(&element, from, &to, now), name, is_part, ease, delay, duration, was }
+                Tween { way: Way::new(&element, from, &to, now), name, is_part, ease, delay, duration }
             })
             .collect();
         let delay = tweens.iter().map(|tween| tween.delay).reduce(f64::min).unwrap_or(0.0);
@@ -356,36 +354,11 @@ impl Anime {
         }
         self
     }
-    pub fn is_done(&self) -> bool {
-        self.0.is_done.get()
-    }
     /// Stays where it is; nobody is told.
     pub fn cancel(&self) {
         self.0.is_cancelled.set(true);
         let told = self.0.on_complete.take();
         drop(told);
-    }
-    /// Takes away what it has written: the element's style is as it was before.
-    pub fn revert(&self) {
-        self.cancel();
-        let run = &self.0;
-        let style = run.element.style();
-        for tween in &run.tweens {
-            if tween.is_part {
-                run.put(&tween.name, tween.was.clone());
-                continue;
-            }
-            let _ = match &tween.was {
-                Some(was) => style.set_property(&tween.name, was),
-                None => style.remove_property(&tween.name).map(drop),
-            };
-        }
-        if run.tweens.iter().any(|tween| tween.is_part) {
-            run.write_transform();
-        }
-        if run.element.get_attribute("style").is_some_and(|style| style.is_empty()) {
-            let _ = run.element.remove_attribute("style");
-        }
     }
 }
 

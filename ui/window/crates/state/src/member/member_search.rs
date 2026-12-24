@@ -2,7 +2,6 @@
 // From fluxer_app/src/features/member/state/MemberSearch.ts
 
 pub use crate::member::member_search_worker::{MemberSearchFilters, MemberSearchResult};
-
 use crate::member::guild_member::GuildMember;
 use crate::member::guild_members::later::soon;
 use crate::member::member_search_worker::{MemberSearchWorker, SearchQuery, TransformedMember};
@@ -13,6 +12,7 @@ use base::{Id, Str};
 use rustc_hash::{FxHashMap, FxHashSet};
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
+
 
 pub type QueryBlacklist = FxHashSet<Id>;
 pub type QueryWhitelist = FxHashSet<Id>;

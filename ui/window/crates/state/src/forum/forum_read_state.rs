@@ -195,10 +195,6 @@ impl ForumReadStateStore {
         self.snapshots.remove(&forum_id);
     }
 
-    pub fn get_snapshot(&self, forum_id: Id) -> Option<Id> {
-        self.snapshots.get(&forum_id)
-    }
-
     pub fn is_new_post(&self, post: &Channel) -> bool {
         let snapshot = post.parent_id.and_then(|parent| self.snapshots.get(&parent));
         snapshot.is_some_and(|snapshot| is_post_newer_than(post, snapshot, session().user_id()))

@@ -14,7 +14,7 @@ use ui::components::copy_button::CopyButton;
 use ui::dialogs::alerts::show_generic_error_modal;
 use ui::dialogs::{modal, ModalSize};
 use ui::{Button, ButtonVariant};
-use ui_base::theme::{gate_theme_css, set_custom_theme_css, theme_css_url, ThemeCssGatePolicy};
+use ui_base::theme::{gate_theme_css, set_custom_theme_css, ThemeCssGatePolicy};
 use view::prelude::*;
 use wasm_bindgen_futures::JsFuture;
 
@@ -132,4 +132,10 @@ pub fn open_shared_theme(theme_id: Str) {
     }
     let key = format!("theme-accept-{theme_id}");
     modal_commands::push_with_key(move || jsx! { <ThemeAcceptModal themeId={&theme_id} /> }, key);
+}
+
+/// Where the CSS of a shared theme stands on the instance's media server: buildThemeCssUrl of ThemeUtils.ts.
+fn theme_css_url(media_endpoint: &str, theme_id: &str) -> Option<String> {
+    let base = media_endpoint.strip_suffix('/').unwrap_or(media_endpoint);
+    (!media_endpoint.is_empty()).then(|| format!("{base}/themes/{theme_id}.css"))
 }

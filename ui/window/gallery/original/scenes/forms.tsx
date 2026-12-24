@@ -8,7 +8,7 @@ import {Input, Textarea} from '@app/features/ui/components/form/FormInput';
 import {Switch} from '@app/features/ui/components/form/FormSwitch';
 import {InlineEdit} from '@app/features/ui/components/InlineEdit';
 import {Slider} from '@app/features/ui/components/Slider';
-import {SwitchGroup, SwitchGroupCustomItem, SwitchGroupItem} from '@app/features/ui/components/SwitchGroup';
+import {SwitchGroup, SwitchGroupItem} from '@app/features/ui/components/SwitchGroup';
 import {RadioGroup} from '@app/features/ui/radio_group/RadioGroup';
 import {MagnifyingGlassIcon, PlusIcon, XIcon} from '@phosphor-icons/react';
 import {useRemoteFormReset} from '@app/lib/forms/RemoteFormReset';
@@ -132,8 +132,6 @@ scene('forms/switch-group', () => {
 		<SwitchGroup>
 			<SwitchGroupItem label="First" value={a} onChange={(v) => { log('first', v); setA(v); }} shortcut={<kbd>K</kbd>} />
 			<SwitchGroupItem label={<b>Off</b>} value disabled onChange={(v) => log('off', v)} />
-			<SwitchGroupCustomItem label="Own" value={a} onChange={(v) => { log('own', v); setA(v); }} extraContent={<button id="x" type="button">Extra</button>} />
-			<SwitchGroupCustomItem label="Own off" value={!a} disabled onChange={(v) => log('own off', v)} />
 		</SwitchGroup>
 	);
 });
@@ -244,9 +242,7 @@ scene('forms/form', () => {
 			<button id="quiet" type="button" onClick={() => form.setValue('code', 'quiet')}>Quiet</button>
 			<button id="error" type="button" onClick={() => { form.setError('about', {message: 'Hm'}); form.setError('root', {message: 'All'}); }}>Error</button>
 			<button id="clear" type="button" onClick={() => form.clearErrors('about')}>Clear</button>
-			<button id="field" type="button" onClick={() => form.resetField('name', {keepError: true})}>Field</button>
 			<button id="to" type="button" onClick={() => form.reset({name: 'New', code: '1', about: 'b', isOpen: true})}>To</button>
-			<button id="back" type="button" onClick={() => form.reset()}>Back</button>
 		</>
 	);
 });

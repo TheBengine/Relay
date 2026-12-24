@@ -136,11 +136,6 @@ pub fn short_date(at: f64, locale: &str) -> String {
     date(at, locale, r#"{"month":"short","day":"numeric","year":"numeric"}"#)
 }
 
-/// 14 November 2026
-pub fn long_date(at: f64, locale: &str) -> String {
-    date(at, locale, r#"{"month":"long","day":"numeric","year":"numeric"}"#)
-}
-
 /// Saturday, 14 November 2026
 pub fn full_date(at: f64, locale: &str) -> String {
     date(at, locale, r#"{"weekday":"long","month":"long","day":"numeric","year":"numeric"}"#)
@@ -160,15 +155,6 @@ pub fn compact_date_time(at: f64, locale: &str, hour12: bool) -> String {
 /// Saturday, 14 November 2026 21:03:09
 pub fn date_time_with_seconds(at: f64, locale: &str, hour12: bool) -> String {
     format!("{} {}", full_date(at, locale), date(at, locale, &clock(hour12, true)))
-}
-
-/// Today at 21:03, Yesterday at 21:03, or the date and time.
-pub fn relative_date(at: f64, locale: &str, hour12: bool, now: f64) -> String {
-    match days_between(now, at) {
-        0 => format!("Today at {}", clock_time(at, locale, hour12)),
-        1 => format!("Yesterday at {}", clock_time(at, locale, hour12)),
-        _ => date_time(at, locale, hour12),
-    }
 }
 
 /// The formats a person can fix in the settings (`TimestampFormatTypes` without `AUTO`).

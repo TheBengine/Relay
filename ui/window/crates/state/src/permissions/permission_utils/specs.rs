@@ -224,19 +224,10 @@ fn build_permission_spec(threads: bool, stages: bool) -> Vec<PermissionSpec> {
     specs
 }
 
-pub fn get_permission_flag_by_key(key: &str) -> Option<P> {
-    P::NAMED.iter().find(|(name, _)| *name == key).map(|(_, flag)| *flag)
-}
-
 pub fn format_permission_label(permission: P, prefer_channel_singular: bool) -> Str {
     let channel = prefer_channel_singular && permission == P::MANAGE_CHANNELS;
     let scope = if channel { PermissionScope::Channel } else { PermissionScope::Guild };
     get_permission_title_descriptor(permission, scope).unwrap_or_else(|| tr!("Unknown permission"))
-}
-
-pub fn format_bot_permissions_query(permissions: &[Str]) -> String {
-    let flags = permissions.iter().filter_map(|key| get_permission_flag_by_key(key));
-    flags.fold(P::NONE, |all, flag| all | flag).to_string()
 }
 
 #[cfg(test)]
@@ -262,6 +253,5 @@ mod tests {
             [vec![P::VIEW_CHANNEL], vec![P::SEND_MESSAGES], vec![P::CONNECT, P::STREAM]]
         );
         assert_eq!(flags(generate_permission_spec(true, true, true)).concat().len(), RELAY_ROLE_EDITOR.len());
-        assert_eq!(format_bot_permissions_query(&["KICK_MEMBERS".into(), "?".into()]), "2");
     }
 }

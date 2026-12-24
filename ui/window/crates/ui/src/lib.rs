@@ -18,7 +18,6 @@ pub mod components;
 pub mod constants;
 pub mod dialogs;
 pub mod emoji_tooltip;
-pub mod floating_pane;
 pub mod hooks_shared;
 pub mod i18n;
 pub mod icons;
@@ -45,6 +44,6 @@ pub use mirrored_layers::register as register_mirrored_layers;
 pub use ui_base::focus_ring::FocusRing;
 pub use ui_base::scroller::{ScrollAxis, ScrollOverflow, Scroller};
 pub use ui_base::tooltip::{Tooltip, TooltipMaxWidth, TooltipPosition};
-pub use ui_base::{accessibility, dnd, floating, hooks, motion, focus_ring, overlay, popover, scroller, theme, tooltip, virtual_list};
+pub use ui_base::{accessibility, dnd, floating, hooks, motion, focus_ring, overlay, popover, scroller, theme, tooltip};
 
 pub mod utils;

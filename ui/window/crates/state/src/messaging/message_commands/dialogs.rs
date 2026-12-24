@@ -6,7 +6,7 @@ use crate::app::active_instance_product_name::get_active_instance_product_name;
 use crate::messaging::dm_action_error::show_dm_action_error_modal;
 use crate::messaging::retry_after_utils::resolve_retry_after_whole_seconds;
 use crate::messaging::tasks::spawn;
-use crate::slots::{self, ConfirmAboutMessage, ErrorDialog, ReportMessage, Toast};
+use crate::slots::{self, ConfirmAboutMessage, ErrorDialog, ReportMessage};
 use crate::user::account_limit_utils::handle_account_limited_error;
 use crate::permissions::permission::On;
 use crate::{permission, runtime_config, Message};
@@ -75,29 +75,6 @@ pub(super) fn show_edit_failure_modal(error: &Error) {
         return show_dm_action_error_modal(error);
     }
     show_generic_error_modal(tr!("Your message didn't update"), tr!("Try editing your message again."));
-}
-
-pub(super) fn show_crosspost_failure(error: &Error) {
-    if handle_account_limited_error(error) {
-        return;
-    }
-    if error.status == 429 && error.has_code(api_error_codes::MESSAGE_CROSSPOST_RATE_LIMITED) {
-        slots::MESSAGE_CROSSPOST_LIMIT.call(resolve_retry_after_whole_seconds(error));
-        return;
-    }
-    if error.has_code(api_error_codes::MESSAGE_ALREADY_CROSSPOSTED) {
-        slots::TOAST.call(Toast { kind: "error", text: tr!("This message has already been published") });
-        return;
-    }
-    if is_feature_disabled(error) || is_content_blocked(error) {
-        return;
-    }
-    let explained = [api_error_codes::MESSAGE_NOT_CROSSPOSTABLE, api_error_codes::ANNOUNCEMENT_CHANNEL_REQUIRED];
-    let api_message = error.message.clone().filter(|_| explained.iter().any(|code| error.has_code(code)));
-    show_generic_error_modal(
-        tr!("Couldn't publish this message"),
-        api_message.unwrap_or_else(|| tr!("Something went wrong while publishing. Try again in a moment.")),
-    );
 }
 
 /// `canReportMessage` of MessageActionUtils.ts

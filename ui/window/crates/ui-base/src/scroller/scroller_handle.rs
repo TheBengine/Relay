@@ -285,7 +285,6 @@ impl ScrollerHandle {
     pub fn jump_to_start_edge(self, how: impl Into<Glide>) {
         self.scroll_to(0.0, how);
     }
-
     pub fn jump_to_end_edge(self, how: impl Into<Glide>) {
         self.scroll_to(f64::INFINITY, how);
     }

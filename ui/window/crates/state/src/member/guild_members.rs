@@ -132,10 +132,6 @@ impl GuildMembersStore {
         self.members.get(&guild_id).map(|members| members.values()).unwrap_or_default()
     }
 
-    pub fn get_member_count(&self, guild_id: Id) -> usize {
-        self.members.get(&guild_id).map_or(0, |members| members.len())
-    }
-
     fn members_of(&self, guild_id: Id) -> Rc<Members> {
         self.members.get(&guild_id).unwrap_or_else(|| {
             let members = Rc::new(Members::default());

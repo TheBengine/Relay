@@ -160,10 +160,6 @@ pub fn reserve_send(channel_id: Id, nonce: Id) -> bool {
     message_queue().reserve_local_send(channel_id, nonce)
 }
 
-pub fn local_send_wait_ms(channel_id: Id) -> f64 {
-    message_queue().local_send_wait_ms(channel_id)
-}
-
 fn sent_at(message: &wire::Message) -> f64 {
     message.timestamp.value().map_or_else(base::time::now, |when| when.ms())
 }

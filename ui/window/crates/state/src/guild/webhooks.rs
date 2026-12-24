@@ -2,15 +2,14 @@
 // From fluxer_app/src/features/webhook/state/Webhooks.ts and webhook/models/Webhook.ts
 
 use crate::live::{on_news, News};
-use crate::messaging::media_proxy_utils;
 use crate::{users, User};
 use base::constants::channel_constants::webhook_types;
 use base::{wire, Id, Str};
 use rx::{Obs, ObsMap};
 use serde::Deserialize;
 use std::rc::Rc;
-
 pub use crate::invite::invites::FetchStatus;
+
 
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(default)]
@@ -59,9 +58,6 @@ impl Webhook {
     }
     pub fn is_channel_follower(&self) -> bool {
         self.kind == webhook_types::CHANNEL_FOLLOWER
-    }
-    pub fn webhook_url(&self) -> Option<Str> {
-        self.token.as_ref().map(|token| media_proxy_utils::webhook_url(self.id, token))
     }
     pub fn creator(&self) -> Option<Rc<User>> {
         users().get_user(self.user.id)

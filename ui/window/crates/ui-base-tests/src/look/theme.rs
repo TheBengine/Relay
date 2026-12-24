@@ -110,24 +110,6 @@ pub fn css_tools(css: &str) -> String {
     let header = upsert_theme_css_header(css, &metadata);
     serde_json::to_string(&(name, description, author, version, tags, header, problems)).unwrap_or_default()
 }
-/// The addresses of the font files asked for after each text.
-#[wasm_bindgen]
-pub fn fonts(language: &str, texts: Vec<String>) -> String {
-    if let Some(root) = dom::document().document_element() {
-        let _ = root.set_attribute("lang", language);
-    }
-    if let Some(language) = language.strip_prefix('+') {
-        note_locale(language);
-    }
-    let seen = texts.iter().map(|text| {
-        note_text(text);
-        let links = dom::document().query_selector_all("head link[rel=stylesheet]").ok();
-        let links = links.iter().flat_map(|links| (0..links.length()).filter_map(|at| links.item(at)));
-        let names: Vec<String> = links.filter_map(|link| link.unchecked_into::<web::Element>().get_attribute("href")).collect();
-        names.join(",")
-    });
-    seen.collect::<Vec<_>>().join("|")
-}
 
 /// One thing done to the stores, and what they say then.
 #[wasm_bindgen]
@@ -231,10 +213,4 @@ pub fn variables() -> String {
         .map(|one| [one.name, one.kind, one.group_id, one.group_label, one.source, one.dark, one.light])
         .collect();
     serde_json::to_string(&all).unwrap_or_default()
-}
-#[component]
-pub fn ExistsPage() -> Node {
-    let states = ["there", "gone"].map(|id| use_theme_exists(id, "https://media.example/x/"));
-    let nowhere = use_theme_exists("there", "");
-    jsx! { <i>{format!("{states:?} {nowhere:?}").to_lowercase()}</i> }
 }

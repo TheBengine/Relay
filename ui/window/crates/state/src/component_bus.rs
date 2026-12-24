@@ -20,10 +20,9 @@ type Listener<P, R> = Rc<dyn Fn(P) -> R>;
 pub struct Listening<P, R> {
     next: u32,
     listeners: Vec<(u32, Listener<P, R>)>,
-    buffered: Vec<P>,
 }
 impl<P, R> Listening<P, R> {
-    const NONE: Self = Self { next: 0, listeners: Vec::new(), buffered: Vec::new() };
+    const NONE: Self = Self { next: 0, listeners: Vec::new() };
 }
 
 pub struct Bus<P: 'static, R: 'static = ()>(&'static LocalKey<RefCell<Listening<P, R>>>);
@@ -39,15 +38,6 @@ impl<P: Clone, R> Bus<P, R> {
         }
     }
 
-    /// Whoever listens first gets it later, if nobody does now.
-    pub fn dispatch_or_buffer(&self, asked: P) {
-        if self.has_subscribers() {
-            self.dispatch(asked);
-        } else {
-            self.0.with_borrow_mut(|on| on.buffered.push(asked));
-        }
-    }
-
     /// Asks one after the other until an answer is the wanted one.
     pub fn dispatch_to_first_result(&self, asked: P, wanted: impl Fn(&R) -> bool) -> Option<R> {
         self.listeners().into_iter().map(|run| run(asked.clone())).find(|answer| wanted(answer))
@@ -59,12 +49,11 @@ impl<P: Clone, R> Bus<P, R> {
 
     pub fn subscribe(&self, run: impl Fn(P) -> R + 'static) -> Subscription {
         let on = self.0;
-        let (id, buffered) = on.with_borrow_mut(|on| {
+        let id = on.with_borrow_mut(|on| {
             on.next += 1;
             on.listeners.push((on.next, Rc::new(run)));
-            (on.next, std::mem::take(&mut on.buffered))
+            on.next
         });
-        buffered.into_iter().for_each(|asked| self.dispatch(asked));
         Subscription(Some(Box::new(move || {
             // The page may be going away.
             let _ = on.try_with(|on| on.borrow_mut().listeners.retain(|(of, _)| *of != id));
@@ -189,15 +178,13 @@ mod tests {
             move |id: Id| heard.set(heard.get() + by * id.0 as u32)
         };
         ESCAPE_PRESSED.dispatch(Id(5));
-        ESCAPE_PRESSED.dispatch_or_buffer(Id(1));
         let one = ESCAPE_PRESSED.subscribe(listen(1));
-        assert_eq!(heard.get(), 1);
         let ten = ESCAPE_PRESSED.subscribe(listen(10));
         ESCAPE_PRESSED.dispatch(Id(2));
-        assert_eq!(heard.get(), 23);
+        assert_eq!(heard.get(), 22);
         drop(one);
-        ESCAPE_PRESSED.dispatch_or_buffer(Id(3));
-        assert_eq!(heard.get(), 53);
+        ESCAPE_PRESSED.dispatch(Id(3));
+        assert_eq!(heard.get(), 52);
         drop(ten);
         assert!(!ESCAPE_PRESSED.has_subscribers());
 

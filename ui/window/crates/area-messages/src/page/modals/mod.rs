@@ -2,4 +2,3 @@
 
 pub mod channel_access_gate_modal;
 pub mod channel_topic_modal;
-pub mod group_mature_content_switch;

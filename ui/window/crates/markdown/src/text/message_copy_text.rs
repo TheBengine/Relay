@@ -2,14 +2,13 @@
 // From fluxer_app/src/features/messaging/utils/MessageCopyTextUtils.ts. Attachment addresses of Relay do not run out,
 // so nothing is asked for anew before copying.
 
-use super::plaintext::{normalise_url_for_comparison, parse_and_render_to_plaintext, render_ast_to_plaintext, PlaintextOptions};
+use super::plaintext::{normalise_url_for_comparison, parse_and_render_to_plaintext, PlaintextOptions};
 use super::refs::parse_message_markdown_refs;
 use base::constants::channel_constants::message_embed_types::{BLUESKY, GIFV, RICH};
 use base::wire::{Attachment, ChannelMention, Embed, Field, MessageSnapshot};
 use base::{Id, Str};
-use markdown_ast::{flags_for, MarkdownContext, Node};
+use markdown_ast::{flags_for, MarkdownContext};
 use state::user::date_formatting::get_formatted_date_time;
-use state::Message;
 use std::collections::HashSet;
 use std::rc::Rc;
 
@@ -89,10 +88,6 @@ impl Blocks {
 fn omitted_embed_urls(content: &str) -> HashSet<String> {
     let links = parse_message_markdown_refs(content).links;
     links.iter().filter_map(|link| normalise_url_for_comparison(&link.url)).collect()
-}
-
-pub fn build_message_content_copy_text(nodes: &[Node], context: &CopyContext) -> String {
-    normalise(&render_ast_to_plaintext(nodes, &context.options()))
 }
 
 fn attachment_text(attachment: &Attachment) -> String {
@@ -210,23 +205,3 @@ pub fn build_message_snapshot_copy_text(snapshot: &MessageSnapshot, context: &Co
     blocks.join()
 }
 
-pub fn build_user_message_copy_text(message: &Message, include_embeds: bool) -> String {
-    let context = CopyContext {
-        channel_id: message.channel_id,
-        mention_channels: Some(message.mention_channels.clone()),
-        include_embeds,
-    };
-    let mut blocks = Blocks::default();
-    blocks.add(&context.render(&message.content, MarkdownContext::StandardWithoutJumbo));
-    for snapshot in message.message_snapshots.iter().flat_map(|snapshots| snapshots.iter()) {
-        blocks.add(&build_message_snapshot_copy_text(snapshot, &context));
-    }
-    for sticker in message.sticker_items.iter() {
-        blocks.add(&sticker.name);
-    }
-    for attachment in message.attachments.iter() {
-        blocks.add(&attachment_text(attachment));
-    }
-    add_embeds(&mut blocks, &message.embeds, &message.content, &context);
-    blocks.join()
-}

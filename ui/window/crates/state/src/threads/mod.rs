@@ -11,6 +11,5 @@ pub mod thread_navigation;
 pub mod thread_notification_utils;
 pub mod thread_panel;
 pub mod thread_panel_width;
-pub mod thread_roster;
 pub mod thread_subscriptions;
 pub mod unread_threads;

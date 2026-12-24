@@ -17,7 +17,6 @@ mod updates;
 pub use host::gateway::event::MemberListGroup;
 pub use lists::{MemberListMotion, MemberListState};
 pub use rows::{BootStateMemberList, MemberListMember, MemberListRow};
-
 use crate::member::guild_member::GuildMember;
 use crate::user::custom_status::CustomStatus;
 use crate::{channels, guilds};
@@ -35,6 +34,7 @@ use std::collections::BTreeMap;
 use std::rc::Rc;
 use subscription::{MemberListSubscription, SentSubscription};
 use updates::PendingListUpdate;
+
 
 static LOGGER: Logger = Logger::new("MemberSidebar");
 

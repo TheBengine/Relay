@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/ui/action_menu/items/GuildMemberMenuItems.tsx, user/components/modals/ChangeNicknameModal.tsx
-// and threads/components/RemoveFromThreadMenuItem.tsx
 
 use super::role_menu_items::*;
 use base::perm::Permissions;
@@ -11,15 +10,11 @@ use shared::base_change_nickname_modal::{BaseChangeNicknameModal, Saving};
 use state::member::guild_member_commands::{self, GuildProfilePatch, MemberUpdateParams};
 use state::member::member_pending_edits::MemberEditField;
 use state::permissions::permission::On;
-use state::threads::thread_action_rules::can_remove_thread_members;
-use state::threads::thread_commands;
-use state::{channels, guild_members, guilds, member_pending_edits, permission, thread_guilds, thread_roster, users};
-use state::{Channel, GuildMember, User};
+use state::{guild_members, guilds, member_pending_edits, permission, users, GuildMember, User};
 use std::rc::Rc;
-use ui::action_menu::context_menu_icons::{ChangeNicknameIcon, KickMemberIcon};
+use ui::action_menu::context_menu_icons::ChangeNicknameIcon;
 use ui::action_menu::{MenuGroup, MenuItem, SubMenu};
 use ui::commands::modal_commands::{self, modal};
-use ui::commands::toast_commands;
 use view::prelude::*;
 
 /// Whether they have a role, or will have once the server has answered.
@@ -98,26 +93,3 @@ pub fn ChangeNicknameMenuItem(guild_id: Id, user: Rc<User>, member: Rc<GuildMemb
     jsx! { <MenuItem icon={icon} onClick={change}>{tr!("Change nickname")}</MenuItem> }
 }
 
-/// The thread they can be taken out of from here.
-pub fn get_removable_thread(guild_id: Id, channel_id: Option<Id>, user_id: Id) -> Option<Rc<Channel>> {
-    if !thread_guilds().is_active(guild_id) || users().current_user_id() == Some(user_id) {
-        return None;
-    }
-    let thread = channels().get_channel(channel_id?).filter(|channel| channel.is_thread())?;
-    let is_member = thread_roster().get_members(thread.id)?.iter().any(|member| member.user_id == user_id);
-    (is_member && can_remove_thread_members(&thread)).then_some(thread)
-}
-
-#[component]
-pub fn RemoveFromThreadMenuItem(thread: Rc<Channel>, user_id: Id, on_close: Callback) -> Node {
-    let icon = jsx! { <KickMemberIcon size={16} data-flx="threads.remove-from-thread-menu-item.icon" /> };
-    let remove = move || {
-        on_close.run();
-        view::spawn(with!((thread) async move {
-            if let Err(error) = thread_commands::remove_thread_member(&thread, user_id).await {
-                toast_commands::error(tr!("Something went wrong: {detail}", detail = error.text()));
-            }
-        }));
-    };
-    jsx! { <MenuItem icon={icon} onClick={remove} danger={true}>{tr!("Remove from thread")}</MenuItem> }
-}

@@ -144,7 +144,6 @@ fn five_messages_in_two_seconds() {
     let (_, dialogs) = begin(|_, _| Reply::of(500, json!({})));
     (0..5).for_each(|nonce| assert!(commands::reserve_send(CHANNEL, Id(nonce))));
     assert!(commands::reserve_send(CHANNEL, Id(4)));
-    assert!(commands::local_send_wait_ms(CHANNEL) > 0.0 && commands::local_send_wait_ms(Id(101)) == 0.0);
     assert!(!commands::reserve_send(CHANNEL, Id(5)));
     assert_eq!(*dialogs.borrow(), ["too quick Some(3.0)"]);
     assert!(message_queue().consume_local_send_reservation(CHANNEL, Id(3)));

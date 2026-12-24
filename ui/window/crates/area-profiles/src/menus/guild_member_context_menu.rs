@@ -93,9 +93,6 @@ pub fn GuildMemberContextMenu(
                     }}
                 </MenuGroup>
             })}
-            {get_removable_thread(guild_id, channel_id, user_id).map(|thread| jsx! {
-                <MenuGroup><RemoveFromThreadMenuItem thread={thread} userId={user_id} onClose={on_close} /></MenuGroup>
-            })}
             {has_moderation_actions.then(|| jsx! {
                 <MenuGroup>
                     {(may.can_timeout && member.is_some()).then(|| jsx! {

@@ -3,10 +3,8 @@
 //! No message may stop the window, whatever is in it: it would do so for everybody in the channel.
 
 use base::random_text::survives;
-use base::Id;
 use markdown::text::ansi::convert_ansi_to_html;
 use markdown::text::jumbo::{exceeds_emoji_count, should_render_as_jumbo_emojis};
-use markdown::text::message_copy_text::{build_message_content_copy_text, CopyContext};
 use markdown::text::plaintext::{normalise_url_for_comparison, parse_and_render_to_plaintext, PlaintextOptions};
 use markdown::text::refs::parse_message_markdown_refs;
 use markdown_ast::{flags_for, parse, MarkdownContext};
@@ -32,7 +30,6 @@ fn read(text: &str) {
             parse_and_render_to_plaintext(text, flags, &PlaintextOptions { preserve_markdown, hide_spoilers, include_link_urls: true, ..options.clone() });
         }
     }
-    let _ = (build_message_content_copy_text as fn(&_, &_) -> _, CopyContext { channel_id: Id(1), mention_channels: None, include_embeds: false });
 }
 
 #[test]

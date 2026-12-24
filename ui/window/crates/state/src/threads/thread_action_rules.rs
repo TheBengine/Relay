@@ -158,13 +158,6 @@ pub fn can_join_thread(ctx: ThreadActorContext) -> Verdict {
     need(!ctx.thread.locked || is_moderator(ctx.actor), codes::THREAD_LOCKED)
 }
 
-pub fn can_remove_thread_member(ctx: ThreadActorContext) -> Verdict {
-    may_talk(ctx.actor)?;
-    need(!ctx.thread.archived, codes::THREAD_ARCHIVED)?;
-    let own = ctx.thread.kind == channel_types::PRIVATE_THREAD && ctx.is_thread_owner;
-    need(is_moderator(ctx.actor) || own, codes::MISSING_PERMISSIONS)
-}
-
 pub fn can_leave(ctx: ThreadActorContext) -> Verdict {
     need(ctx.is_member, codes::UNKNOWN_THREAD_MEMBER)?;
     need(!ctx.thread.archived, codes::THREAD_ARCHIVED)
@@ -268,10 +261,6 @@ pub fn can_leave_thread_channel(thread: &Channel) -> bool {
     allows(thread, can_leave)
 }
 
-pub fn can_remove_thread_members(thread: &Channel) -> bool {
-    allows(thread, can_remove_thread_member)
-}
-
 /// `SyncedPreferenceGuard.ts`: threads and forums are not told to clients that do not know them.
 pub fn is_sync_excluded_channel_id(channel_id: Option<Id>) -> bool {
     use base::constants::thread_constants::THREAD_FEATURE_CHANNEL_TYPES;
@@ -283,6 +272,7 @@ pub fn is_sync_excluded_channel_id(channel_id: Option<Id>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::Value;
 
     fn context(permissions: Permissions) -> ThreadActorContext {
         ThreadActorContext {
@@ -320,5 +310,75 @@ mod tests {
         ctx.thread.kind = channel_types::PRIVATE_THREAD;
         ctx.is_member = false;
         assert_eq!(can_view_thread(ctx), Err(codes::MISSING_ACCESS));
+    }
+
+    /// The source's own ThreadPermissionCases.json.
+    #[test]
+    fn as_in_the_cases_of_the_source() {
+        let cases: Value = serde_json::from_str(include_str!("../../fixtures/thread_permissions.json")).unwrap();
+        for case in cases.as_array().unwrap() {
+            let (actor, thread, args) = (&case["actor"], &case["thread"], &case["args"]);
+            let is = |of: &Value, name: &str| of[name].as_bool().unwrap_or(false);
+            let named = |name: &Value| Permissions::NAMED.iter().find(|(known, _)| *known == name).unwrap().1;
+            let ctx = ThreadActorContext {
+                actor: ThreadActor {
+                    permissions: actor["perms"].as_array().unwrap().iter().map(named).fold(Default::default(), |all, one| all | one),
+                    is_owner: is(actor, "isOwner"),
+                    timed_out: is(actor, "timedOut"),
+                },
+                thread: ThreadFacts {
+                    kind: thread["type"].as_u64().unwrap_or(11) as u32,
+                    archived: is(thread, "archived"),
+                    locked: is(thread, "locked"),
+                    invitable: thread["invitable"].as_bool().unwrap_or(true),
+                },
+                is_thread_owner: is(actor, "isThreadOwner"),
+                is_member: is(actor, "isMember"),
+            };
+            let answer = match case["fn"].as_str().unwrap() {
+                "canViewThread" => can_view_thread(ctx),
+                "threadWriteBlock" => {
+                    let action = match args["action"].as_str().unwrap() {
+                        "send" => ThreadWriteAction::Send,
+                        "react" => ThreadWriteAction::React,
+                        "pin" => ThreadWriteAction::Pin,
+                        "edit" => ThreadWriteAction::Edit,
+                        _ => ThreadWriteAction::Delete,
+                    };
+                    thread_write_block(action, ctx)
+                }
+                "canUnarchive" => can_unarchive(ctx),
+                "threadPatchRequirement" => {
+                    let (patch, has) = (&args["patch"], |name: &str| args["patch"].get(name).is_some());
+                    let patch = ThreadPatch {
+                        name: has("name"),
+                        archived: patch["archived"].as_bool(),
+                        auto_archive_duration: has("auto_archive_duration"),
+                        locked: patch["locked"].as_bool(),
+                        invitable: has("invitable"),
+                        rate_limit_per_user: has("rate_limit_per_user"),
+                        flags: patch["flags"].as_u64().map(|flags| flags as u32),
+                        applied_tags: has("applied_tags"),
+                    };
+                    thread_patch_requirement(patch, args["currentFlags"].as_u64().unwrap_or(0) as u32, ctx)
+                }
+                "canSetTags" => can_set_tags(ctx, is(args, "touchesModeratedTag")),
+                "canJoinThread" => can_join_thread(ctx),
+                "canLeave" => can_leave(ctx),
+                "canCreateThread" => {
+                    let kind = match args["kind"].as_str().unwrap() {
+                        "from_message" => ThreadCreateKind::FromMessage,
+                        "public" => ThreadCreateKind::Public,
+                        "private" => ThreadCreateKind::Private,
+                        _ => ThreadCreateKind::ForumPost,
+                    };
+                    can_create_thread(ctx.actor, kind)
+                }
+                // Asked by the server alone, or a thread option that Relay does not offer.
+                "canRemoveThreadMember" | "isThreadModerator" | "canAddThreadMember" | "canDeleteThread" | "canListArchivedThreads" => continue,
+                other => panic!("{other}"),
+            };
+            assert_eq!(answer.err(), case["expect"].as_str(), "{}", case["name"]);
+        }
     }
 }

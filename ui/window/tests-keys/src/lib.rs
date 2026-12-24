@@ -178,11 +178,6 @@ pub fn address(url: &str) -> String {
         strip_own_attachment_signature(url),
         derive_default_name_from_embed_media(&named, None),
         is_api_attachment_url(url),
-        api_attachment_request_path(url),
-        api_attachment_file_key(url),
-        read_attachment_token(url),
-        with_attachment_token(url, "a b"),
-        ui_base::theme::attachment_cdn_url::attachment_url_may_need_refresh(url, 1.7e12),
     ])
     .to_string()
 }

@@ -106,12 +106,6 @@ pub struct ChannelMoveOperation {
     pub position: i32,
 }
 
-/// `icon` is a data address.
-pub async fn create(name: &str, icon: Option<&str>) -> Result<wire::Guild, Error> {
-    let answer = http::post("/guilds").json(&json!({"icon": icon, "name": name})).send().await;
-    noted(answer, || format!("Created new guild: {name}"), || "Failed to create guild".into())
-}
-
 macro_rules! payload {
     ($(#[$meta:meta])* pub struct $name:ident { $($key:ident: $ty:ty,)* }) => {
         $(#[$meta])*
@@ -247,15 +241,6 @@ pub async fn leave(guild_id: Id, delete_messages: bool) -> Result<(), Error> {
     noted(answer, || format!("Left guild {guild_id}"), || format!("Failed to leave guild {guild_id}"))
 }
 
-pub async fn bulk_delete_my_messages(guild_id: Id) -> Result<(), Error> {
-    let answer = http::post(format!("/users/@me/guilds/{guild_id}/messages/bulk-delete-mine")).json(&json!({})).done().await;
-    noted(
-        answer,
-        || format!("Deleted caller's messages in guild {guild_id}"),
-        || format!("Failed to delete caller's messages in guild {guild_id}"),
-    )
-}
-
 pub async fn fetch_guild_invites(guild_id: Id) -> Result<Vec<wire::Invite>, Error> {
     crate::invites().handle_guild_invites_fetch_pending(guild_id);
     let answer = http::get(format!("/guilds/{guild_id}/invites")).send::<Vec<wire::Invite>>().await;
@@ -267,16 +252,6 @@ pub async fn fetch_guild_invites(guild_id: Id) -> Result<Vec<wire::Invite>, Erro
         }
     }
     answer
-}
-
-pub async fn transfer_ownership(guild_id: Id, new_owner_id: Id) -> Result<wire::Guild, Error> {
-    let request = http::post(format!("/guilds/{guild_id}/transfer-ownership"));
-    let answer = request.json(&json!({"new_owner_id": new_owner_id})).send().await;
-    noted(
-        answer,
-        || format!("Transferred ownership of guild {guild_id} to {new_owner_id}"),
-        || format!("Failed to transfer ownership of guild {guild_id}"),
-    )
 }
 
 pub async fn ban_member(

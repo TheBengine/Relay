@@ -4,7 +4,7 @@
 use base::tr;
 use css::KeyboardShortcutsCheatsheetModal as styles;
 use shared::keybind_sections::{chips_for_default_entry, sort_by_section_display_order, DEFAULT_KEYBIND_SECTIONS};
-use shared::use_text_overflow::{use_element_overflow, OverflowAxis};
+use ui_base::hooks::{use_element_overflow, OverflowAxis};
 use state::input::input_keybind::{KeybindConfig, KeybindSection};
 use state::input::keybind_resolution::get_suppressed_builtin_actions;
 use state::input::keybind_utils::format_key_combo_parts;
@@ -61,7 +61,7 @@ fn shortcuts_of(section: KeybindSection) -> Vec<Shortcut> {
 fn ShortcutLabel(label: Str) -> Node {
     let element = use_state(|| None::<HtmlElement>);
     let label_ref = use_callback((), move |node: Option<web::Element>| element.set(node.map(JsCast::unchecked_into)));
-    let is_overflowing = use_element_overflow(element.get(), OverflowAxis::Horizontal);
+    let is_overflowing = use_element_overflow(element.get().map(Into::into), OverflowAxis::Horizontal);
     jsx! {
         <Tooltip text={if is_overflowing { label.clone() } else { "".into() }} data-flx="input.keyboard-shortcuts-cheatsheet-modal.tooltip">
             <span ref={label_ref} className={styles::shortcutLabel} data-flx="input.keyboard-shortcuts-cheatsheet-modal.label">{label}</span>

@@ -48,13 +48,6 @@ fn mime(extension: &str) -> String {
         other => format!("image/{other}"),
     }
 }
-fn shown(extension: &str) -> String {
-    if extension == "webp" {
-        "WebP".into()
-    } else {
-        extension.to_uppercase()
-    }
-}
 
 impl Asset {
     pub const fn policy(self) -> Policy {
@@ -81,17 +74,6 @@ impl Asset {
     pub fn accept(self, animated_allowed: bool) -> String {
         let extensions = self.upload(animated_allowed);
         extensions.clone().map(|name| format!(".{name}")).chain(extensions.map(mime)).collect::<Vec<_>>().join(",")
-    }
-
-    /// PNG, JPEG, WebP: `formatAssetUploadExtensions`.
-    pub fn upload_names(self, animated_allowed: bool) -> String {
-        self.upload(animated_allowed).map(shown).collect::<Vec<_>>().join(", ")
-    }
-
-    /// `formatKnownAnimatedAssetExtensions`
-    pub fn moving_names(self) -> String {
-        let known = ["gif", "apng", "webp"].into_iter().filter(|name| self.policy().upload.contains(name));
-        known.map(shown).collect::<Vec<_>>().join(", ")
     }
 
     /// `isExtensionAllowed`, with or without the dot.

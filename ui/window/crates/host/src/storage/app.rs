@@ -266,25 +266,6 @@ impl AppStorage {
         self.flush().await;
     }
 
-    /// Forgets everything of everybody except these.
-    pub async fn reset(&'static self, keep: &[&str]) {
-        let _turn = self.transitions.take().await;
-        let kept: BTreeSet<&str> = keep.iter().copied().collect();
-        if !self.engaged.get() {
-            self.keys().iter().filter(|key| !kept.contains(key.as_str())).for_each(|key| self.remove(key));
-            return;
-        }
-        self.flush().await;
-        if let Err(error) = self.queue.backend.clear_except(&kept).await {
-            return complain(&format!("the values were not deleted: {error}"));
-        }
-        self.queue.invalidate(None);
-        self.clear_mirror(&self.scope(), &kept);
-        self.clear_mirror(GLOBAL, &kept);
-        self.drop_from_cache(|key| !kept.contains(key));
-        backend::publish(&Told::Reset, 0);
-    }
-
     fn change(&'static self, key: &str, new: Option<Str>) {
         if self.blocked.get() {
             return complain(&format!("\"{key}\" was written while the account changes; it is ignored"));

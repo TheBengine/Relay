@@ -5,7 +5,7 @@
 
 use super::Failure;
 use std::cell::{Cell, RefCell};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use wasm_bindgen::prelude::*;
 
 mod js {
@@ -25,8 +25,6 @@ mod js {
         pub async fn remove(scope: &str, key: &str) -> Result<JsValue, JsValue>;
         #[wasm_bindgen(catch)]
         pub async fn clear_scope(scope: &str) -> Result<JsValue, JsValue>;
-        #[wasm_bindgen(catch)]
-        pub async fn clear_except(keys: js_sys::Array) -> Result<JsValue, JsValue>;
         pub fn listen(receive: &Closure<dyn Fn(String, String, Option<String>)>);
         pub fn publish(kind: &str, scope: &str, key: Option<&str>, generation: f64);
         pub async fn lock(name: &str) -> JsValue;
@@ -135,14 +133,6 @@ impl Backend {
             return Ok(());
         }
         js::clear_scope(scope).await.map(drop).map_err(failure)
-    }
-
-    pub async fn clear_except(&self, keep: &BTreeSet<&str>) -> Result<(), Failure> {
-        if self.uses_memory().await? {
-            self.memory.borrow_mut().retain(|(_, key), _| keep.contains(key.as_str()));
-            return Ok(());
-        }
-        js::clear_except(keep.iter().map(|key| JsValue::from(*key)).collect()).await.map(drop).map_err(failure)
     }
 }
 

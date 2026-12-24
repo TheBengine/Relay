@@ -40,13 +40,6 @@ pub fn resolve_avatar_stack_geometry(size_px: u32, overlap: Option<f64>) -> Avat
     }
 }
 
-pub fn resolve_avatar_stack_width_rem(total_count: usize, size_px: u32, max_visible: usize, overlap: Option<f64>) -> Str {
-    let size_px = f64::from(size_px);
-    let columns = total_count.min(max_visible) + usize::from(total_count > max_visible);
-    let step_px = size_px + overlap_px(size_px, overlap);
-    rem_from_px(size_px + columns.saturating_sub(1) as f64 * step_px + outline_px(size_px))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -55,7 +48,5 @@ mod tests {
     fn as_wide_as_what_it_shows() {
         let of = resolve_avatar_stack_geometry(28, None);
         assert_eq!([of.size_rem, of.overlap_rem, of.outline_rem, of.step_rem].map(|rem| rem.to_string()), ["1.75rem", "-0.625rem", "0.0625rem", "1.125rem"]);
-        assert_eq!(resolve_avatar_stack_width_rem(0, 32, 3, Some(-8.0)), "2.125rem");
-        assert_eq!(resolve_avatar_stack_width_rem(5, 32, 3, Some(-8.0)), "6.625rem");
     }
 }
