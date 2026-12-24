@@ -164,6 +164,7 @@ jobs:
           python scripts/test-copy.py fetch main --to $got
           Copy-Item -Recurse "$env:RUNNER_TEMP\published\Relay\dist" "$env:RUNNER_TEMP\newest"
           python -c "import json,lzma,pathlib,sys; got,to=map(pathlib.Path,sys.argv[1:]); index=json.loads((got/'index.json').read_text()); print('main at',index['commit']); [(to/name).write_bytes(lzma.open(got/entry['asset']).read()) for name,entry in index['files'].items() if name.endswith('.exe')]" $got "$env:RUNNER_TEMP\newest"
+          7z x (Get-Item "$got\web-*.zip") "-o$env:RUNNER_TEMP\present-main" | Out-Null
       # Another order on each machine: what is measured first or last has no advantage.
       - name: Measure
         shell: pwsh
@@ -175,7 +176,7 @@ jobs:
           $failed = 0
           foreach ($number in 0..($kinds.Count - 1)) {
             $kind = $kinds[($number + ${{ matrix.machine }}) % $kinds.Count]
-            $client = if ($kind.window -eq 'present') { 'present' } else { "window-$($kind.window)" }
+            $client = if ($kind.window -eq 'present') { if ($kind.relay -eq 'main') { 'present-main' } else { 'present' } } else { "window-$($kind.window)" }
             python ui/window/scripts/measure-window.py --programs $programs[$kind.relay] --client "$env:RUNNER_TEMP\$client" `
               --out numbers-${{ matrix.machine }}.json --name "Relay $($kind.relay), $($kind.window) window"
             if ($LASTEXITCODE) { $failed++ }

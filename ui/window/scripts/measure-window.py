@@ -87,8 +87,8 @@ def first_start(page, note):
     """Nothing is kept yet. By the page's own clock, from its first request."""
     time.sleep(1)
     load = trying.loading(page)
-    note("very first start, first words or pictures", load["first_words_or_pictures"] or 0)
-    if load["wasm_bytes"] and load["wasm_bytes"] > 5e6:  # The present window has small ones too.
+    note("very first start, first words or pictures", load.get("first_words_or_pictures") or 0)
+    if load.get("wasm_bytes", 0) > 5e6:  # The present window has small ones too.
         note("very first start, the program had arrived", load["wasm_here"])
         note("size of the program, MB", load["wasm_bytes"] / 1e6)
 
