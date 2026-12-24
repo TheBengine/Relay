@@ -358,17 +358,24 @@ def walk(steps, server, folder, editor):
 
     with steps.step("hands-emoji-panel"):  # Windows' own, opened with the Windows key and the full stop.
         empty()
+        # The first time on a machine it takes many seconds, so it is opened and closed once before.
         press(PLACES["."], WIN)
-        time.sleep(2.5)
-        panels = [f"{class_of(w)} '{title_of(w)}'" for w in children() if user.IsWindowVisible(wintypes.HWND(w))]
-        print("   windows:", " / ".join(panels)[:600])
-        write("smile")
+        time.sleep(9)
+        press(ESCAPE)
         time.sleep(1.5)
+        hands.click(editor)
+        press(PLACES["."], WIN)
+        time.sleep(5)
+        write("smile")
+        time.sleep(2.5)
+        print(f"   while searching the field reads {words()!r}; {hands.said()}")
         press(ENTER)
+        time.sleep(1.2)
+        print(f"   after Enter {words()!r}")
+        press(ESCAPE)
         time.sleep(0.8)
         got = words()
-        press(ESCAPE)
-        print(f"   the field reads {got!r}")
+        print(f"   when the panel is closed {got!r}; {hands.said()}")
         if not got or got.isascii():
             steps.stop(f"no emoji came; the field reads {got!r} (the machine may lack the panel)")
 
