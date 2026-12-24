@@ -17,7 +17,7 @@ import gzip, hashlib, json, os, re, shutil, sys
 built, made, out = sys.argv[1:4]
 crate = (sys.argv[4] if len(sys.argv) > 4 else 'app').replace('-', '_')
 # On trial: the program packed on the way and unpacked in the page.
-PACKED = crate != 'none'
+PACKED = os.environ.get('RELAY_PACKED') == '1' and crate != 'none'
 STYLES = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'styles.txt')).read().split()
 SKIP = ('.js', '.mjs', '.css', '.wasm', '.gz', '.map', '.onnx')
 
