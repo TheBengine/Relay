@@ -25,7 +25,7 @@ fn PictureLinkMenuItems(image_url: Str, copy_label: Str, open_label: Str, on_clo
     let copy = with!((image_url, on_close) move || {
         view::spawn(with!((image_url, on_close) async move {
             text_copy_commands::copy(&image_url, true).await;
-            toast_commands::success(tr!("Link copied to clipboard"));
+            toast_commands::brief_success(tr!("Link copied to clipboard"));
             on_close.run();
         }));
     });

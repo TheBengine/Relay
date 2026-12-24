@@ -46,7 +46,7 @@ pub fn ChannelOverviewTab(channel_id: Id) -> Node {
         let commit = commit_remote_values.clone();
         async move {
             let Some(channel) = untracked(|| channels().get_channel(channel_id)).filter(|_| can_manage) else {
-                toast_commands::success(tr!("Channel updated"));
+                toast_commands::brief_success(tr!("Channel updated"));
                 return Ok(());
             };
             let mut patch = Patch::default();
@@ -59,7 +59,7 @@ pub fn ChannelOverviewTab(channel_id: Id) -> Node {
             }
             channel_commands::update(channel_id, &patch.0).await?;
             commit.call(values);
-            toast_commands::success(tr!("Channel updated"));
+            toast_commands::brief_success(tr!("Channel updated"));
             Ok(())
         }
     });

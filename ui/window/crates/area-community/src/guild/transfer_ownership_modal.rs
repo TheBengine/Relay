@@ -36,7 +36,7 @@ pub fn TransferOwnershipModal(guild_id: Id, target_user: Rc<User>) -> Node {
         view::spawn(with!((name) async move {
             match guild_commands::transfer_ownership(guild_id, target).await {
                 Ok(()) => {
-                    toast_commands::success(tr!("Transferred ownership to {name}", name = name()));
+                    toast_commands::brief_success(tr!("Transferred ownership to {name}", name = name()));
                     modal_commands::pop();
                 }
                 Err(error) if error.is_aborted() => {}

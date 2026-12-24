@@ -63,5 +63,5 @@ fn can_edit_post_tags(post: &Channel) -> bool {
 }
 
 fn report_forum_error(detail: Str) {
-    toast_commands::error(tr!("Couldn't update the post: {detail}", detail = detail));
+    toast_commands::brief_error(tr!("Couldn't update the post: {detail}", detail = detail));
 }

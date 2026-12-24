@@ -9805,7 +9805,6 @@ pub mod Tooltip {
 
 /// `src/features/guild/components/modals/TransferOwnershipModal.module.css`
 pub mod TransferOwnershipModal {
-    pub const dangerText: &str = "TransferOwnershipModal.module__dangerText___TUhESm";
     pub const warningBox: &str = "TransferOwnershipModal.module__warningBox___TUhESm";
     pub const warningIcon: &str = "TransferOwnershipModal.module__warningIcon___TUhESm";
     pub const warningText: &str = "TransferOwnershipModal.module__warningText___TUhESm";

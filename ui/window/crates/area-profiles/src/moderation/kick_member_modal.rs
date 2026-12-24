@@ -19,7 +19,7 @@ pub fn KickMemberModal(guild_id: Id, target_user: Rc<User>) -> Node {
     let kick = with!((tag) move |_: bool| work(with!((tag) async move {
         match guild_member_commands::kick(guild_id, user_id, None).await {
             Ok(()) => {
-                toast_commands::success(tr!("Kicked {targetUserTag} from the community", targetUserTag = tag));
+                toast_commands::brief_success(tr!("Kicked {targetUserTag} from the community", targetUserTag = tag));
             }
             Err(_) => show_failure(tr!("Failed to kick member. Try again."), true),
         }

@@ -50,7 +50,7 @@ pub fn TimeoutMemberModal(guild_id: Id, target_user: Rc<User>) -> Node {
         view::spawn(with!((tag) async move {
             match guild_member_commands::timeout(guild_id, user_id, Some(until), reason).await {
                 Ok(()) => {
-                    toast_commands::success(tr!("Timed out {targetUserTag}", targetUserTag = tag));
+                    toast_commands::brief_success(tr!("Timed out {targetUserTag}", targetUserTag = tag));
                     modal_commands::pop();
                 }
                 Err(_) => show_failure(tr!("Failed to time out member. Try again."), false),

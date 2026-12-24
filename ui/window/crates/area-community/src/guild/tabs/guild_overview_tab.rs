@@ -71,7 +71,7 @@ pub fn GuildOverviewTab(guild_id: Id) -> Node {
                 Ok(_) => {
                     name.set(None);
                     icon.set(None);
-                    toast_commands::success(tr!("Community updated"));
+                    toast_commands::brief_success(tr!("Community updated"));
                 }
                 Err(problem) => error.set(Some(extract_error_message(&problem))),
             }

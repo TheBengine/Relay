@@ -64,3 +64,6 @@ the reply mention preference across a reload.
 | `RelayCallNotices.ts`: whoever rings hears that nobody answered, also before their first call (PR 113) | slot `START_CALL_NOTICES` |
 | Channels never read on this PC are marked as read (PR 116), the window waits for this PC's own server (PR 115) | in the bridge |
 | Letters typed at once in the quick switcher and when editing, one page load at a start (PR 118) | the letters were repaired here first; the page load is in Relay itself |
+| `guild_admin/011` and `002`: the owner can hand the community to someone else, has the crown, and is an administrator like others (PR 122) | `area-community/src/guild/{transfer_ownership_modal,tabs/owner_transfer_section}.rs`, `shared/src/user_card.rs`, `Guild::is_owner`, `base/src/perm.rs`; compared with `scripts/compare-drive.sh owner` |
+| Two-step sign-in in the Account settings: block `qr`, lines kept in `.mono` (PR 122) | `ui/src/components/qr_code` makes the same squares as `qrcode` 1.5.4 (`made_by_qrcode.txt`, written by that library), `styles.txt` names the two new style files |
+| `RelayRestart.ts`: only errors, notes and texts are repeated (PR 122) | the same from the beginning |

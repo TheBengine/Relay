@@ -33,7 +33,7 @@ pub fn BaseChangeNicknameModal(current_nick: Str, display_name: Str, on_save: Ca
         let saving = on_save.call(Some(data.nick.trim()).filter(|nick| !nick.is_empty()).map(|nick| nick.to_owned().into()));
         form_work(form, "nick", &["nick"], async move {
             saving.await?;
-            toast_commands::success(tr!("Nickname updated"));
+            toast_commands::brief_success(tr!("Nickname updated"));
             modal_commands::pop();
             Ok(())
         })

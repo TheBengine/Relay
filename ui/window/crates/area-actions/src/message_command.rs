@@ -282,7 +282,7 @@ pub fn request_toggle_suppress_embeds(message: &Message) {
     let (channel_id, id) = (message.channel_id, message.id);
     view::spawn(async move {
         message_commands::edit(channel_id, id, None, Some(flags), None, None).await;
-        toast_commands::success(if suppressed { tr!("Embeds unsuppressed") } else { tr!("Embeds suppressed") });
+        toast_commands::brief_success(if suppressed { tr!("Embeds unsuppressed") } else { tr!("Embeds suppressed") });
     });
 }
 

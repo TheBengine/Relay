@@ -27,7 +27,7 @@ pub fn BanMemberModal(guild_id: Id, target_user: Rc<User>) -> Node {
             let done = guild_commands::ban_member(guild_id, user_id, Some(DEFAULT_BAN_DELETE_MESSAGE_SECONDS), None, Some(0)).await;
             match done {
                 Ok(()) => {
-                    toast_commands::success(tr!("Banned {targetUserTag} from the community", targetUserTag = tag));
+                    toast_commands::brief_success(tr!("Banned {targetUserTag} from the community", targetUserTag = tag));
                     modal_commands::pop();
                 }
                 Err(_) => show_failure(tr!("Failed to ban member. Try again."), false),
