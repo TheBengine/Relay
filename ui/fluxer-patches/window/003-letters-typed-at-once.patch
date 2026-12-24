@@ -1,0 +1,64 @@
+diff --git a/fluxer_app/src/features/channel/components/EditingMessageInput.tsx b/fluxer_app/src/features/channel/components/EditingMessageInput.tsx
+index e924784f..55d8d14c 100644
+--- a/fluxer_app/src/features/channel/components/EditingMessageInput.tsx
++++ b/fluxer_app/src/features/channel/components/EditingMessageInput.tsx
+@@ -168,6 +168,8 @@ export const EditingMessageInput = observer(
+ 				return;
+ 			}
+ 			hasFocusedInitiallyRef.current = true;
++			// relay-patch: at once, or the first letter lands in the channel's own field.
++			composerRef.current?.focus();
+ 			requestAnimationFrame(() => {
+ 				const composer = composerRef.current;
+ 				if (composer != null) {
+diff --git a/fluxer_app/src/features/search/components/quick_switcher/QuickSwitcherModal.tsx b/fluxer_app/src/features/search/components/quick_switcher/QuickSwitcherModal.tsx
+index b22b36e6..d13b00c6 100644
+--- a/fluxer_app/src/features/search/components/quick_switcher/QuickSwitcherModal.tsx
++++ b/fluxer_app/src/features/search/components/quick_switcher/QuickSwitcherModal.tsx
+@@ -475,6 +475,8 @@ const QuickSwitcherModalComponent: React.FC = observer(() => {
+ 					<Input
+ 						id={inputId}
+ 						ref={inputRef}
++						// relay-patch: from its first moment, or the first letters land nowhere.
++						autoFocus
+ 						value={query}
+ 						onChange={handleChange}
+ 						onKeyDown={handleKeyDown}
+diff --git a/fluxer_app/src/features/search/utils/QuickSwitcherModalUtils.tsx b/fluxer_app/src/features/search/utils/QuickSwitcherModalUtils.tsx
+index 38211e0b..8564238b 100644
+--- a/fluxer_app/src/features/search/utils/QuickSwitcherModalUtils.tsx
++++ b/fluxer_app/src/features/search/utils/QuickSwitcherModalUtils.tsx
+@@ -570,9 +570,12 @@ export function useQuickSwitcherInputFocus(
+ 		}
+ 		const key = QuickSwitcherCommands.getModalKey();
+ 		LayerManager.addLayer('modal', key, () => dismissQuickSwitcher({isEscape: true}));
++		// relay-patch: only what it opened with is selected; a letter typed meanwhile would be replaced by the next.
++		const openedWith = QuickSwitcher.query;
+ 		const focusInput = () => {
+-			inputRef?.current?.focus();
+-			inputRef?.current?.select();
++			const input = inputRef?.current;
++			input?.focus();
++			if (input?.value === openedWith) input.select();
+ 		};
+ 		requestAnimationFrame(() => {
+ 			focusInput();
+diff --git a/fluxer_app/src/features/ui/popover/searchable_list_popout/SearchableListPopout.tsx b/fluxer_app/src/features/ui/popover/searchable_list_popout/SearchableListPopout.tsx
+index 22243331..5692c90d 100644
+--- a/fluxer_app/src/features/ui/popover/searchable_list_popout/SearchableListPopout.tsx
++++ b/fluxer_app/src/features/ui/popover/searchable_list_popout/SearchableListPopout.tsx
+@@ -135,9 +135,12 @@ export function SearchableListPopout({
+ 	}, [activeIndex, flattenedOptions]);
+ 	const activeOptionDomId = activeOption ? `${listId}-option-${activeOption.id}` : undefined;
+ 	useEffect(() => {
++		// relay-patch: only what it opened with is selected; a letter typed meanwhile would be replaced by the next.
++		const openedWith = inputRef.current?.value ?? '';
+ 		requestAnimationFrame(() => {
+-			inputRef.current?.focus();
+-			inputRef.current?.select();
++			const input = inputRef.current;
++			input?.focus();
++			if (input?.value === openedWith) input.select();
+ 		});
+ 	}, []);
+ 	useEffect(() => {
