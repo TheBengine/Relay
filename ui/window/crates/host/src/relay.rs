@@ -84,8 +84,19 @@ fn page_channel() -> Option<Post> {
     });
     let page = js_sys::Object::new();
     let _ = js_sys::Reflect::set(&page, &"deliver".into(), deliver.as_ref());
+    // Relay's own checks ask the core this way too (scripts/test-web-ui.py, test-stay-signed-in.py).
+    let call = Closure::<dyn Fn(String, JsValue) -> js_sys::Promise>::new(|method: String, params: JsValue| {
+        let params = js_sys::JSON::stringify(&params).ok().and_then(|text| text.as_string());
+        wasm_bindgen_futures::future_to_promise(async move {
+            let params: Value = params.and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_else(|| serde_json::json!({}));
+            let answer = invoke::<Value>(&method, &params).await.map_err(|error| js_sys::Error::new(&error.to_string()))?;
+            js_sys::JSON::parse(&answer.to_string())
+        })
+    });
+    let _ = js_sys::Reflect::set(&page, &"call".into(), call.as_ref());
     let _ = js_sys::Reflect::set(&window, &"__relayHost".into(), &page);
     deliver.forget();
+    call.forget();
     Some(Rc::new(move |text| {
         if let Err(error) = post.call1(&channel, &text.into()) {
             web_sys::console::error_2(&"[relay] the core could not be reached".into(), &error);

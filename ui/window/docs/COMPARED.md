@@ -138,6 +138,9 @@ Both windows driven through the same screens in the same order (23 Dec): 26 `peo
 commit's message (`.github/workflows/rust-window-random.yml`, outside this folder, not for main).
 Hooks: a debug build says once which component calls fewer, more or other hooks than when first drawn, and from which line.
 Random texts (`base::random_text::survives`, `RANDOM_TEXTS=<n>` for more) go through message text, message field, search, quick CSS, files and state.
+Rounds on GitHub (16 runs of 25 minutes each; round 1 with one person in the present window, the others with both in ours): 1: over 115,000 steps; 2: about
+61,700; 3: 63,667, one crash (a late use of a state of a component long gone; which one is not known) and one warning of the text field, both repaired;
+4: 58,246 and 5: 63,282, nothing found. Lost letters after the repairs: none in 745 tries (editing) and 746 (quick switcher); the present window 63 and 50 of 802.
 Choices and differences:
 - A command chosen inside a word makes Lexical join texts in a state that is already shown; ours leaves them as they are. The field reads the same.
 - The present window stops with "React error #185" when its profile fields are filled without any pause between keys (0 ms; not at 20 ms). Ours does not.

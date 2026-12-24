@@ -89,6 +89,7 @@ fn call_hides_textarea(id: Id) -> bool {
 }
 
 pub fn fill() {
+    START_CALL_NOTICES.fill(|()| crate::relay::call_state::relay_call_state().start());
     VOICE_CONNECTION_STATUS.fill(|()| jsx! { <VoiceConnectionStatus /> });
     VOICE_PARTICIPANTS.fill(|at| jsx! { <VoiceParticipantsList key={at.channel} guild={at.guild} channel={at.channel} /> });
     COLLAPSED_VOICE_PARTICIPANTS

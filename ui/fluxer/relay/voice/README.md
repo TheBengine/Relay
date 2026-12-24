@@ -12,6 +12,7 @@ Design: `docs/fluxer-ui/voice-video-mapping.md`. Edits in Fluxer's files:
 | `RelayVoiceAppBinding.ts` | Glue to Fluxer's stores and `RelayHost`; needs the full app to type-check |
 | `RelayLocalParticipant.ts` | Makes the room's local participant send every on/off to Rust; the page never captures |
 | `RelayCallState.ts` | MobX store of what Rust says about the call (phase, connection line, whisper, priority, share defaults) |
+| `RelayCallNotices.ts` | Shows Relay's words about a call that failed or was not answered, from the start of the page |
 | `RelayFirstJoin.ts` | "Set up your sound" once, before the first voice join |
 | `RelayShareSources.ts` | Screens and windows from Rust for the share picker |
 | `components/` | Relay's own call UI: share picker, connection line, voice member menu rows (need the app to type-check) |

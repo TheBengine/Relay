@@ -35,7 +35,8 @@ make-a-server   Host a server on this PC, make its first account, invite a
                 account still is at the next start; with `--before <folder>`
                 that is an update from the earlier Relay in that folder.
 groups          Two friends in a group: each reads what the other writes there,
-                encrypted. One asks something in a poll, the other votes.
+                encrypted. One asks something in a poll, the other votes. One
+                rings for the first time and is told that nobody answered.
 upkeep          The owner renames an emoji: the new name stays, with no error.
                 Each start of Relay uses one connection to its window, and when
                 that one breaks the next takes over and messages keep coming.
@@ -57,6 +58,7 @@ import importlib.util
 import json
 import os
 import pathlib
+import re
 import secrets
 import shutil
 import signal
@@ -68,6 +70,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import uuid
 
 HERE = pathlib.Path(__file__).resolve().parent
 
@@ -137,6 +140,8 @@ if address:
     # After a crash the database is tidied up before anything is shared.
     if subprocess.run([server, "--public-hosting-status", "--data", data]).returncode:
         subprocess.run([server, "--migrate-only", "--data", data], check=True)
+if os.path.exists(os.path.join(data, "slow-start")):
+    time.sleep(5)  # As on a PC that has just been turned on.
 running = subprocess.Popen(command)
 open(os.path.join(data, "test-supervisor"), "w").write(str(os.getpid()))
 while running.poll() is None:
@@ -252,7 +257,14 @@ class Pc:
         here = lambda: self.steps.page.evaluate("location.pathname.startsWith('/channels')")
         self.steps.until("Relay opening after the start screen", here, seconds)
 
+    def home(self):
+        """The page with friends and one's own conversations."""
+        self.steps.until("the button to one's own messages", lambda: self.steps.page.evaluate(
+            "[...document.querySelectorAll('[aria-label]')]"
+            ".some(node => /^(Home|Direct messages)/i.test(node.ariaLabel) && (node.click(), true))"))
+
     def paste(self, link):
+        self.steps.see("Join server")  # The settings may still be closing.
         self.steps.write("input, [role=dialog] textarea", link)
         self.steps.click("Join server")
 
@@ -450,11 +462,40 @@ def groups(bench, start):
         for pc in (one, other):
             pc.steps.done("voted")
 
+        # Mira has not been in any call yet, and Noor says no.
+        one.home()
+        steps.click("Friends")
+        steps.until("the list of friends", lambda: not steps.has("Beach or forest?"))
+        steps.click("noor", last=True)
+        steps.click("Message")
+        steps.until("the conversation with noor", lambda: steps.page.evaluate(
+            "/\\d$/.test(location.pathname) && !document.body.innerText.includes('Beach or forest?')"))
+        steps.click("Start voice call")
+        steps.see("Start a voice call?")
+        steps.click("Start voice call", last=True)
+        steps.see("Set up your sound")
+        steps.click("Skip")
+        other.steps.click("Decline")
+        steps.see("The call was not answered.")
+        steps.done("nobody-answered")
+
 
 def server_account(bench, start):
     server = bench.server(start, "accounts-server")
     server.seed()
     server.say(ui.HELLO)
+    # Written before Mira ever opens Relay on this PC.
+    server.call("POST", "/api/channels", server.alex, {"name": "news", "kind": "text"})
+    news = next(c["id"] for c in server.call("GET", "/api/bootstrap", server.alex)["channels"] if c["name"] == "news")
+    mira = server.call("GET", "/api/bootstrap", server.mira)["user"]["id"]
+    for number in range(30):
+        server.call("POST", "/api/messages", server.alex, {
+            "content": f"@Mira news number {number}", "client_id": uuid.uuid4().hex, "channel_id": news,
+            "mentions": [mira]})
+
+    def unread():
+        states = server.call("GET", "/api/bootstrap", server.mira)["read_states"]
+        return next(((state["unread_count"], state["mention_count"]) for state in states if state["channel_id"] == news), (0, 0))
 
     def new():
         with Pc(bench, "new-server-account") as pc:
@@ -500,6 +541,16 @@ def server_account(bench, start):
             pc.enter(ui.COMMUNITY)
             steps.see(ui.HELLO)
             steps.done("signed-in-with-my-messages")
+            if unread() != (30, 30):
+                steps.stop(f"the server counts {unread()} unread messages and mentions, not 30 of each")
+            steps.click("news")
+            steps.see("news number 29")
+            if re.search(r"since [^\n]*(2014|2015)", steps.page.evaluate("document.body.innerText")):
+                steps.stop("the unread messages are said to be from 2015")
+            steps.done("news-open")
+            steps.key("Escape", 27)
+            steps.until("the channel to count as read", lambda: unread() == (0, 0))
+            steps.done("news-read")
 
     both(new, old)
 
@@ -657,10 +708,15 @@ def make_a_server(bench, start):
                     owner.steps.stop("the other server's message is shown")
                 owner.steps.done("back-without-signing-in")
             owner.start.stop()
+            power_cut()
+            for server in pathlib.Path(bench.folder).rglob("test-supervisor"):
+                server.with_name("slow-start").touch()
             owner.on()
             owner.inside()
             owner.enter(OWN_SERVER)
             owner.steps.see(THANKS, 60)
+            if len(owner.connections()) != 1:
+                owner.steps.stop("the page had to connect again while the server on this PC started")
             owner.steps.done("still-signed-in-to-the-second")
     finally:
         power_cut()
@@ -713,9 +769,7 @@ def make_a_server(bench, start):
                 pc.enter(OWN_SERVER)
                 pc.steps.done("still-signed-in-to-both-servers")
                 friends.call("POST", "/api/people/requests", mira, {"handle": "noor"})
-                pc.steps.until("the button to one's own messages", lambda: pc.steps.page.evaluate(
-                    "[...document.querySelectorAll('[aria-label]')]"
-                    ".some(node => /^(Home|Direct messages)/i.test(node.ariaLabel) && (node.click(), true))"))
+                pc.home()
                 pc.steps.until("the list of requests", lambda: pc.steps.page.evaluate(
                     "[...document.querySelectorAll('button, [role=tab]')]"
                     ".some(node => /^Pending/.test(node.innerText.trim()) && (node.click(), true))"))

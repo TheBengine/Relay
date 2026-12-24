@@ -4,13 +4,11 @@
 // stay testable on their own. Called from the `relay-patch` lines listed in
 // PATCHES.md.
 
-import * as ToastCommands from '@app/features/ui/commands/ToastCommands';
 import {setVoiceEngineV2ParticipantAudioLevelSpeaking} from '@app/features/voice/engine/VoiceMediaEngineBridge';
 import voiceEngineV2AppVoiceStateAdapter from '@app/features/voice/engine/v2/VoiceEngineV2AppVoiceStateAdapter';
 import ParticipantVolume from '@app/features/voice/state/ParticipantVolume';
 import {ME} from '@fluxer/constants/src/AppConstants';
 import type {Room, RoomOptions} from 'livekit-client';
-import {reaction} from 'mobx';
 import {RelayHost} from '../host/RelayHost';
 import {relayCallState} from './RelayCallState';
 import {RelayFrameTracks, type SharedBufferSource} from './RelayFrameTracks';
@@ -22,7 +20,6 @@ import {createRelayVoiceRoom} from './RelayVoiceRoom';
 const host: RelayHostLike = RelayHost;
 
 let frames: RelayFrameTracks | null = null;
-let errorReactionStarted = false;
 
 function frameTracks(): RelayFrameTracks {
 	if (!frames) {
@@ -35,18 +32,6 @@ function frameTracks(): RelayFrameTracks {
 
 function ensureCallRuntime(): RelayFrameTracks {
 	relayCallState.start(host);
-	if (!errorReactionStarted) {
-		errorReactionStarted = true;
-		reaction(
-			() => relayCallState.error,
-			(message) => {
-				if (!message) return;
-				ToastCommands.error(message);
-				relayCallState.clearError();
-			},
-			{fireImmediately: true},
-		);
-	}
 	return frameTracks();
 }
 
