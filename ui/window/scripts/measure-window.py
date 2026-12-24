@@ -17,6 +17,7 @@ import json
 import os
 import pathlib
 import re
+import shutil
 import sqlite3
 import statistics
 import subprocess
@@ -42,6 +43,7 @@ SWITCH = """(name => new Promise(done => {
   for (const kind of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click'])
     hit.dispatchEvent(new (kind[0] === 'p' ? PointerEvent : MouseEvent)(kind, at));
   const look = () => {
+  if (at.frames.length < 60) at.frames.push(Math.round(performance.now()));
     if (document.querySelector(`[role=list][aria-label="Messages in ${name}"] [role=article]`)) requestAnimationFrame(() => {
       const after = new MessageChannel(); after.port1.onmessage = () => done(performance.now() - begin); after.port2.postMessage(0);
     });
@@ -83,19 +85,64 @@ def page_memory():
     return largest / 1e3
 
 
-def first_start(page, note):
-    """Nothing is kept yet. By the page's own clock, from its first request."""
+# Written into a copy of the window: the browser's own "first words or pictures" passes over the grey card, which has neither.
+MARKS = """<script nonce="{{CSP_NONCE_PLACEHOLDER}}">(() => { const at = window.__startMarks = {frames: []}; let asked = false;
+const drawn = name => { const after = new MessageChannel(); after.port1.onmessage = () => { at[name] = performance.now(); }; after.port2.postMessage(0); };
+const look = () => {
+  if (at.frames.length < 60) at.frames.push(Math.round(performance.now()));
+  if (!at.card && document.querySelector('#root')?.firstElementChild) { at.card = 1; drawn('card'); }
+  if (!asked && window.__relayProgram) { asked = true;
+    window.__relayProgram.then(() => { at.compiled = performance.now(); }, error => { at.failed = String(error); }); }
+  if (!at.card || performance.now() < 3000) requestAnimationFrame(look);
+}; requestAnimationFrame(look); })()</script>"""
+
+
+# What was asked for when: name, asked, sent, first answer, all there.
+TIMELINE = """[...performance.getEntriesByType('navigation'), ...performance.getEntriesByType('resource')].slice(0, 60).map(e =>
+  [e.name.split('/').pop().slice(-24), ...[e.startTime, e.requestStart, e.responseStart, e.responseEnd].map(Math.round), e.decodedBodySize])
+  .concat(performance.getEntriesByType('longtask').map(e => ['long', Math.round(e.startTime), Math.round(e.duration)]))"""
+
+
+def with_marks(client, folder):
+    marked = pathlib.Path(folder) / "window"
+
+    def put(source, target):
+        try:
+            os.link(source, target)
+        except OSError:
+            shutil.copy2(source, target)
+    shutil.copytree(client, marked, copy_function=put)
+    page = (marked / "index.html").read_text(encoding="utf-8")
+    (marked / "index.html").unlink()
+    if page.count('<meta charset="utf-8">') != 1:
+        stop("the page's first line looks different")
+    (marked / "index.html").write_text(page.replace('<meta charset="utf-8">', '<meta charset="utf-8">' + MARKS), encoding="utf-8")
+    return marked
+
+
+def first_start(page, note, began):
+    """Nothing is kept yet. From the moment Relay was started: a page's own clock begins again when it loads itself
+    a second time, as the present window does, and then leaves out the wait for Relay's first answer."""
     time.sleep(1)
     load = trying.loading(page)
-    note("very first start, first words or pictures", load.get("first_words_or_pictures") or 0)
-    if load.get("wasm_bytes", 0) > 5e6:  # The present window has small ones too.
-        note("very first start, the program had arrived", load["wasm_here"])
+    opened = page.evaluate("performance.timeOrigin") - began * 1000
+    note("very first start, this page asked for", opened)
+    note("very first start, first words or pictures", opened + (load.get("first_words_or_pictures") or 0))
+    marks = page.evaluate("window.__startMarks") or {}
+    note("very first start, the grey card", opened + (marks.get("card") or 0))
+    if TIMELINE:
+        print("timeline", json.dumps({"kind": page.evaluate("[performance.getEntriesByType('navigation')[0].type, history.length, document.referrer]"), "frames": marks.get("frames"), "files": page.evaluate(TIMELINE)}), flush=True)
+    if marks.get("failed"):
+        raise trying.Failed("the program was not compiled while it was read: " + marks["failed"])
+    if (load.get("wasm_bytes") or 0) > 3e6:  # The present window has small ones too.
+        note("very first start, the program had arrived", opened + load["wasm_here"])
+        note("very first start, the program was compiled", opened + marks["compiled"])
         note("size of the program, MB", load["wasm_bytes"] / 1e6)
 
 
-def sign_in(steps, server, note):
+def sign_in(steps, server, note, began):
     steps.see("Continue as guest", 90)
-    first_start(steps.page, note)
+    first_start(steps.page, note, began)
     steps.click("Continue as guest")
     steps.click("Saved servers and other options")
     steps.click("Sign in to a server")
@@ -160,7 +207,19 @@ def run(options, note):
     out, since = tempfile.mkdtemp(prefix="measure-"), time.time()
     programs, windows = trying.Programs(out), trying.Programs(out)
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+        options.client = with_marks(options.client, folder)
         try:
+            for number in range(options.first):
+                options.web_port = ui.free_port()
+                with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as empty:
+                    with (trying.on_windows if WINDOWS else trying.on_linux)(windows, options, empty) as (page, _, began):
+                        Window(page, out).see("Continue as guest", 90)
+                        first_start(page, note, began)
+                        windows.stop()
+                        windows.started.clear()
+                    time.sleep(3)
+            if not options.starts:
+                return
             port, options.web_port = ui.free_port(), ui.free_port()
             server = ui.Server(port)
             programs("server", [str(options.programs / ("relay-server.exe" if WINDOWS else "relay-server")), "--bind",
@@ -186,7 +245,7 @@ def run(options, note):
                     steps = Window(page, out)
                     try:
                         if number == 0:
-                            sign_in(steps, server, note)
+                            sign_in(steps, server, note, began)
                             time.sleep(8)  # Lets it write the kept picture and the account.
                         else:
                             steps.until("the page", lambda: page.evaluate("location.pathname.startsWith('/channels')"), 60)
@@ -242,7 +301,8 @@ def main():
     parser.add_argument("--client", type=lambda path: pathlib.Path(path).resolve())
     parser.add_argument("--out", help="is added to, under the name")
     parser.add_argument("--name")
-    parser.add_argument("--starts", type=int, default=5)
+    parser.add_argument("--first", type=int, default=6, help="starts with nothing kept, before the signed-in ones")
+    parser.add_argument("--starts", type=int, default=int(os.environ.get("STARTS", "5")), help="signed-in starts; 0 measures only the first ones")
     parser.add_argument("--browser")
     options = parser.parse_args()
     if options.table:

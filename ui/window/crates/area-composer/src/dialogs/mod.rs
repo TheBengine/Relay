@@ -15,7 +15,6 @@ pub(crate) fn register() {
     slots::MESSAGE_SEND_FAILED.fill(sending_alerts::show_message_send_failed);
     slots::MESSAGE_EDIT_TOO_QUICK.fill(sending_alerts::show_message_edit_too_quick);
     slots::PUBLISHED_MESSAGE_EDIT_LIMIT.fill(sending_alerts::show_published_message_edit_limit);
-    slots::MESSAGE_CROSSPOST_LIMIT.fill(sending_alerts::show_message_crosspost_limit);
     slots::SLOWMODE_RATE_LIMITED.fill(sending_alerts::show_slowmode_rate_limited);
     slots::MATURE_CONTENT_REJECTED.fill(sending_alerts::show_mature_content_rejected);
     slots::ATTACHMENT_UPLOAD_CONNECTIVITY.fill(|()| upload_alerts::show_attachment_upload_connectivity());

@@ -392,7 +392,7 @@ crate::slots! {
     /// `copyVoiceDiagnostics`
     pub COPY_VOICE_DIAGNOSTICS(());
 
-    // P15 area-sharing
+    // area-calls: sharing
     /// `useStreamPreview`, `useStreamWatchState` and `VoiceStreamWatchCommands` of the screen that is shared, a hook. It is
     /// called also when nothing is shared (`stream_key` is `None`).
     pub USE_STREAM_WATCH(StreamWatchAsked) -> StreamWatch;

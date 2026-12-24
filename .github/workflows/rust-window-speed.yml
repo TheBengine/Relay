@@ -28,10 +28,11 @@ jobs:
     outputs:
       builds: ${{ steps.read.outputs.builds }}
       kinds: ${{ steps.read.outputs.kinds }}
+      starts: ${{ steps.read.outputs.starts }}
     steps:
       - uses: actions/checkout@v4
       - id: read
-        run: python3 -c "import json; run=json.load(open('ui/window/scripts/speed-run.json')); print('builds='+json.dumps(run['builds'])); print('kinds='+json.dumps(run['measure']))" >> "$GITHUB_OUTPUT"
+        run: python3 -c "import json; run=json.load(open('ui/window/scripts/speed-run.json')); print('builds='+json.dumps(run['builds'])); print('kinds='+json.dumps(run['measure'])); print('starts='+str(run.get('starts',5)))" >> "$GITHUB_OUTPUT"
 
   build:
     needs: plan
@@ -170,6 +171,7 @@ jobs:
         shell: pwsh
         env:
           KINDS: ${{ needs.plan.outputs.kinds }}
+          STARTS: ${{ needs.plan.outputs.starts }}
         run: |
           $kinds = @($env:KINDS | ConvertFrom-Json)
           $programs = @{ '2.1.1' = "$env:RUNNER_TEMP\published\Relay\dist"; main = "$env:RUNNER_TEMP\newest" }

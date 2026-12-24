@@ -22,9 +22,3 @@ pub fn show_generic_error_modal_later(title: Option<Str>, message: impl IntoNode
     let window = generic_error_modal(title, message);
     view::set_timeout(0, move || modal_commands::push(window));
 }
-
-pub fn show_generic_error_modal_in_portal(title: Option<Str>, message: impl IntoNode, portal_host: HtmlElement) {
-    if portal_host.is_connected() {
-        modal_commands::push_to_portal_host(generic_error_modal(title, message), portal_host);
-    }
-}

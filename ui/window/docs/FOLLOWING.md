@@ -44,7 +44,7 @@ through the same `From …` lines, and make `css` and the texts anew from the ne
 24 December 2026, all 17 areas (407 screens), both windows drawn live, the present one from `28fea39e` (up to `f09a9d5b`
 only the bridge changed): no real difference in the pictures. What the numbers show is time and chance, in both
 windows: the made-up people go offline after a while, invitation links are random, and the list on the left of the
-settings is scrolled by the test's own clicking. Known difference in what is sent: saving a voice channel (`STATUS.md`).
+settings is scrolled by the test's own clicking. Known difference in what is sent: saving a voice channel (`CHOICES.md`, `area-community`).
 Tried by hand in both with the same outcome: dragging channels within and between categories, who voted, who reacted,
 the reply mention preference across a reload.
 

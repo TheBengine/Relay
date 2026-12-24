@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 //! Reads many texts and writes what became of them, for a comparison with the
-//! TypeScript (`docs/STATUS.md` says how it was run):
+//! TypeScript (`fluxer_app/src/lib/markdown`), side by side:
 //! `AST_CORPUS=in.json AST_DUMP=out.txt cargo test -p markdown_ast --release -- --ignored`.
 
 use markdown_ast::{MarkdownContext, Node};

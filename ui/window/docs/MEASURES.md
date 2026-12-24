@@ -99,18 +99,57 @@ window that replaces it (0 pixels off), and that what is written, sent and click
 
 `.github/workflows/rust-window-speed.yml`, with what to measure in `scripts/speed-run.json`: five of GitHub's standard Windows machines, each
 with every combination in another order, `scripts/measure-window.py` (works on Linux too). relay.exe with its WebView2, seven channels of 40
-messages, no graphics card. Middle of the five machines, lowest and highest in brackets, milliseconds. The Rust window is the one of 21:50 UTC.
+messages, no graphics card. Middle of the five machines, lowest and highest in brackets, milliseconds.
 
-| 23 December, run 51452577281 | Present, 2.1.1 | Rust, 2.1.1 | Present, main | Rust, main |
-| --- | --- | --- | --- | --- |
-| Relay started until usable | 2162 (1686-2338) | 1585 (1226-1651) | 2377 (1884-3050) | 1847 (1368-1879) |
-| Channel, first time | 246 (215-270) | 217 (193-226) | 182 (143-255) | 166 (114-172) |
-| Channel, again | 114 (90-127) | 107 (83-116) | 131 (105-175) | 142 (92-153) |
-| the same, processor time | 127 (108-138) | 112 (93-124) | 142 (118-190) | 148 (105-163) |
-| Typing, processor time per key | 5.5 (3.9-5.9) | 3.6 (3.2-4.7) | 6.3 (4.7-10.7) | 4.6 (3.0-6.0) |
-| Memory of the page's process, MB | 417 (406-418) | 223 (220-234) | 420 (392-445) | 223 (214-228) |
+The newest of both, 24 December, run 51484430373: main at 72c25c2c (Relay 2.1.3), the Rust window of 58ef0e87. The last two columns are the
+same Rust window before and after "Size and start" (e6c0102c, 41372195), in main's Relay on the same machines.
 
-"main" is 2500c9b6, with PR 102 but with the busy loop (above), which is why everything but the first visit is slower there.
+| | Present, 2.1.1 | Present, main | Rust, main | Rust, 25 MB | Rust, 21 MB |
+| --- | --- | --- | --- | --- | --- |
+| Relay started until usable | 2333 (1979-2529) | 2314 (1989-2440) | 1550 (1254-1844) | 1632 (1376-1908) | 1577 (1387-1703) |
+| Channel, first time | 266 (250-304) | 161 (156-173) | 116 (90-155) | 127 (99-139) | 113 (92-153) |
+| Channel, again | 123 (117-161) | 119 (108-131) | 101 (75-133) | 102 (84-115) | 98 (84-122) |
+| the same, processor time | 137 (127-173) | 127 (124-139) | 112 (91-152) | 113 (101-129) | 109 (102-143) |
+| Typing, processor time per key | 6.5 (4.9-8.0) | 5.6 (4.9-6.6) | 3.7 (3.3-5.3) | 3.8 (3.0-5.1) | 4.3 (3.1-5.6) |
+| Memory of the page's process, MB | 409 (402-437) | 413 (405-425) | 184 (175-188) | 191 (184-202) | 177 (173-192) |
+| The very first start, first words or pictures, by the page's own clock (misleading, see below) | 976 (920-1032) | 960 (900-1008) | **1440 (808-1652)** | 1392 (1000-1740) | 1704 (852-1796) |
+| of it until the program file had arrived | - | - | 1091 (506-1239) | 983 (500-1362) | 1267 (486-1400) |
+
+- **The very first start**: the two rows above are by the page's own clock and compare different things; see "The very first start".
+- **Relay itself**: the present window opens a channel for the first time about 105 ms sooner with main than with 2.1.1 (PR 102).
+
+The run before, 51452577281, had main with PR 102 but with the busy loop (above): start and channels opened before were slower there in both
+windows (present 2162 to 2377 and 114 to 131, Rust 1585 to 1847 and 107 to 142). With PR 110 that is over.
+
+### The very first start
+
+Nothing kept yet, six such starts per machine, five machines, main's Relay, run 51498541880 (24 December), milliseconds **from the moment
+relay.exe is started**. The page's own clock, used before, begins again when a page loads itself anew. The present window does that on a
+first start (its page names itself as the one it came from), so its 960 ms left out the wait for Relay's first answer and the whole first load.
+
+| | Present | Rust | Rust, grey card before the style sheet |
+| --- | --- | --- | --- |
+| The page that is measured was asked for | 1559 (1493-1710) | 645 (475-662) | 646 (476-720) |
+| Grey sign-in card | 1655 (1576-1813) | 1754 (1641-1792) | 1683 (1600-1709) |
+| First words or pictures | 2459 (2135-2630) | 2177 (2017-2319) | 2193 (1893-2237) |
+| The program had arrived / was compiled | - | 1793 / 1898 | 1795 / 1892 |
+
+- So the Rust window is **not later but some 0.28 s earlier**, on each of the five machines. The present window may already show its card in its
+  first load, which this does not see.
+- **What takes the time is the first answer**: Relay is asked for the page after 0.65 s and gives it 0.8 to 1.2 s later (run 51496435497, the
+  `timeline` lines in the logs). Until then nothing of ours has run. Later requests are answered in about 10 to 60 ms. Why the first one
+  takes that long is not known; it is in Relay, not in the window.
+- **The program is compiled while it is read** in the real relay.exe: compiled about 60 to 105 ms after its last byte. If it arrived with a wrong
+  content type, `measure-window.py` would stop with an error.
+- Both windows show the same grey card first; it depends on nobody being signed in and is already fixed HTML in the page.
+
+Tried on Windows and left out, because none of it helps there (middle of five machines):
+
+| | Result |
+| --- | --- |
+| Grey card before the style sheet | Card 1683 against 1754, but later on two of the five machines; first words the same. On Linux 70 ms sooner |
+| Program packed (7.7 instead of 21 MB, unpacked by the page) | First words 1628 against 1492 by the page's clock, later starts 1294 against 1240 (run 51492081523) |
+| Program asked for only after the card, or without the lines that ask for files early | Card and first words the same within what the runs differ (run 51496435497) |
 
 ## Calls
 
@@ -198,8 +237,8 @@ channel changes are the same within that.
 - **The emojis' table** is read with a quicker hash; it took 16 ms of the start in a profile.
 - **Tried and left out: two files.** A start uses 8,400 of 44,000 functions. Binaryen's `wasm-split` with that list gave a first file of
   10 MB and three parts read afterwards, and it worked. But on Linux it was read no sooner, and joining 29,000 stand-ins cost
-  30 to 45 ms at every start. If the first start on Windows is still held up by reading, this is the next thing to try there.
+  30 to 45 ms at every start. It would not help on Windows either: the program is not what takes the time there ("The very first start").
 - **`wasm-opt -Oz`** gave 19.5 instead of 20.0 MB and showed no clear difference in speed; `-O3` stays.
 - **Left**: about 1 MB is `slice::sort` made for 200 types. The standard library has a small one (`optimize_for_size`), but then it has to be built with
   the program, which needs `RUSTC_BOOTSTRAP` and `rust-src` everywhere.
-- **Not measured on Windows** by this part.
+- **On Windows** see "In the real Relay on Windows": 25 and 21 MB start equally fast there within what the machines differ.

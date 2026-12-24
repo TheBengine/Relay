@@ -43,17 +43,6 @@ pub fn show_published_message_edit_limit(retry_after: Option<f64>) {
     show_rate_limited(tr!("This message is at its editing limit"), retry_after, Some(describe), None);
 }
 
-pub fn show_message_crosspost_limit(retry_after: Option<f64>) {
-    let describe = |duration: Option<Str>| match duration {
-        Some(duration) => tr!(
-            "This channel can publish 10 messages in a row, then one more every 6 minutes. Try again in {duration}.",
-            duration = &duration
-        ),
-        None => tr!("This channel can publish 10 messages in a row, then one more every 6 minutes. Try again in a few minutes."),
-    };
-    show_rate_limited(tr!("This channel is at its publishing limit"), retry_after, Some(describe), None);
-}
-
 pub fn show_message_send_failed(MessageSendFailed { has_attachments, reason }: MessageSendFailed) {
     let message = reason.unwrap_or_else(|| {
         if has_attachments {

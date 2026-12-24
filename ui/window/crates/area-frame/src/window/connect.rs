@@ -8,9 +8,9 @@ use crate::input::keyboard_shortcuts_cheatsheet_modal::KeyboardShortcutsCheatshe
 use host::synced::{field, preferences::KeyboardModeIntroState, synced_field};
 use std::rc::Rc;
 use crate::alerts::external_link_warning_modal::ExternalLinkWarningModal;
-use state::slots::{self, ErrorDialogIn};
+use state::slots;
 use ui::commands::{context_menu_commands, modal_commands, text_copy_commands, toast_commands};
-use ui::dialogs::alerts::{show_generic_error_modal, show_generic_error_modal_in_portal, FeatureTemporarilyDisabledModal};
+use ui::dialogs::alerts::{show_generic_error_modal, FeatureTemporarilyDisabledModal};
 use ui::state::context_menu::context_menu;
 use ui::state::{above, keyboard_mode, modals, popouts, ToastProps, ToastType};
 use ui_base::utils::input_focus::{connect_focus_blockers, FocusBlockers};
@@ -32,9 +32,6 @@ pub fn register() {
         toast_commands::create_toast(ToastProps::new(kind, toast.text));
     });
     slots::ERROR_DIALOG.fill(|error: slots::ErrorDialog| show_generic_error_modal(Some(error.title), error.message));
-    slots::ERROR_DIALOG_IN.fill(|error: ErrorDialogIn| {
-        show_generic_error_modal_in_portal(Some(error.title), error.message, error.portal_host);
-    });
     slots::FEATURE_TEMPORARILY_DISABLED.fill(|()| modal_commands::push(|| jsx! { <FeatureTemporarilyDisabledModal /> }));
     slots::DOCUMENT_TITLE_PRODUCT_NAME.fill(|_| super::document_title::refresh_document_title());
     slots::USE_DOCUMENT_TITLE.fill(super::document_title::use_document_title);

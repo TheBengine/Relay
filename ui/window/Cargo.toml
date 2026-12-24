@@ -26,7 +26,6 @@ area-profiles = { path = "crates/area-profiles" }
 area-relay = { path = "crates/area-relay" }
 area-search = { path = "crates/area-search" }
 area-settings = { path = "crates/area-settings" }
-area-sharing = { path = "crates/area-sharing" }
 base = { path = "crates/base" }
 editor = { path = "crates/editor" }
 host = { path = "crates/host" }
