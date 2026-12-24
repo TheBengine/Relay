@@ -35,7 +35,7 @@ class RelayAudioSettings {
 	/** Called when the settings page opens. Safe to call again. */
 	async open(): Promise<void> {
 		if (!this.stopListening) {
-			this.stopListening = RelayHost.subscribe('audio', (value) => this.onEvent(value as AudioLiveEvent));
+			this.stopListening = RelayHost.subscribe('audio', (value) => this.onEvent(value as AudioLiveEvent | null));
 		}
 		const [snapshot, catalog] = await Promise.all([
 			RelayHost.call<AudioSnapshot>('audio.settings.get'),
@@ -90,7 +90,7 @@ class RelayAudioSettings {
 	}
 
 	private async run(
-		method: 'audio.settings.patch' | 'audio.settings.save' | 'audio.settings.discard' | 'audio.settings.reset' | 'audio.chain.preset' | 'audio.listen.start' | 'audio.listen.stop',
+		method: 'audio.settings.get' | 'audio.settings.patch' | 'audio.settings.save' | 'audio.settings.discard' | 'audio.settings.reset' | 'audio.chain.preset' | 'audio.listen.start' | 'audio.listen.stop',
 		params: Record<string, unknown> = {},
 		expectSnapshot = true,
 	): Promise<void> {
@@ -112,7 +112,12 @@ class RelayAudioSettings {
 		}
 	}
 
-	private onEvent(event: AudioLiveEvent): void {
+	private onEvent(event: AudioLiveEvent | null): void {
+		if (!event) {
+			// Something outside this page changed the settings: read them again.
+			void this.run('audio.settings.get');
+			return;
+		}
 		if (event.snapshot) this.snapshot = event.snapshot;
 		if (event.meter !== undefined) this.meter = event.meter;
 		if (event.chain_meters) this.chainMeters = event.chain_meters;

@@ -89,7 +89,7 @@ function Assert-RelayHostingLocalPath([string]$Path){
     $ancestors.Reverse()
     foreach($ancestor in $ancestors){
         $item=Get-Item -LiteralPath $ancestor -Force -ErrorAction SilentlyContinue
-        if($item -and ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0){throw 'Hosting paths cannot traverse a redirecting folder or file.'}
+        if($item -and (Test-RelayRedirect $item)){throw 'Hosting paths cannot traverse a redirecting folder or file.'}
     }
     return $full
 }

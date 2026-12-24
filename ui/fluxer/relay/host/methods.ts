@@ -11,6 +11,8 @@ export const RELAY_METHODS = [
 	'audio.settings.get',
 	'audio.settings.patch',
 	'audio.settings.save',
+	'audio.quick.patch',
+	'audio.level',
 	'audio.settings.discard',
 	'audio.settings.reset',
 	'audio.chain.preset',
