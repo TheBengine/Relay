@@ -9,6 +9,7 @@ may touch lines the other areas changed. Each place is marked
 | `001-hide-what-relay-has-not.patch` | Leaves out what Relay cannot do, and mends what only worked on Fluxer's servers |
 | `002-password-and-devices.patch` | Password change, the list of signed-in devices and Enter in dialogs |
 | `003-letters-typed-at-once.patch` | Letters typed right after opening the quick switcher, a list with a search field or a message for editing are kept |
+| `004-calls-between-friends.patch` | Calls are offered only to friends; the call buttons in a conversation with anyone else are grey and say why |
 
 **Hidden features** go through `relayOffers('<name>')` in
 `ui/fluxer/relay/guild_admin/RelayGuildAdmin.ts`. It always answers no; the names
