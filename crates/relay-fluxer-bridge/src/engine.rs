@@ -225,7 +225,9 @@ impl Engine {
             .collect()
     }
 
+    /// Off the page for good: no placeholder waits for it either.
     pub fn remove_server(&mut self, server_id: &str) -> Option<Bootstrap> {
+        self.saved.retain(|saved| saved.server_id != server_id);
         let index = self
             .servers
             .iter()

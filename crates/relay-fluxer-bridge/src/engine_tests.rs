@@ -472,6 +472,22 @@ fn initial_connection_or_removed_channel_cannot_reuse_old_member_windows() {
 }
 
 #[test]
+fn a_removed_server_does_not_come_back_as_a_placeholder() {
+    let (_dir, mut engine) = engine();
+    engine.set_saved(vec![Saved {
+        server_id: "before".into(),
+        name: "Alpha".into(),
+    }]);
+    engine.set_server(bootstrap("before", "Alpha"));
+    engine.set_server(bootstrap("now", "Beta"));
+    engine.remove_server("before");
+    let ready = engine.build_ready("s", NOW).unwrap();
+    let guilds = ready["guilds"].as_array().unwrap();
+    assert_eq!(guilds.len(), 1);
+    assert_eq!(guilds[0]["properties"]["name"], "Beta");
+}
+
+#[test]
 fn a_page_can_start_while_every_server_is_away() {
     let (_dir, mut engine) = engine();
     engine.set_saved(vec![Saved {

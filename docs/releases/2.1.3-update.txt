@@ -1,0 +1,12 @@
+Relay 2.1.3 repairs a fault in 2.1.2 that kept the processor busy after a start.
+
+- Relay no longer keeps a whole processor core busy for about 30 seconds after every start.
+- A new server on your own PC works also when you have deleted an old one or have another beside it.
+- After you jump to an old message, you can scroll forward past the messages around it.
+
+New since 2.1.1, from version 2.1.2:
+
+- Relay no longer signs you out of the server on your own PC, and servers made with Relay 2.0.11 or 2.0.12 open again.
+- Group conversations, polls and reactions work, and the menus during a call set Relay's own sound.
+
+This update is about 290 MB. Relay can be gone for up to a minute while it installs.
