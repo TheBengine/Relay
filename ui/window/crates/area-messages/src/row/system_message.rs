@@ -2,7 +2,7 @@
 // From fluxer_app/src/features/channel/components/SystemMessage.tsx and SystemMessageUsername.tsx
 
 use super::author_popout::author_popout;
-use super::timestamp_with_tooltip::TimestampWithTooltip;
+use shared::timestamp_with_tooltip::TimestampWithTooltip;
 use base::Id;
 use css::Message as styles;
 use icons::{Icon, IconRef, Weight};

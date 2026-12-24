@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/messaging/utils/TextInputEditUtils.ts
 
+use ui_base::accessibility::focus_without_scrolling;
 use base::text::{byte_of_utf16, utf16_len};
 use view::prelude::*;
-use view::web::{FocusOptions, HtmlDocument, HtmlInputElement, HtmlTextAreaElement, InputEventInit};
+use view::web::{HtmlDocument, HtmlInputElement, HtmlTextAreaElement, InputEventInit};
 
 /// A text field of one line or several; positions in it are UTF-16.
 #[derive(Clone, PartialEq)]
@@ -65,9 +66,7 @@ fn replace_text_range(input: &EditableTextInput, text: &str, start: u32, end: u3
     let document = dom::document();
     let is_active = || document.active_element().as_ref() == Some(input.element().as_ref());
     if !is_active() {
-        let options = FocusOptions::new();
-        options.set_prevent_scroll(true);
-        let _ = input.element().focus_with_options(&options);
+        focus_without_scrolling(&input.element());
     }
     if is_active() && input.select(start, end) {
         // The only way that can be undone with the keyboard.

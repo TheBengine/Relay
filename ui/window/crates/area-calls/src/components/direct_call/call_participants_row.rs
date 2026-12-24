@@ -5,7 +5,7 @@ use crate::menus::{MenuSource, MenuSurface, VoiceParticipantMenu, open_voice_par
 use crate::components::voice_participant_avatar_entries::{display_name, VoiceParticipantAvatarEntry};
 use base::{tr, Id};
 use css::DMChannelView as styles;
-use shared::avatar_with_presence::AvatarWithPresence;
+use shared::avatars::AvatarWithPresence;
 use std::rc::Rc;
 use ::state::slots::{MenuFor, USER_CONTEXT_MENU};
 use ::state::voice::call_state::Call;
@@ -129,7 +129,7 @@ pub fn CallParticipantsRow(call: Rc<Call>, channel: Rc<Channel>, entries: Vec<Vo
                 exit={target! { "opacity" => 0, "scale" => 0.1 }} transition={Transition::spring(520.0, 34.0).mass(0.6)}
                 data-flx="channel.channel-view.dm-channel-view.call-participants-row.button.context-menu">
                 <div className={styles::callParticipantAvatar} data-flx="channel.channel-view.dm-channel-view.call-participants-row.div">
-                    <AvatarWithPresence user={user} size={size} speaking={speaking} muted={muted} deafened={deafened} guildId={guild} />
+                    <AvatarWithPresence user={user} size={f64::from(size)} speaking={speaking} muted={muted} deafened={deafened} guildId={guild} />
                 </div>
             </motion::Button>
         }

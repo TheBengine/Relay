@@ -6,7 +6,6 @@ pub mod ansi;
 pub mod dates;
 pub mod jumbo;
 pub mod media_urls;
-pub mod message_copy_text;
 pub mod parse_cache;
 pub mod plaintext;
 pub mod refs;

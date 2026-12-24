@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/ui/hooks/useScrollAnchor.ts
 
-use crate::hooks::swipe_velocity::now;
+use crate::utils::js::now;
 use crate::utils::later;
 use view::prelude::*;
 use view::web::Event;

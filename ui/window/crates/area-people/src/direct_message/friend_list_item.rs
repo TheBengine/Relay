@@ -7,7 +7,7 @@ use base::{tr, Id};
 use css::FriendListItem as styles;
 use host::log::Logger;
 use icons::{ChatTeardropIcon, CheckIcon, DotsThreeVerticalIcon, XIcon};
-use shared::avatar::StatusAwareAvatar;
+use shared::avatars::StatusAwareAvatar;
 use shared::confirm_modal::ConfirmModal;
 use shared::use_context_menu_hover_state::use_context_menu_hover_state;
 use state::app::app_constants::get_status_type_label;

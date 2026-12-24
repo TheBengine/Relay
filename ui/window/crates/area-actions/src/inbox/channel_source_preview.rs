@@ -7,7 +7,7 @@ use css::ChannelSourcePreview as styles;
 use host::session::session;
 use icons::{CaretRightIcon, UserIcon, UsersIcon, Weight};
 use shared::group_dm_color_utils::get_group_dm_accent_color;
-use shared::guild_icon::GuildIcon;
+use shared::avatars::GuildIcon;
 use shared::mention_badge::MentionBadge;
 use state::channel::channel_utils;
 use state::user::avatar_utils::{get_channel_icon_url, get_user_avatar_url};

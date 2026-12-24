@@ -4,7 +4,7 @@
 use super::expression_menu_config::ExpressionItem;
 use base::{tr, Id, Permissions};
 use icons::CopyIcon;
-use shared::guild_icon::GuildIcon;
+use shared::avatars::GuildIcon;
 use state::{advanced_settings, guilds, permission, Guild};
 use std::cell::RefCell;
 use std::rc::Rc;

@@ -8,7 +8,7 @@ use base::{tr, Id, Permissions};
 use css::GuildRolesTab as styles;
 use icons::{MagnifyingGlassIcon, TrashIcon, Weight};
 use shared::layout_toggle_buttons::LayoutToggleButtons;
-use shared::match_sorter::match_sorter;
+use base::match_sorter::match_texts;
 use shared::permission_components::PermissionRoleCategory;
 use state::guild::guild_role::GuildRole;
 use state::messaging::polls_rollout::polls_rollout;
@@ -27,7 +27,7 @@ pub fn matching_permissions(specs: Vec<PermissionSpec>, query: &str) -> Vec<Perm
         return specs;
     }
     let found = specs.into_iter().map(|mut spec| {
-        spec.permissions = match_sorter(spec.permissions, query, |entry| vec![entry.title.clone(), entry.description.clone().unwrap_or_default()]);
+        spec.permissions = match_texts(spec.permissions, query, |entry| vec![entry.title.clone(), entry.description.clone().unwrap_or_default()]);
         spec
     });
     found.filter(|spec| !spec.permissions.is_empty()).collect()

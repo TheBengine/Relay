@@ -4,7 +4,7 @@
 use super::guild_nagbars::{dismissed_nagbars, GuildMfaRequirementNagbar, InvitesDisabledNagbar};
 use super::guild_navbar::GuildNavbar;
 use super::guild_sidebar_skeleton::GuildSidebarSkeleton;
-use crate::awaiting;
+use crate::from_slots;
 use crate::invite::invite_utils::can_invite_to_channel;
 use base::constants::channel_constants::GUILD_TEXT_BASED_CHANNEL_TYPES;
 use base::constants::guild_constants::{guild_features, guild_mfa_level};
@@ -127,7 +127,7 @@ pub fn GuildLayout(children: Node) -> Node {
     });
 
     let page = match guild {
-        _ if awaiting::call_fullscreen() => jsx! {
+        _ if from_slots::call_fullscreen() => jsx! {
             <div className={styles::guildLayoutContainer} data-flx="app.guild-layout.guild-layout-container.fullscreen">
                 <div className={cx![styles::guildLayoutContent, styles::guildLayoutContentFullscreen]}
                     data-flx="app.guild-layout.guild-layout-content.fullscreen">

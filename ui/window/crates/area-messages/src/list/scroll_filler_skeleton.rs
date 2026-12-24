@@ -1,59 +1,22 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// From fluxer_app/src/features/app/components/skeleton/ScrollFillerSkeleton.tsx and Skeleton{Block,Circle,Line}.tsx
+// From fluxer_app/src/features/app/components/skeleton/ScrollFillerSkeleton.tsx
 
 use super::placeholder_specs::{PlaceholderMessageGroup, PlaceholderSpecs};
-use css::{ScrollFillerSkeleton as styles, Skeleton as shapes};
+use css::ScrollFillerSkeleton as styles;
+use shared::controls::FLX;
+use shared::skeleton::{block, circle, line, Emphasis};
 use ui_base::theme::rem_from_px;
 use view::prelude::*;
 
-const FLX: &str = "flx-element";
 const TALL: &str = "0.75rem";
 const LOW: &str = "0.625rem";
-
-#[derive(Clone, Copy)]
-enum Emphasis {
-    Strong,
-    Default,
-    Muted,
-}
-
-fn classes(radius: &'static str, emphasis: Emphasis, class_name: &'static str) -> view::Str {
-    let emphasis = match emphasis {
-        Emphasis::Strong => shapes::emphasisStrong,
-        Emphasis::Default => "",
-        Emphasis::Muted => shapes::emphasisMuted,
-    };
-    cx![FLX, shapes::skeleton, radius, emphasis, class_name]
-}
-
-fn dimensions(width: impl Into<Str>, height: impl Into<Str>) -> Style {
-    style! { "--skeleton-width" => width.into(), "--skeleton-height" => height.into() }
-}
 
 fn percent(width: f64) -> Str {
     format!("{width}%").into()
 }
 
-fn line(width: Str, height: &'static str, emphasis: Emphasis, class_name: &'static str) -> Node {
-    jsx! {
-        <flx-skeleton-line className={classes(shapes::radiusPill, emphasis, class_name)} style={dimensions(width, height)}
-            data-flx="app.skeleton.skeleton-line.flx-skeleton-line" />
-    }
-}
-
-fn circle(size: &'static str, class_name: &'static str) -> Node {
-    jsx! {
-        <flx-skeleton-circle className={classes(shapes::radiusCircle, Emphasis::Default, class_name)}
-            style={dimensions(size, size)} data-flx="app.skeleton.skeleton-circle.flx-skeleton-circle" />
-    }
-}
-
-fn block((width, height): (f64, f64)) -> Node {
-    jsx! {
-        <flx-skeleton-block className={classes(shapes::radiusLg, Emphasis::Muted, "")}
-            style={dimensions(rem_from_px(width), rem_from_px(height))}
-            data-flx="app.skeleton.skeleton-block.flx-skeleton-block" />
-    }
+fn attachment((width, height): (f64, f64)) -> Node {
+    block(rem_from_px(width), rem_from_px(height), css::Skeleton::radiusLg, "")
 }
 
 fn cozy_group(key: usize, group: &PlaceholderMessageGroup, margin: Style) -> Node {
@@ -86,7 +49,7 @@ fn cozy_group(key: usize, group: &PlaceholderMessageGroup, margin: Style) -> Nod
             {group.attachment.map(|size| jsx! {
                 <flx-message-list-skeleton-cozy-attachment className={cx![FLX, styles::cozyAttachment]}
                     data-flx="app.skeleton.scroll-filler-skeleton.cozy-scroll-filler-skeleton-group.cozy-attachment">
-                    {block(size)}
+                    {attachment(size)}
                 </flx-message-list-skeleton-cozy-attachment>
             })}
         </flx-message-list-skeleton-group>
@@ -130,7 +93,7 @@ fn compact_group(key: usize, group: &PlaceholderMessageGroup, margin: Style, ava
             {group.attachment.map(|size| jsx! {
                 <flx-message-list-skeleton-compact-attachment className={cx![FLX, styles::compactAttachment]}
                     data-flx="app.skeleton.scroll-filler-skeleton.compact-scroll-filler-skeleton-group.compact-attachment">
-                    {block(size)}
+                    {attachment(size)}
                 </flx-message-list-skeleton-compact-attachment>
             })}
         </flx-message-list-skeleton-group>

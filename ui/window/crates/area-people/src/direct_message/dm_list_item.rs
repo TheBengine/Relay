@@ -9,7 +9,7 @@ use base::{tr, Id};
 use css::DirectMessageList as styles;
 use icons::{PushPinIcon, XIcon};
 use markdown::{MarkdownContext, MarkdownOptions, SafeMarkdown};
-use shared::avatar::ListStatusAwareAvatar;
+use shared::avatars::ListStatusAwareAvatar;
 use shared::use_channel_hover_preload::use_channel_hover_preload;
 use shared::use_context_menu_hover_state::use_context_menu_hover_state;
 use shared::user_tag::UserTag;

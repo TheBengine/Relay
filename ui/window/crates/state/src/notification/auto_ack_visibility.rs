@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/notification/utils/AutoAckVisibility.ts
 
-use base::constants::channel_constants::channel_types;
+use base::rules::guild::is_voice_like;
 use base::Id;
 
 #[derive(Clone, Copy, Debug)]
@@ -11,11 +11,6 @@ pub struct TextChatVisibleForAutoAckOptions<'a> {
     pub is_guild_voice_call_expanded: bool,
     /// The call that fills the screen: `guild-voice:<channel>` or `dm-call:<channel>`.
     pub active_voice_call_fullscreen_scope_key: Option<&'a str>,
-}
-
-/// `isGuildVoiceLikeChannelType`
-pub fn is_guild_voice_like_channel_type(kind: u32) -> bool {
-    matches!(kind, channel_types::GUILD_VOICE | channel_types::GUILD_STAGE_VOICE)
 }
 
 /// `getGuildVoiceCallExpansionKey` of CompactVoiceCallHeight.ts
@@ -33,12 +28,13 @@ pub fn is_text_chat_visible_for_auto_ack(options: TextChatVisibleForAutoAckOptio
     if is_voice_call_fullscreen_scope_for_channel(options.channel_id, options.active_voice_call_fullscreen_scope_key) {
         return false;
     }
-    !options.channel_type.is_some_and(is_guild_voice_like_channel_type) || !options.is_guild_voice_call_expanded
+    !options.channel_type.is_some_and(is_voice_like) || !options.is_guild_voice_call_expanded
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use base::constants::channel_constants::channel_types;
 
     #[test]
     fn hidden_behind_a_call() {

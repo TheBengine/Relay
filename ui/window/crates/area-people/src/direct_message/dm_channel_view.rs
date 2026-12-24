@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/channel/components/channel_view/DMChannelView.tsx and useVoiceCallChromePinState.ts
 
+use shared::use_chrome_pin::use_chrome_pin;
 use crate::members::use_document_title;
 use shared::use_member_list_visible::use_member_list_visible;
 use base::constants::account_tier_constants::tier_gated_actions;
@@ -15,7 +16,6 @@ use state::user::account_gates::can_perform;
 use state::user::nickname_utils::get_nickname;
 use state::{channel_chat_reveal, channels, read_states, relationships, users, Channel, User};
 use std::rc::Rc;
-use ui::state::context_menu::context_menu;
 use ui::Trans;
 use view::prelude::*;
 
@@ -27,18 +27,6 @@ fn use_channel_panel_visibility(channel: Id, visible: bool) {
             LAYOUT_RESIZED.dispatch(Some(channel));
         }
     });
-}
-
-/// The header stays over a call while something of it is open.
-fn use_chrome_pin() -> (Ref<Option<HtmlElement>>, bool, Callback<bool>, Callback<bool>) {
-    let chrome = use_ref(|| None::<HtmlElement>);
-    let by_header = use_state(|| false);
-    let by_stream_info = use_state(|| false);
-    let target = context_menu().current().and_then(|menu| menu.target);
-    let by_menu = chrome.get().zip(target).is_some_and(|(chrome, target)| chrome.contains(Some(&target)));
-    let set_by_header = use_callback((), move |pinned: bool| by_header.set(pinned));
-    let set_by_stream_info = use_callback((), move |pinned: bool| by_stream_info.set(pinned));
-    (chrome, by_header.get() || by_stream_info.get() || by_menu, set_by_header, set_by_stream_info)
 }
 
 fn gone(title: Str, description: Str, suffix: &str) -> Node {

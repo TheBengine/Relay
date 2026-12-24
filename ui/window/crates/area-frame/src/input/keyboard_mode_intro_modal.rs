@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/input/components/modals/KeyboardModeIntroModal.tsx
 
-use crate::awaiting::user_area::product_name;
+use crate::stores::user_area::product_name;
 use base::tr;
 use css::KeyboardModeIntroModal as styles;
 use ui::commands::modal_commands;

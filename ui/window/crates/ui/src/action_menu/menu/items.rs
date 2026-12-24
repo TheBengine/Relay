@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // After @base-ui/react/menu/{item,checkbox-item,radio-group,radio-item,group,group-label,separator}
 
+use ui_base::accessibility::focus_without_scrolling;
 use super::focus;
 use super::state::{use_menu_id, MenuRef, MENU};
 use view::prelude::*;
@@ -60,7 +61,7 @@ impl Line {
         let Line { list, node, highlighted, picks_on_release } = self.clone();
         let mut own = Attrs::new();
         let click = unless(disabled, true, rest.take_handler("click"));
-        let click = then(click, |event: MouseEvent| focus::focus_quietly(&event.current::<HtmlElement>()));
+        let click = then(click, |event: MouseEvent| focus_without_scrolling(&event.current::<HtmlElement>()));
         let key = rest.take_handler("keydown");
         let key = then(None, with!((list) move |event: KeyboardEvent| {
             if disabled {
@@ -143,7 +144,7 @@ fn pointer_left(list: &MenuRef, event: &PointerEvent) {
     let popup = list.popup.borrow().clone();
     if let Some(popup) = popup {
         if focus::is_in(&popup) {
-            focus::focus_quietly(&popup);
+            focus_without_scrolling(&popup);
         }
     }
 }

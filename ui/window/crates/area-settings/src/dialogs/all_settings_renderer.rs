@@ -3,7 +3,7 @@
 
 //! What a search in the settings finds: each tab with the page of it that holds the matches.
 
-use super::css_highlight_search::{clear_highlights, highlight};
+use shared::messaging::css_highlight_search::{clear_highlights, create_ranges_for_search_terms, find_all_text_nodes, set_highlight_ranges};
 use shared::settings_status_badge::SettingsItemStatusBadges;
 use base::tr;
 use css::{AllSettingsRenderer as styles, DirectionalIcons};
@@ -99,10 +99,10 @@ pub fn AllSettingsRenderer(search_query: Str, search_results: Vec<SettingsSearch
         }
         Some(Timer::after(50, move || {
             let sections = container.get().and_then(|container| container.query_selector_all("[data-settings-section]").ok());
-            let sections: Vec<HtmlElement> = sections
-                .map(|found| (0..found.length()).filter_map(|at| found.get(at)?.dyn_into().ok()).collect())
-                .unwrap_or_default();
-            highlight(&sections, &search_query);
+            let Some(sections) = sections else { return };
+            let sections = (0..sections.length()).filter_map(|at| sections.get(at)?.dyn_into::<web::Element>().ok());
+            let texts: Vec<web::Text> = sections.flat_map(|section| find_all_text_nodes(&section)).collect();
+            set_highlight_ranges(create_ranges_for_search_terms(&texts, &[&*search_query]));
         }))
     }));
     if search_query.trim().is_empty() {

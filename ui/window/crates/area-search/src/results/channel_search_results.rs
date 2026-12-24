@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/channel/components/ChannelSearchResults.tsx, SearchResultGrouping.ts
 
+use ui_base::accessibility::focus_without_scrolling;
 use super::highlight::highlight;
 use super::message_context_prefix::MessageContextPrefix;
 use super::open_result::{jump_to, open_channel, should_row_jump};
@@ -32,7 +33,7 @@ use ui_base::accessibility::register_jump_section_focus_handler;
 use ui_base::focus_ring::{FocusRing, Offset};
 use ui_base::scroller::{use_scroller, Glide, Scroller, ScrollerHandle};
 use view::prelude::*;
-use view::web::{Element, FocusOptions, ScrollIntoViewOptions, ScrollLogicalPosition};
+use view::web::{Element, ScrollIntoViewOptions, ScrollLogicalPosition};
 
 const MESSAGE_SELECTOR: &str = "[role=\"article\"][data-channel-id][data-message-id]";
 
@@ -235,9 +236,7 @@ fn keep_last_focused(list: HtmlElement) -> impl FnOnce() + 'static {
         let known = last.borrow().clone().filter(|element| element.is_connected() && list.contains(Some(element)));
         let first = || list.query_selector(MESSAGE_SELECTOR).ok()??.dyn_into::<HtmlElement>().ok();
         let Some(target) = known.or_else(first) else { return false };
-        let focus = FocusOptions::new();
-        focus.set_prevent_scroll(true);
-        let _ = target.focus_with_options(&focus);
+        focus_without_scrolling(&target);
         let reveal = ScrollIntoViewOptions::new();
         reveal.set_block(ScrollLogicalPosition::Nearest);
         reveal.set_inline(ScrollLogicalPosition::Nearest);

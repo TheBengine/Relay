@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/ui/action_menu/items/DMMenuItems.tsx
 
-use super::mute_target_menu_item::{create_mute_config, get_muted_text, MuteTargetMenuItem};
+use shared::mute_options::{create_mute_config, get_muted_text};
+use shared::mute_target_menu_item::MuteTargetMenuItem;
 use base::tr;
 use base::wire::{ChannelOverride, Field};
 use state::channel::channel_utils;

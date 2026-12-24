@@ -5,7 +5,7 @@ use super::nagbar::Nagbar;
 use super::nagbar_button::NagbarButton;
 use super::nagbar_content::NagbarContent;
 use super::nagbar_tones;
-use crate::awaiting::user_area::{dismiss_windows_font_bar, open_windows_font_setting};
+use crate::stores::user_area::{dismiss_windows_font_bar, open_windows_font_setting};
 use base::tr;
 use view::prelude::*;
 

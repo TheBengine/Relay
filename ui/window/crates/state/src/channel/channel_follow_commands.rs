@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/channel/commands/ChannelFollowCommands.ts
 
-use super::shared_work::LogError;
+use crate::log_error::LogError;
 use crate::app::endpoints;
 use base::Id;
 use host::http::{self, Error};

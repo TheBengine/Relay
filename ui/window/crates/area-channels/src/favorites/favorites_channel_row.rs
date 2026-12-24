@@ -3,7 +3,7 @@
 
 use super::favorites_channel_menu::FavoritesChannelContextMenu;
 use super::favorites_drag::{use_favorite_drag_and_drop, FavoriteDragItem};
-use crate::awaiting;
+use crate::from_slots;
 use crate::channel::channel_icon::ChannelIcon;
 use crate::invite::{invite_modal, invite_utils};
 use crate::layout::channel_item_content::ChannelItemIcon;
@@ -13,10 +13,10 @@ use base::{tr, Id};
 use css::{ChannelItem as item_styles, FavoritesChannelListContent as styles};
 use icons::UserPlusIcon;
 use router::use_location;
-use shared::avatar::StatusAwareAvatar;
+use shared::avatars::StatusAwareAvatar;
 use shared::controls::{group_dm_avatar, SmallMentionBadge};
 use shared::direct_selection_origin::{mark_direct_selection, peek_direct_selection, DirectSelectionSurface};
-use shared::guild_icon::GuildIcon;
+use shared::avatars::GuildIcon;
 use shared::use_channel_hover_preload::use_channel_hover_preload;
 use state::channel::channel_utils::get_dm_display_name;
 use state::channel::link_channel_commands::open_link_channel;
@@ -38,7 +38,7 @@ fn picture(channel: &Rc<Channel>, guild: Option<&Rc<Guild>>) -> Node {
     }
     let recipient = channel.recipient_ids.first().copied().filter(|_| channel.is_dm());
     if let Some(user) = recipient.and_then(|id| users().get_user(id)) {
-        let is_typing = awaiting::typing_users(channel.id).iter().any(|typing| typing.id == user.id);
+        let is_typing = from_slots::typing_users(channel.id).iter().any(|typing| typing.id == user.id);
         return jsx! { <StatusAwareAvatar user={Some(user)} size={24} isTyping={is_typing} className={styles::avatar} /> };
     }
     match guild {

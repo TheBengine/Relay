@@ -3,7 +3,7 @@
 
 use super::webhooks::Webhook;
 use crate::app::endpoints;
-use crate::channel::shared_work::LogError;
+use crate::log_error::LogError;
 use crate::webhooks;
 use base::{Id, Str};
 use host::http::{self, Error};

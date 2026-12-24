@@ -7,7 +7,7 @@ use super::nagbar::Nagbar;
 use super::nagbar_button::NagbarButton;
 use super::nagbar_content::NagbarContent;
 use super::nagbar_tones;
-use crate::awaiting::user_area::{retry_stalled_connection, Typing};
+use crate::stores::user_area::{retry_stalled_connection, Typing};
 use crate::hooks::use_connection_notice::use_connection_notice;
 use base::{texts, tr};
 use css::ConnectionNagbar as styles;

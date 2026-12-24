@@ -4,7 +4,7 @@
 use crate::page::mature_content_channel_gate::agree;
 use base::constants::channel_constants::channel_types::GUILD_LINK;
 use base::tr;
-use state::channel::content_warning_utils::get_default_content_warning_text;
+use state::messaging::content_warning_utils::get_default_content_warning_text;
 use state::guild::guild_mature_content_agree::{AgreementScope, MatureContentGateReason};
 use state::guild_mature_content_agree;
 use state::slots::ChannelAccessGate;

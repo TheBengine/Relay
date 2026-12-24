@@ -3,7 +3,7 @@
 
 //! A community's picture with the kind of channel in its corner.
 
-use crate::guild_icon::GuildIcon;
+use crate::avatars::GuildIcon;
 use css::ChannelOriginIcon as styles;
 use state::{guilds, slots, Channel};
 use std::rc::Rc;

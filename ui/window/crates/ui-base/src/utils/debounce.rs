@@ -2,7 +2,7 @@
 // lodash/debounce, as it is with only a waiting time: runs once the calls have stopped for that long.
 
 use super::later;
-use crate::hooks::swipe_velocity::now;
+use crate::utils::js::now;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use view::Timer;

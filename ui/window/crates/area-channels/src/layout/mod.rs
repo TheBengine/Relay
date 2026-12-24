@@ -8,7 +8,7 @@ pub mod channel_list_content;
 pub mod channel_move_operation;
 pub mod channel_reorder_state_machine;
 pub mod channel_unread_state;
-pub mod drop_indicator;
+pub mod null_space_drop_indicator;
 pub mod generic_channel_item;
 pub mod guild_header;
 pub mod guild_layout;

@@ -76,7 +76,7 @@ fn truncate_streamer_mode_name(name: &str) -> Str {
     }
 }
 
-fn resolve_relationship_nickname(user_id: Id) -> Option<Str> {
+pub fn resolve_relationship_nickname(user_id: Id) -> Option<Str> {
     relationships().get_relationship(user_id)?.nickname.clone().filter(|name| !name.is_empty())
 }
 

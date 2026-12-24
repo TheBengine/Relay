@@ -5,8 +5,8 @@
 
 use base::{Id, Str};
 use css::ReportFlowPreview as styles;
-use shared::avatar::Avatar;
-use shared::guild_icon::GuildIcon;
+use shared::avatars::Avatar;
+use shared::avatars::GuildIcon;
 use state::app::report_flow_commands::ReportFlowSubmissionTarget;
 use state::messaging::media_proxy_utils::web_app_url;
 use state::Message;

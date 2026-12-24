@@ -3,7 +3,7 @@
 //! P14: call view, connection panel and call state.
 
 mod alerts;
-mod awaiting;
+mod control_menus;
 mod commands;
 mod components;
 mod engine;

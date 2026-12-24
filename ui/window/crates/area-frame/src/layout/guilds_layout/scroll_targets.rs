@@ -3,8 +3,8 @@
 
 use super::guild_list_dm_animation::DMListRow;
 use super::navigation_rows::{dm_row_key, folder_key, organized_row_key};
-use crate::awaiting::rail_items::is_folder_expanded;
-use crate::awaiting::rail::{self, GuildFolder, OrganizedItem};
+use crate::stores::rail_items::is_folder_expanded;
+use crate::stores::rail::{self, GuildFolder, OrganizedItem};
 use crate::hooks::navigation_list::{bounds_within, NavigationRowBounds};
 use base::constants::user_constants::UNCATEGORIZED_FOLDER_ID;
 use base::Id;

@@ -10,7 +10,7 @@ use state::emoji::emoji_types::FlatEmoji;
 use state::expressions::expression_permission_utils::{filter_emojis_for_autocomplete, filter_stickers_for_autocomplete};
 use state::member::guild_member::GuildMember;
 use state::permissions::permission_utils;
-use state::search::match_sorter::{locale_compare, match_sorter, rankings};
+use base::match_sorter::{locale_compare, match_sorter, rankings};
 use state::user::nickname_utils::{get_untruncated_guild_member_nickname, get_untruncated_nickname, NameScope};
 use state::{
     emoji, emoji_picker, emoji_sticker, favorite_memes, guilds, memes_picker, permission, sticker_picker, users, Channel,
@@ -74,7 +74,7 @@ pub fn filter_dm_users(channel: &Channel, query: &ParsedMentionQuery<'_>) -> Opt
             people.into_iter().filter(fits).collect()
         }
         None if wanted.is_empty() => people,
-        None => match_sorter(&people, wanted, rankings::MATCHES, |user| {
+        None => match_sorter(people, wanted, rankings::MATCHES, |user| {
             vec![vec![user_display_name(user)], vec![user.username.clone()]]
         }),
     };
@@ -114,7 +114,7 @@ pub fn filter_guild_members(
             members.into_iter().filter(fits).collect()
         }
         None if wanted.is_empty() => members,
-        None => match_sorter(&members, wanted, rankings::MATCHES, |member| {
+        None => match_sorter(members, wanted, rankings::MATCHES, |member| {
             vec![
                 vec![member_display_name(member)],
                 member.nick.iter().cloned().collect(),
@@ -180,7 +180,7 @@ fn build_emoji_options(channel: Option<&Channel>, query: &str, count: usize) -> 
 
 /// `matchSorter(allMemes, query, {keys: ['name', 'altText', 'filename', 'tags'], threshold: CONTAINS})`
 pub fn search_memes(query: &str) -> Vec<Rc<base::wire::FavoriteMeme>> {
-    match_sorter(&favorite_memes().memes(), query, rankings::CONTAINS, |meme| {
+    match_sorter(favorite_memes().memes().iter().cloned(), query, rankings::CONTAINS, |meme| {
         vec![vec![meme.name.clone()], meme.alt_text.cloned().into_iter().collect(), vec![meme.filename.clone()], meme.tags.clone()]
     })
 }

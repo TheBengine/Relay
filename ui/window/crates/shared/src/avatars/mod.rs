@@ -7,6 +7,7 @@ mod avatar_stack;
 pub mod avatar_stack_geometry;
 mod avatar_with_presence;
 mod guild_icon;
+mod list_status_aware_avatar;
 mod mock_avatar;
 mod status_aware_avatar;
 
@@ -15,6 +16,7 @@ pub use avatar_stack::{AvatarStack, StackedAvatar};
 pub use avatar_with_presence::AvatarWithPresence;
 pub use markdown::guild_acronym::GuildAcronym;
 pub use guild_icon::GuildIcon;
+pub use list_status_aware_avatar::ListStatusAwareAvatar;
 pub use mock_avatar::MockAvatar;
 pub use status_aware_avatar::StatusAwareAvatar;
 

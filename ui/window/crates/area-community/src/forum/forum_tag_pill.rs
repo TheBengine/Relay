@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// From fluxer_app/src/features/forum/components/ForumTagPill.tsx; what is shared by the forum pages here
+// From fluxer_app/src/features/forum/components/settings: the field with an emoji
 
+use shared::forum_emoji::ForumEmoji;
 use crate::channel::tabs::channel_overview_tab::shared::ForumEmojiRef;
-use base::{tr, Id};
+use base::tr;
 use css::Forum as styles;
 use icons::SmileyIcon;
 use state::emoji::emoji_types::FlatEmoji;
-use state::expressions::custom_emoji_image_url::build_custom_emoji_url;
-use state::expressions::emoji_utils::get_emoji_url;
 use state::expressions::skin_tone_utils::get_skin_toned_surrogate;
 use state::slots::{EmojiPick, EMOJI_PICKER};
 use std::rc::Rc;
@@ -21,19 +20,6 @@ pub fn forum_emoji_from_picker(emoji: &FlatEmoji) -> ForumEmojiRef {
     match emoji.id {
         Some(id) => ForumEmojiRef { emoji_id: Some(id), emoji_name: None },
         None => ForumEmojiRef { emoji_id: None, emoji_name: Some(get_skin_toned_surrogate(emoji).into()) },
-    }
-}
-
-#[component]
-pub fn ForumEmoji(emoji_id: Option<Id>, emoji_name: Option<Str>) -> Node {
-    let url = match (emoji_id, &emoji_name) {
-        (Some(id), _) => Some(build_custom_emoji_url(id, false, Some(32))),
-        (None, Some(name)) => get_emoji_url(name),
-        (None, None) => None,
-    };
-    let Some(url) = url else { return Node::Empty };
-    jsx! {
-        <img src={url} alt={emoji_name.unwrap_or_default()} className={styles::emoji} draggable={false} data-flx="forum.forum-tag-pill.forum-emoji.emoji" />
     }
 }
 
@@ -69,7 +55,7 @@ pub fn EmojiField(value: Option<ForumEmojiRef>, on_change: Callback<Option<Forum
                 <FocusRing offset={-2.0} data-flx={names.focus_ring}>
                     <button type="button" className={styles::emojiPickerButton} aria-label={tr!("Pick an emoji")} data-flx={names.button}>
                         {match &value {
-                            Some(emoji) => jsx! { <ForumEmoji emojiId={emoji.emoji_id} emojiName={emoji.emoji_name.clone()} /> },
+                            Some(emoji) => jsx! { <ForumEmoji id={emoji.emoji_id} name={emoji.emoji_name.clone()} /> },
                             None => jsx! { <SmileyIcon size={20} data-flx={names.smiley} /> },
                         }}
                     </button>

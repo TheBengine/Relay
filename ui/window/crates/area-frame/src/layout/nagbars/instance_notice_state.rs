@@ -2,7 +2,7 @@
 // From fluxer_app/src/features/app/components/layout/app_layout/nagbars/InstanceNoticeState.ts
 
 use super::instance_notice_schedule::{is_instance_notice_live, next_instance_notice_change_at};
-use crate::awaiting::user_area::{instance_notice, revalidate_discovery, InstanceNotice};
+use crate::stores::user_area::{instance_notice, revalidate_discovery, InstanceNotice};
 use base::time::now;
 use std::cell::Cell;
 use view::prelude::*;

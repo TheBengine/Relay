@@ -4,7 +4,7 @@
 use super::author_popout::author_popout;
 use super::message_view_context::MESSAGE_VIEW_CONTEXT;
 use base::Id;
-use shared::avatar::Avatar;
+use shared::avatars::Avatar;
 use state::slots::AuthorPopout;
 use state::{Message, User};
 use std::rc::Rc;

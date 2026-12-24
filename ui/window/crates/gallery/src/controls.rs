@@ -231,6 +231,7 @@ fn stepped_carousel() -> Node {
                 {(0..lines.get()).map(|line| jsx!(<p key={line}>"Line"</p>)).collect::<Vec<_>>()}
             </SteppedCarousel>
             <SteppedCarousel step={now} steps={names} data-flx="own"><p>"Again "{now}</p></SteppedCarousel>
+            <button type="button" onClick={move || lines.set(lines.get() + 1)}>"More"</button>
             {steps.map(|name| jsx!(<button key={name} type="button" id={name} onClick={move || step.set(name)}>{name}</button>)).to_vec()}
         </Later>
     }

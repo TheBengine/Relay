@@ -3,7 +3,7 @@
 
 use super::channel_item::unread_state_of;
 use super::channel_unread_state::*;
-use crate::awaiting;
+use crate::from_slots;
 use base::Id;
 use state::channel::channel_organization::ChannelGroup;
 use state::{user_guild_settings, Channel};
@@ -77,7 +77,7 @@ pub fn resolve_group(group: &ChannelGroup, is_collapsed: bool, view: ChannelList
         })
     };
     let visible_text_channels = text.into_iter().filter(|channel| {
-        let threads = if view.threads_active { awaiting::sidebar_thread_activity(channel.id) } else { (false, false) };
+        let threads = if view.threads_active { from_slots::sidebar_thread_activity(channel.id) } else { (false, false) };
         stays(channel, false, threads)
     });
     let shown = voice.iter().filter(|channel| stays(channel, is_connected(channel), (false, false))).cloned();

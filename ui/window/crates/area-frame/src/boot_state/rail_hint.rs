@@ -5,7 +5,7 @@
 //! The bar with the communities, for the grey window.
 
 use super::measure::all;
-use crate::awaiting::{rail, rail_items};
+use crate::stores::{rail, rail_items};
 use crate::layout::guilds_layout::navigation_rows::{contains_selected_guild, guild_navigation_visibility, is_selected_guild};
 use base::constants::user_constants::{guild_folder_flags::SHOW_ICON_WHEN_COLLAPSED, UNCATEGORIZED_FOLDER_ID};
 use base::Id;

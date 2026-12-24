@@ -8,7 +8,7 @@ use super::navigation_rows::{
 };
 use super::rows::{self, FolderItem, GuildItem, OnGuildDrop};
 use super::scroll_targets::{dm_target, guild_target};
-use crate::awaiting::rail::OrganizedItem;
+use crate::stores::rail::OrganizedItem;
 use base::{tr, Id};
 use css::GuildsLayout as styles;
 use icons::ExclamationMarkIcon;

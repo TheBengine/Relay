@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/ui/popout_window/PopoutWindow.tsx
 
+use crate::utils::js::now;
 use super::popout_window_document::{mount_mirrored_document, StylesheetExclude};
 use super::{MirroredDocumentPortal, MirroredDocumentTarget, PopoutTitlebar};
 use css::PopoutWindow as styles;
@@ -28,10 +29,6 @@ fn is_closed(window: &Window) -> bool {
 fn is_document_replaced(window: &Window, mounted: &Document) -> bool {
     // Asking a window that went to another site throws, which `window.document()` would not survive.
     js_sys::Reflect::get(window, &"document".into()).map_or(true, |document| !js_sys::Object::is(&document, mounted))
-}
-
-fn now() -> f64 {
-    dom::window().performance().map_or(0.0, |clock| clock.now())
 }
 
 /// Watches whether the window goes away.

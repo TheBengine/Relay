@@ -3,7 +3,7 @@
 // with features/app/components/dialogs/Modals.tsx (without the media viewer, which area-media draws),
 // features/platform/hooks/useAppStorageDegradedNotice.ts and `handleContextMenu` of lib/overlay/OverlayContextMenu.tsx
 
-use crate::awaiting::user_area::{
+use crate::stores::user_area::{
     open_person_context_menu, show_info_toast, start_layer_manager, ContextMenu, Popouts, Toasts, VoiceOverlays,
 };
 use base::{tr, Id};

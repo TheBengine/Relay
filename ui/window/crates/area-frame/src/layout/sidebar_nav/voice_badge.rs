@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/app/components/layout/sidebar_nav/VoiceBadge.tsx, without stages.
 
-use crate::awaiting::rail_items::voice_channel_icon;
+use crate::stores::rail_items::voice_channel_icon;
 use css::GuildsLayout as guild_styles;
 use icons::{MonitorPlayIcon, VideoCameraIcon};
 use view::prelude::*;

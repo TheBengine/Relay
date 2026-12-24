@@ -6,8 +6,8 @@ use base::{tr, Id};
 use css::ChannelCreateModal as styles;
 use icons::MagnifyingGlassIcon;
 use shared::add_override_member_search::{get_override_member_label, select_override_members, use_member_search, OverrideMemberSelection};
-use shared::avatar::Avatar;
-use shared::match_sorter::match_sorter;
+use shared::avatars::Avatar;
+use base::match_sorter::match_texts;
 use state::{guild_members, guilds, Guild, GuildRole};
 use std::rc::Rc;
 use ui::checkbox::Checkbox;
@@ -20,7 +20,7 @@ const MEMBER_LIMIT: usize = 25;
 fn roles_of(guild: &Guild, query: &str) -> Vec<Rc<GuildRole>> {
     let mut roles: Vec<Rc<GuildRole>> = guild.roles.values().filter(|role| role.id != guild.id).cloned().collect();
     roles.sort_by_key(|role| std::cmp::Reverse(role.position));
-    if query.trim().is_empty() { roles } else { match_sorter(roles, query.trim(), |role| vec![role.name.clone()]) }
+    if query.trim().is_empty() { roles } else { match_texts(roles, query.trim(), |role| vec![role.name.clone()]) }
 }
 
 /// Second step of a private channel: who may see it.

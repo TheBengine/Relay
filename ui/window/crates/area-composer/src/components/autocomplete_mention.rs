@@ -6,7 +6,7 @@ use super::autocomplete_types::{AutocompleteList, AutocompleteOption};
 use base::{tr, Id};
 use css::AutocompleteMention as styles;
 use editor::composer::special_mentions::SpecialMentionKind;
-use shared::avatar::StatusAwareAvatar;
+use shared::avatars::StatusAwareAvatar;
 use state::guilds;
 use state::theme::color_utils::int2rgb;
 use state::user::nickname_utils::{format_user_tag_for_streamer_mode, get_guild_member_nickname, get_nickname};

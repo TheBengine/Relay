@@ -3,7 +3,7 @@
 
 use base::{texts, tr, Id};
 use css::MemberListContainer as styles;
-use ui::hooks_shared::{use_roving_focus_list, RovingFocus};
+use ui_base::hooks::{use_roving_focus_list, RovingFocus};
 use ui_base::scroller::{Scroller, ScrollerHandle};
 use ui_base::state::keyboard_mode;
 use view::prelude::*;
@@ -20,7 +20,7 @@ pub fn MemberListContainer(
     on_resize: Option<Callback>,
 ) -> Node {
     let navigation_ref = use_roving_focus_list(RovingFocus {
-        focusable_selector: r#"[data-member-list-focus-item="true"]"#,
+        focusable_selector: r#"[data-member-list-focus-item="true"]"#.into(),
         enabled: keyboard_mode().enabled(),
         restore_focus_on_window_focus: false,
     });

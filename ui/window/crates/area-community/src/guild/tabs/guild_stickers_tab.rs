@@ -14,7 +14,7 @@ use icons::{MagnifyingGlassIcon, WarningCircleIcon, Weight};
 use shared::expressions::file_picker::open_file_picker;
 use shared::expressions::sticker_grid_item::StickerGridItem;
 use shared::expressions::upload::unsupported_file_type;
-use shared::match_sorter::match_sorter;
+use base::match_sorter::match_texts;
 use shared::messaging::use_near_viewport::{ScrollSurfaceResolver, NEAR_VIEWPORT_SURFACE};
 use state::emoji::emoji_sticker_layout::{emoji_sticker_layout, StickerViewMode};
 use state::expressions::guild_sticker::GuildSticker;
@@ -92,7 +92,7 @@ pub fn GuildStickersTab(guild_id: Id) -> Node {
         }
     });
     let query = search_query.get();
-    let found = if query.is_empty() { all } else { match_sorter(all, &query, |sticker| vec![sticker.name.clone()]) };
+    let found = if query.is_empty() { all } else { match_texts(all, &query, |sticker| vec![sticker.name.clone()]) };
     let view_mode = emoji_sticker_layout().get_sticker_view_mode();
     let mode_button = |mode: StickerViewMode, label: Str, data_flx: &'static str| jsx! {
         <button type="button" onClick={move || emoji_sticker_layout().set_sticker_view_mode(mode)}

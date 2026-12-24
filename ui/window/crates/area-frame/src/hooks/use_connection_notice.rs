@@ -3,7 +3,7 @@
 
 // Relay names no status page and switches accounts itself: a notice is its sentence, never an address or "Switch account".
 
-use crate::awaiting::user_area::{client_booting, client_reconnecting, start_failed};
+use crate::stores::user_area::{client_booting, client_reconnecting, start_failed};
 use base::tr;
 use view::prelude::*;
 

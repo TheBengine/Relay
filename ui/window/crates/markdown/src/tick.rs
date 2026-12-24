@@ -1,25 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+// From fluxer_app/src/features/ui/state/Tick.ts
 
-//! Stands in for parts of `ui` and `ui-base` until they are there. Nothing outside this crate uses it.
+//! A clock that only runs while something on the page shows how long ago it was.
 
 use rx::Obs;
 use std::cell::{Cell, RefCell};
 use view::prelude::*;
-
-/// `isKeyboardActivationKey`
-pub fn is_activation_key(key: &str) -> bool {
-    matches!(key, "Enter" | " " | "Space" | "Spacebar")
-}
-
-/// `NativeUtils.openExternalUrl`, without what the desktop window and signed attachments add.
-pub fn open_external_url(url: &str) {
-    const BLOCKED: [&str; 8] =
-        ["file:", "javascript:", "vbscript:", "data:", "about:", "chrome:", "ms-cxh:", "ms-cxh-full:"];
-    let Ok(url) = web_sys::Url::new(url.trim()) else { return };
-    if !BLOCKED.contains(&url.protocol().as_str()) {
-        let _ = dom::window().open_with_url_and_target_and_features(&url.href(), "_blank", "noopener,noreferrer");
-    }
-}
 
 thread_local! {
     static SECOND: Obs<f64> = Obs::new(second());

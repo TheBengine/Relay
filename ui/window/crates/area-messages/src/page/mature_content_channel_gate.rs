@@ -3,7 +3,7 @@
 
 use base::{texts, tr, Id};
 use css::MatureContentChannelGate as styles;
-use state::channel::content_warning_utils::get_default_content_warning_text;
+use state::messaging::content_warning_utils::get_default_content_warning_text;
 use state::guild::guild_mature_content_agree::{AgreementScope, MatureContentGateReason, ResolvedGateContext};
 use state::guild_mature_content_agree;
 use ui::button::{Button, ButtonVariant};

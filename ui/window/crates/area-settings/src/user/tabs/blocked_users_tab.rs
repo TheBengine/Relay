@@ -2,12 +2,12 @@
 // From fluxer_app/src/features/user/components/modals/tabs/BlockedUsersTab.tsx
 
 use super::said;
-use crate::user::relationship_action_utils::show_unblock_user_confirmation;
+use state::slots::{ChangeRelationship, RelationshipChange, CHANGE_RELATIONSHIP};
 use base::constants::user_constants::relationship_types;
 use base::{texts, tr, Id};
 use css::BlockedUsersTab as styles;
 use icons::{CopyIcon, DotsThreeVerticalIcon, ProhibitIcon, UserIcon, Weight};
-use shared::avatar::StatusAwareAvatar;
+use shared::avatars::StatusAwareAvatar;
 use state::user::nickname_utils::{format_user_tag_for_streamer_mode, get_nickname, NameScope};
 use state::user::user_profile_commands::open_user_profile;
 use state::{relationships, users, User};
@@ -80,7 +80,10 @@ fn UserCard(user: Rc<User>) -> Node {
             </div>
             <div className={styles::actions} data-flx="user.blocked-users-tab.actions">
                 <Button variant={ButtonVariant::Secondary} small
-                    onClick={with!((user) move |e: MouseEvent| show_unblock_user_confirmation(&user, e.shift_key()))}
+                    onClick={move |e: MouseEvent| {
+                        let change = RelationshipChange::Unblock;
+                        CHANGE_RELATIONSHIP.call(ChangeRelationship { user: user_id, change, bypass_confirm: e.shift_key() });
+                    }}
                     data-flx="user.blocked-users-tab.button.unblock-user">
                     {said("Unblock")}
                 </Button>

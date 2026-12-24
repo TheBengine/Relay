@@ -5,7 +5,7 @@
 // Microphones and speakers for the menu are looked up by the menu itself (area-calls).
 
 use super::user_area_state::{microphone_label, select_user_area_microphone_state, speaker_label, MicrophoneSignals};
-use crate::awaiting::user_area::{
+use crate::stores::user_area::{
     has_custom_status, network_online, nickname, open_context_menu, popout_open, presence_status, privacy_setup_pending,
     push_to_mute_effective, push_to_mute_held, push_to_talk_effective, push_to_talk_key, shortcut, tag_for_streamer_mode,
     NotificationDot, Popout, StatusAwareAvatar,

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-//! What package P15 (call menus, screen sharing) draws and the call view asks for.
+//! The menus and windows that the buttons of a call open.
 
 use crate::components::stream_watch_hover_popout::StreamWatchHoverPopout;
 use crate::components::screen_share_menus::{ActiveScreenShareMenu, ScreenShareMenu};

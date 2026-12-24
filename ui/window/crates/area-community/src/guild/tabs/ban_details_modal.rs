@@ -5,7 +5,7 @@ use super::guild_bans_tab::{ban_avatar, ban_name, ban_tag};
 use crate::said;
 use base::{texts, tr};
 use css::BanDetailsModal as styles;
-use shared::avatar::Avatar;
+use shared::avatars::Avatar;
 use state::guild::guild_commands::GuildBan;
 use state::user::date_formatting::get_formatted_short_date;
 use state::user::nickname_utils;

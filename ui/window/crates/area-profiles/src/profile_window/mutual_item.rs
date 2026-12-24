@@ -46,7 +46,7 @@ pub fn MutualItem(
     });
     let flx = |part: &str| format!("user.user-profile-modal.mutual-{kind}-item.{part}");
     let key_down = with!((on_click) move |event: KeyboardEvent| {
-        if markdown::is_activation_key(&event.key()) {
+        if ui_base::utils::keyboard_utils::is_keyboard_activation_key(&event.key()) {
             event.prevent_default();
             on_click.run();
         }

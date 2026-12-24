@@ -4,7 +4,6 @@
 pub mod choose_image;
 mod device_revoke_modal;
 mod password_change_modal;
-mod relationship_action_utils;
 pub mod settings_context_menu;
 mod streamer_mode_gate;
 pub mod tabs;

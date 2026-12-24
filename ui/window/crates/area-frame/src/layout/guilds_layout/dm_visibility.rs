@@ -5,7 +5,7 @@
 //! read a moment ago until they have slid out, and the one with a call.
 
 use super::guild_list_dm_animation::DMListRow;
-use crate::awaiting::rail;
+use crate::stores::rail;
 use base::Id;
 use rustc_hash::{FxHashMap, FxHashSet};
 use state::slots::{ACTIVE_CALL, VOICE_CONNECTION};

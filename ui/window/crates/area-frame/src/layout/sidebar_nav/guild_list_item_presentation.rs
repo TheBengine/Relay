@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/app/components/layout/sidebar_nav/GuildListItemPresentation.tsx
 
+use shared::avatars::GuildAcronym;
 use super::use_guild_list_item_drag_and_drop::GuildListItemDragAndDrop;
 use super::voice_badge::{VoiceBadge, VoiceBadgeActivity};
-use crate::awaiting::rail_items::{
-    guild_rail_icon_url, GuildAcronym, LongPressable, MentionBadgeAnimated, FLX,
+use crate::stores::rail_items::{
+    guild_rail_icon_url, LongPressable, MentionBadgeAnimated, FLX,
 };
 use crate::layout::dnd::guild_reorder_state_machine::GuildReorderIndicator;
 use base::constants::guild_constants::guild_features;
@@ -91,7 +92,7 @@ fn combine_preview_icon(guild: &Guild) -> Node {
         >
             {has_no_icon.then(|| jsx! {
                 <GuildAcronym name={&guild.name}
-                    data-flx="app.sidebar-nav.guild-list-item-presentation.combine-preview-icon.acronym" />
+                    dataFlx={Some("app.sidebar-nav.guild-list-item-presentation.combine-preview-icon.acronym".into())} />
             })}
         </flx-app-combine-preview-icon>
     }
@@ -221,7 +222,7 @@ pub fn GuildListItemPresentation(
                 >
                     {(!has_painted_icon).then(|| jsx! {
                         <GuildAcronym name={&guild.name}
-                            data-flx="app.sidebar-nav.guild-list-item-presentation.guild-icon-acronym" />
+                            dataFlx={Some("app.sidebar-nav.guild-list-item-presentation.guild-icon-acronym".into())} />
                     })}
                 </ItemIcon>
                 <GuildListItemBadges

@@ -1,17 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/channel/components/pickers/shared/PickerRowLayout.ts
 
+use state::member::member_sidebar::range_utils::find_row_for_offset;
+
 pub const PICKER_CATEGORY_HEADER_HEIGHT: f64 = 32.0;
 pub const PICKER_CATEGORY_HEADER_GAP: f64 = 8.0;
-
-/// The row at `pixel`; `row_offsets` ends with the height of them all.
-pub fn find_row_for_offset(row_offsets: &[f64], pixel: f64) -> usize {
-    let Some(last_row) = row_offsets.len().checked_sub(2) else { return 0 };
-    if pixel <= 0.0 {
-        return 0;
-    }
-    row_offsets.partition_point(|offset| *offset <= pixel).saturating_sub(1).min(last_row)
-}
 
 pub struct RowHeights {
     pub header_height_px: f64,

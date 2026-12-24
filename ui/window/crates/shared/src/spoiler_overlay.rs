@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/app/components/shared/SpoilerOverlay.tsx
 
+use ui_base::accessibility::focus_without_scrolling;
 use base::tr;
 use css::SpoilerOverlay as styles;
 use ui::FocusRing;
@@ -25,9 +26,7 @@ pub fn SpoilerOverlay(
         let pending = pending_focus_handoff.get();
         pending_focus_handoff.set(false);
         if let Some(wrapper) = wrapper.get().filter(|_| pending && !hidden) {
-            let options = web::FocusOptions::new();
-            options.set_prevent_scroll(true);
-            let _ = wrapper.focus_with_options(&options);
+            focus_without_scrolling(&wrapper);
         }
     });
     jsx! {

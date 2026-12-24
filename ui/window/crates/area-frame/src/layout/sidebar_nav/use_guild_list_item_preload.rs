@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/app/components/layout/sidebar_nav/UseGuildListItemPreload.ts
 
-use crate::awaiting::rail_items::{guild_channels, is_viewable_channel, request_guild_counts, selected_channel_id};
+use crate::stores::rail_items::{guild_channels, is_viewable_channel, request_guild_counts, selected_channel_id};
 use crate::hooks::use_channel_hover_preload::{use_channel_hover_preload, ChannelHoverPreload};
 use base::constants::channel_constants::channel_types;
 use base::Id;

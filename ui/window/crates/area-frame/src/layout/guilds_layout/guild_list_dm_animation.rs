@@ -5,7 +5,7 @@ use super::guild_rail_layout_animation::{
     animate_guild_rail_dm, use_running_animation, GUILD_RAIL_DM_CLOSED_TRANSFORM, GUILD_RAIL_DM_OPEN_TRANSFORM,
 };
 use super::rows::{dm_list_item, DMItem, ScrollTargetRef};
-use crate::awaiting::rail::is_restored_view;
+use crate::stores::rail::is_restored_view;
 use base::Id;
 use css::GuildsLayout as styles;
 use state::Channel;

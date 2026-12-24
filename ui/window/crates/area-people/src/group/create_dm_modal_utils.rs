@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/channel/utils/CreateDMModalUtils.tsx
 
-use super::awaiting::block_if_account_limited;
+use super::group_requests::block_if_account_limited;
 use super::unaddable_recipients_confirm_modal::{UnaddableRecipient, UnaddableRecipientsConfirmModal};
 use base::constants::account_tier_constants::tier_gated_actions;
 use base::constants::api_error_codes::api_error_codes as codes;

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/channel/utils/ChannelCreateModalUtils.ts. Left out: link, media and stage channels, which Relay does not offer
 
+pub use base::rules::guild::is_voice_like;
 use base::constants::channel_constants::{channel_types, GUILD_TEXT_BASED_CHANNEL_TYPES};
 use base::constants::limit_constants::{VOICE_CHANNEL_BITRATE_DEFAULT, VOICE_CHANNEL_CONNECTION_LIMIT_DEFAULT};
 use base::constants::thread_constants::THREAD_ONLY_CHANNEL_TYPES;
@@ -23,10 +24,6 @@ pub struct FormInputs {
     pub name: String,
     /// `channel_types` in digits, like the radio buttons hold it.
     pub r#type: Str,
-}
-
-pub fn is_voice_like(kind: u32) -> bool {
-    matches!(kind, channel_types::GUILD_VOICE | channel_types::GUILD_STAGE_VOICE)
 }
 
 pub fn get_channel_type_options(forums: bool) -> Vec<RadioOption> {

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/channel/components/guild_members_page/RolesFilterMenuContent.tsx
 
-use crate::members::awaiting::open_role_context_menu;
+use crate::members::parts::open_role_context_menu;
 use base::{tr, Id};
 use css::GuildMembersPage as styles;
 use state::theme::color_utils::int2rgb;

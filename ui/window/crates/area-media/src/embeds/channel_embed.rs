@@ -14,7 +14,7 @@ use base::wire::Embed as EmbedData;
 use css::ChannelEmbed as styles;
 use markdown::render::use_spoiler_state;
 use markdown::text::media_urls::get_embed_spoiler_urls;
-use markdown::text::message_copy_text::{build_message_embed_copy_text, CopyContext};
+use shared::messaging::message_copy_text_utils::{build_message_embed_copy_text, CopyContext, OmittedUrls};
 use state::messaging::media_proxy_utils::build_animated_image_proxy_url;
 use std::rc::Rc;
 use view::prelude::*;
@@ -72,7 +72,10 @@ pub fn Embed(list: EmbedList, place: MediaPlace) -> Node {
     let embed = list.embeds.get(list.index);
     let known = use_memo((list.clone(), place.channel_id()), with!((list, place) move || {
         let Some(embed) = list.embeds.get(list.index) else { return Default::default() };
-        let text = place.channel_id().map(|channel| build_message_embed_copy_text(embed, &CopyContext::of(channel)));
+        let text = place.channel_id().map(|channel_id| {
+            let context = CopyContext { channel_id, mention_channels: None };
+            build_message_embed_copy_text(embed, &context, &OmittedUrls::default())
+        });
         (text.unwrap_or_default(), Rc::new(get_embed_spoiler_urls(embed, &list.content)))
     }));
     let (copy_text, spoiler_urls): (String, Rc<Vec<Str>>) = known;

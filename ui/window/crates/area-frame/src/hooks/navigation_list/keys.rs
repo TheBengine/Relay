@@ -3,7 +3,7 @@
 
 use super::layout::NavigationLayout;
 use super::row_elements::{focusable_elements, index_of_row, row_around};
-use ui::hooks_shared::text_entry_element_policy::is_text_entry;
+use ui_base::utils::input_focus::is_text_entry;
 use view::prelude::*;
 use view::web::Element;
 
@@ -76,7 +76,7 @@ pub(super) fn handle_navigation_key(
 ) {
     let Some(key) = NavigationKey::parse(&event.key()) else { return };
     let target = event.target_element();
-    if target.as_ref().and_then(|target| target.dyn_ref::<HtmlElement>()).is_some_and(is_text_entry) {
+    if target.as_ref().and_then(|target| target.dyn_ref::<HtmlElement>()).is_some_and(|active| is_text_entry(active)) {
         return;
     }
     let focusable_rows = &layout.focusable_row_indexes;

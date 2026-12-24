@@ -3,6 +3,7 @@
 
 //! Undo and redo.
 
+use super::reconciler::children;
 use super::commands::*;
 use super::editor::{Editor, KeySet, Updated};
 use super::node::{Key, NodeData, ROOT};
@@ -88,10 +89,6 @@ fn reads_the_same(a: &NodeData, b: &NodeData) -> bool {
             }),
             _ => false,
         }
-}
-fn children(state: &State, node: &NodeData) -> Vec<Key> {
-    let first = node.element().and_then(|element| element.first);
-    std::iter::successors(first, |key| state.node(*key)?.next).collect()
 }
 fn all_unchanged(keys: &KeySet, prev: &State, next: &State) -> bool {
     keys.iter().all(|key| match (prev.node(*key), next.node(*key)) {

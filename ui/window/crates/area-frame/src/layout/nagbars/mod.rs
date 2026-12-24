@@ -14,7 +14,6 @@ pub mod nagbar_content;
 pub mod nagbar_tones;
 pub mod software_encoder_nagbar;
 pub mod streamer_mode_nagbar;
-pub mod top_nagbar_context;
 pub mod voice_session_restore_nagbar;
 pub mod windows_font_nagbar;
 

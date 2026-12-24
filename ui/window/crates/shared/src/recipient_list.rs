@@ -3,7 +3,7 @@
 
 //! People and groups to send something to, each with a button.
 
-use crate::avatar::StatusAwareAvatar;
+use crate::avatars::StatusAwareAvatar;
 use crate::controls::group_dm_avatar;
 use base::constants::channel_constants::channel_types;
 use base::constants::user_constants::relationship_types;

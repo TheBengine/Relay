@@ -18,7 +18,7 @@ use std::rc::Rc;
 use view::{Listen, Listener};
 use wasm_bindgen::JsCast;
 use web_sys::{
-    CompositionEvent, Event, FocusOptions, HtmlElement, InputEvent, KeyboardEvent, MouseEvent, Node, PointerEvent,
+    CompositionEvent, Event, HtmlElement, InputEvent, KeyboardEvent, MouseEvent, Node, PointerEvent,
     Selection,
 };
 
@@ -45,12 +45,6 @@ impl Drop for Attached {
 /// The element of the field with this number.
 pub(super) fn root_of(id: u32) -> Option<HtmlElement> {
     EDITORS.with_borrow(|editors| editors.get(&id)?.upgrade())?.root_element()
-}
-
-pub(super) fn focus_quietly(root: &HtmlElement) {
-    let options = FocusOptions::new();
-    options.set_prevent_scroll(true);
-    let _ = root.focus_with_options(&options);
 }
 
 /// What the field does when nobody else takes the event.

@@ -6,7 +6,7 @@ use super::voice_channel_view::VoiceChannelView;
 use crate::list::ChannelMessages;
 use crate::page::mature_content_channel_gate::MatureContentChannelGate;
 use crate::page::ChannelHeader;
-use crate::pending::is_thread_panel_open;
+use crate::thread_questions::is_thread_panel_open;
 use shared::use_member_list_visible::use_member_list_visible;
 use base::Id;
 use css::ChannelIndexPage as styles;

@@ -39,7 +39,7 @@ pub struct SearchableListPopoutSection {
 
 fn filter(sections: &Rc<[SearchableListPopoutSection]>, query: &str) -> Rc<[SearchableListPopoutSection]> {
     let found = sections.iter().filter_map(|section| {
-        let values = |item: &SearchableListPopoutItem| vec![item.search_values.iter().map(|value| value.to_string()).collect()];
+        let values = |item: &&SearchableListPopoutItem| vec![item.search_values.clone()];
         let items: Vec<_> = match_sorter(&section.items, query, rankings::MATCHES, values).into_iter().cloned().collect();
         (!items.is_empty()).then(|| SearchableListPopoutSection { items, ..section.clone() })
     });

@@ -1,21 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// From fluxer_app/src/features/app/components/layout/{DropIndicator,NullSpaceDropIndicator}.tsx
+// From fluxer_app/src/features/app/components/layout/NullSpaceDropIndicator.tsx
 
-use super::channel_reorder_state_machine::ChannelReorderIndicator;
-use css::{DropIndicator as styles, NullSpaceDropIndicator as null_space};
+use css::NullSpaceDropIndicator as styles;
 use shared::dnd_types::{DragItem, DragItemType, DropPosition, DropResult, DropTarget};
-use ui_base::dnd::{use_drop, DropSpec, RelativePosition};
+use ui_base::dnd::{use_drop, DropSpec};
 use view::prelude::*;
-
-#[component]
-pub fn DropIndicator(indicator: ChannelReorderIndicator) -> Node {
-    let place = match indicator.position {
-        RelativePosition::Before => styles::dropIndicatorTop,
-        RelativePosition::After => styles::dropIndicatorBottom,
-    };
-    let valid = if indicator.is_valid { styles::dropIndicatorValid } else { styles::dropIndicatorInvalid };
-    jsx! { <div className={cx![styles::dropIndicator, place, valid]} data-flx="app.drop-indicator.drop-indicator" /> }
-}
 
 /// Above the first or below the last category, where a channel belongs to none.
 #[component]
@@ -33,11 +22,11 @@ pub fn NullSpaceDropIndicator(is_dragging_anything: bool, on_channel_drop: Callb
             })
             .collect(|monitor| (monitor.is_over_shallow(), monitor.can_drop()))
     });
-    let dragging = if is_dragging_anything { null_space::containerDragging } else { null_space::containerNotDragging };
+    let dragging = if is_dragging_anything { styles::containerDragging } else { styles::containerNotDragging };
     let visible = is_over && can_drop && is_dragging_anything;
     jsx! {
-        <div ref={drop_ref} className={cx![null_space::container, dragging]} data-flx="app.null-space-drop-indicator.container">
-            <div className={cx![null_space::indicator, if visible { null_space::indicatorVisible } else { null_space::indicatorHidden }]}
+        <div ref={drop_ref} className={cx![styles::container, dragging]} data-flx="app.null-space-drop-indicator.container">
+            <div className={cx![styles::indicator, if visible { styles::indicatorVisible } else { styles::indicatorHidden }]}
                 data-flx="app.null-space-drop-indicator.indicator" />
         </div>
     }

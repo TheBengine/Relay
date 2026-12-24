@@ -5,7 +5,7 @@ use super::{
     evaluate_scroll_pinning, resolve_container_resize_shift, ContainerResizeShift, Direction, Initial, ScrollManager,
     ScrollMetrics, ScrollPinResult, ScrollRegion, BOTTOM_LOCK_TOLERANCE,
 };
-use crate::hooks::swipe_velocity::now;
+use crate::utils::js::now;
 use crate::scroller::{Glide, Resized};
 use crate::state::dimension::{dimension, ChannelDimensions};
 use crate::utils::later;

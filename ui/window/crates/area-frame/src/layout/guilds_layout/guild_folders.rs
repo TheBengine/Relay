@@ -5,7 +5,7 @@
 
 use super::navigation_rows::organized_item_key;
 use super::rows::{GuildDragItem, GuildDropPosition, GuildDropResult};
-use crate::awaiting::rail::{GuildFolder, OrganizedItem};
+use crate::stores::rail::{GuildFolder, OrganizedItem};
 use base::constants::user_constants::{DEFAULT_GUILD_FOLDER_ICON, UNCATEGORIZED_FOLDER_ID};
 use base::Id;
 

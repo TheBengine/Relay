@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/channel/components/embeds/attachments/AttachmentGridItem.tsx
 
+use shared::messaging::use_near_viewport::use_near_viewport_of;
 use super::attachment_utils::{mosaic_tile_box, natural_size};
 use super::{is_explicit, is_spoiler, wrap_spoiler};
 use crate::media::hooks::{
@@ -31,7 +32,7 @@ use state::messaging::media_proxy_utils::{
 };
 use std::rc::Rc;
 use ui::accessibility::accessibility;
-use ui::hooks_shared::{use_media_loading, use_near_viewport};
+use ui::hooks_shared::use_media_loading;
 use ui::motion::{self, AnimatePresence, Transition};
 use ui::theme::rem_from_px;
 use ui::utils::dimension_utils::MediaDimensions;
@@ -80,8 +81,8 @@ pub fn AttachmentGridItem(index: usize, media_attachments: Rc<[Attachment]>, pla
     let mature = use_mature_media(place.nsfw, place.channel_id());
     let (tile, ratio) = mosaic_tile_box(media_attachments.len(), index, ATTACHMENT_DIMENSIONS.width);
     let src = thumbnail_src(&attachment, kind, tile, should_animate);
-    let near = use_near_viewport(src.clone());
-    let should_load = near.is_near && !mature.should_blur && !spoiler.hidden;
+    let near = use_near_viewport_of(src.clone());
+    let should_load = near.is_near_viewport && !mature.should_blur && !spoiler.hidden;
     let picture = use_media_loading(src.clone(), attachment.placeholder.value(), should_load && !is_audio);
     let default_name = derive_default_name_from_attachment(&attachment);
     let favorite = use_media_favorite(&place, default_name.clone(), Some(attachment.filename.clone()), None);
@@ -184,7 +185,7 @@ pub fn AttachmentGridItem(index: usize, media_attachments: Rc<[Attachment]>, pla
     };
     let item = jsx! {
         <MediaContainer
-            ref={near.element}
+            ref={near.node}
             className={Str::from(styles::gridItem)}
             style={style! { "aspect-ratio" => ratio }}
             favorite={shows_favorite.then_some(favorite)}

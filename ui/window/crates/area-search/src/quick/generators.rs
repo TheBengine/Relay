@@ -8,7 +8,7 @@ use base::constants::notification_constants::message_notifications;
 use base::constants::user_constants::relationship_types;
 use base::{tr, Id, Permissions, Str};
 use rustc_hash::{FxHashMap, FxHashSet};
-use shared::destination_search_sources::ForwardSearchCandidates;
+use state::search::destination_search_sources::ForwardSearchCandidates;
 use state::channel::channel_utils::compare_channels;
 use state::search::forward_destination_query::ForwardResultType;
 use state::search::forward_destination_search::*;

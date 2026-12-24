@@ -46,7 +46,8 @@ fn poll_question(message: &Message) -> Str {
     question.map(|field| field.value.clone()).unwrap_or_default()
 }
 
-fn first_mentioned(message: &Message) -> (Option<Id>, Option<Rc<User>>) {
+/// The first person mentioned: who was added or removed.
+pub fn first_mentioned(message: &Message) -> (Option<Id>, Option<Rc<User>>) {
     let id = message.mentions.first().map(|user| user.id);
     (id, id.and_then(|id| users().get_user(id)))
 }

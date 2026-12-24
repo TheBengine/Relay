@@ -2,7 +2,7 @@
 // From fluxer_app/src/features/app/components/layout/sidebar_nav/FavoritesButton.tsx
 
 use super::guild_list_indicator::resolve_guild_list_indicator_bar_target;
-use crate::awaiting::rail_items::{
+use crate::stores::rail_items::{
     favorites_guild_context_menu, open_context_menu_from_event, select_channel, use_hover, validated_favorites_channel,
     
 };

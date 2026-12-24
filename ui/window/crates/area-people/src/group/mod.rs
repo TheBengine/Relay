@@ -2,10 +2,9 @@
 
 pub mod add_friends_to_group_modal;
 pub mod add_friends_to_group_modal_utils;
-mod awaiting;
+mod group_requests;
 pub mod change_group_dm_nickname_modal;
 pub mod close_dm_confirmation;
-pub mod copy_link_section;
 pub mod create_dm_modal;
 pub mod create_dm_modal_utils;
 pub mod duplicate_group_confirm_modal;
@@ -14,7 +13,6 @@ pub mod friend_selector;
 pub mod group_dm_avatar;
 pub use shared::group_dm_color_utils;
 pub mod group_invites_modal;
-pub mod leave_confirm_modal;
 pub mod menus;
 pub mod unaddable_recipients_confirm_modal;
 pub mod use_edit_group_form;

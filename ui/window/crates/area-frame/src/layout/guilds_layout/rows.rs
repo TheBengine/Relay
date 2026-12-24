@@ -2,7 +2,7 @@
 
 //! Every use the rail makes of `sidebar_nav`, in one place.
 
-use crate::awaiting::rail::GuildFolder;
+use crate::stores::rail::GuildFolder;
 use crate::layout::sidebar_nav::{
     AddGuildButton, FavoritesButton, FluxerButton, GuildFolderItem, GuildListDMItem, GuildListItem,
 };

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/relationship/components/modals/AddFriendsToGroupModal.tsx
 
+use ui::dialogs::shared::CopyLinkSection;
 use super::add_friends_to_group_modal_utils::use_add_friends_to_group_modal_logic;
-use super::copy_link_section::CopyLinkSection;
 use super::friend_selector::FriendSelector;
 use base::{tr, Id};
 use css::{InviteModal as invite_styles, SelectorModalStyles as selector_styles};

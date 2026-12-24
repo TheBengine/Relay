@@ -2,7 +2,7 @@
 // From fluxer_app/src/features/app/components/layout/VoiceParticipantItem.tsx
 
 use super::VoiceStateIcons;
-use crate::awaiting::{with_stream_watch_hover, with_user_popout};
+use crate::control_menus::{with_stream_watch_hover, with_user_popout};
 use crate::menus::{FocusOn, MenuSource, MenuSurface, VoiceParticipantMenu, open_voice_participant_menu};
 use crate::components::voice_participant_display_state::{resolve_voice_participant_display_state, OwnState};
 use crate::engine::connection::connection;
@@ -16,7 +16,7 @@ use base::wire::VoiceState;
 use base::{tr, Id, Permissions};
 use css::{ChannelItemSurface, VoiceParticipantItem as styles};
 use icons::{DesktopIcon, DeviceMobileIcon, Weight};
-use shared::avatar_with_presence::AvatarWithPresence;
+use shared::avatars::AvatarWithPresence;
 use shared::dnd_types::{DragItem, DragItemType};
 use shared::use_context_menu_hover_state::use_context_menu_hover_state;
 use std::rc::Rc;
@@ -127,7 +127,7 @@ pub fn VoiceParticipantItem(
         }
     } else {
         jsx! {
-            <AvatarWithPresence user={&user} size={20} speaking={speaking} guildId={guild} />
+            <AvatarWithPresence user={&user} size={20.0} speaking={speaking} guildId={guild} />
             <span className={name_class(is_current_user)} data-flx="app.voice-participant-item.participant-name--2">{&display_name}</span>
         }
     };

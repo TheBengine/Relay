@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/user/components/UserIdentityRow.tsx
 
-use crate::avatar::Avatar;
+use crate::avatars::Avatar;
 use crate::controls::FLX;
 use base::Id;
 use css::UserIdentityRow as styles;

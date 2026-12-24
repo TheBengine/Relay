@@ -6,7 +6,7 @@
 use base::constants::user_constants::relationship_types;
 use base::{tr, Id};
 use css::FriendSelector as styles;
-use shared::avatar::StatusAwareAvatar;
+use shared::avatars::StatusAwareAvatar;
 use state::user::locale_utils::get_current_locale;
 use state::user::nickname_utils;
 use state::{relationships, users, User};

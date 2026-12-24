@@ -3,7 +3,7 @@
 //! P1: window frame, rail, user area, routes.
 
 mod alerts;
-mod awaiting;
+mod stores;
 mod boot_state;
 mod hooks;
 mod input;

@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/channel/components/MemberListItem.tsx
 
-use super::awaiting::{is_member_list_typing, member_popout, with_tooltip};
+use super::parts::{is_member_list_typing, member_popout, with_tooltip};
 use super::compact_member_custom_status::CompactMemberCustomStatus;
 use super::use_member_list_presence::{use_member_list_custom_status, use_member_list_mobile, use_member_list_presence};
 use base::constants::guild_constants::guild_features;
 use base::{tr, Id};
 use css::MemberListItem as styles;
 use icons::CrownIcon;
-use shared::avatar::StatusAwareAvatar;
+use shared::avatars::StatusAwareAvatar;
 use ui_base::hooks::{use_text_overflow, TextOverflow};
 use shared::user_tag::UserTag;
 use state::presence::presence::is_offline_status;

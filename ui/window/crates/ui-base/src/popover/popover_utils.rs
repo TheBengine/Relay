@@ -4,7 +4,7 @@
 use crate::floating::elements::listed;
 use crate::floating::ReturnFocus;
 use view::prelude::*;
-use view::web::{Element, FocusOptions, Window};
+use view::web::{Element, Window};
 
 const CLICK_DRAG_TOLERANCE_PX: i32 = 3;
 const MENU_ITEMS: &str =
@@ -69,9 +69,7 @@ pub(super) fn observe_keyboard_dismiss(
 }
 
 pub(super) fn focus_without_scrolling(element: &Element) {
-    let options = FocusOptions::new();
-    options.set_prevent_scroll(true);
-    let _ = element.unchecked_ref::<HtmlElement>().focus_with_options(&options);
+    crate::accessibility::focus_without_scrolling(element.unchecked_ref());
 }
 
 /// Gives the focus to the first or last item of the menu in `root`.

@@ -23,7 +23,7 @@ use state::user::nickname_utils::get_nickname;
 use state::*;
 use ui::accessibility::accessibility_store::accessibility;
 use ui::accessibility::AnimatedMediaKind;
-use ui::utils::window_focus_interaction_guard::{is_unfocused_fully_interactive, on_window_hover_controls_change};
+use ui_base::utils::window_focus_interaction_guard::{get_animated_media_playback_allowed, on_window_hover_controls_change};
 use view::prelude::*;
 
 const TWEMOJI_VERSION: u32 = 2;
@@ -207,11 +207,6 @@ fn saves_data() -> bool {
     get(&get(&dom::window().navigator(), "connection"), "saveData").is_truthy()
 }
 
-fn playback_allowed_now() -> bool {
-    let document = dom::document();
-    !document.hidden() && (document.has_focus().unwrap_or(true) || is_unfocused_fully_interactive())
-}
-
 /// Moving pictures stand still while the window is behind others.
 fn playback_allowed() -> bool {
     struct Playback {
@@ -220,9 +215,9 @@ fn playback_allowed() -> bool {
     }
     thread_local! {
         static PLAYBACK: Playback = {
-            let update = || PLAYBACK.with(|playback| playback.allowed.set(playback_allowed_now()));
+            let update = || PLAYBACK.with(|playback| playback.allowed.set(get_animated_media_playback_allowed()));
             Playback {
-                allowed: Obs::new(playback_allowed_now()),
+                allowed: Obs::new(get_animated_media_playback_allowed()),
                 _listeners: [
                     Listener::new(&dom::window(), "focus", move |_: web::Event| update()),
                     Listener::new(&dom::window(), "blur", move |_: web::Event| update()),

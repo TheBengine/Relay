@@ -6,7 +6,7 @@ use base::{tr, Id};
 use css::ExpressionInfoCard as styles;
 use shared::confirm_modal::{ConfirmModal, Work};
 use shared::controls::GuildBadge;
-use shared::guild_icon::GuildIcon;
+use shared::avatars::GuildIcon;
 use state::expressions::expression_metadata_commands::ExpressionKind;
 use state::expressions::expression_permission_utils::has_global_expressions_enabled;
 use state::expressions::expression_source::ExpressionSourceState;

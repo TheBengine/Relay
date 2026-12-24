@@ -6,7 +6,7 @@ use super::placement::IncomingCallMode;
 use base::tr;
 use css::IncomingCallUI as styles;
 use icons::{Icon, PhoneDisconnectIcon, PhoneIcon, Weight};
-use shared::avatar::Avatar;
+use shared::avatars::Avatar;
 use std::rc::Rc;
 use ::state::channel::channel_utils::get_dm_display_name;
 use ::state::input::keybind_commands::KeybindCommand;

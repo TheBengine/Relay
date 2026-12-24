@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/app/hooks/useViewportPlayback.ts and platform/utils/ViewportPlaybackRegistry.ts
 
-use super::use_near_viewport::{observer_root, NEAR_VIEWPORT_SURFACE};
+use super::near_viewport_surface::{resolve_observer_root, NEAR_VIEWPORT_SURFACE};
 use std::cell::RefCell;
 use ui_base::utils::shared_observers::{observe_intersection, ObserverOptions};
 use view::prelude::*;
@@ -107,7 +107,7 @@ pub fn use_viewport_playback(element: Option<web::Element>) -> bool {
         let one = Tracked { element: element.clone(), toggle, on_screen: false, playing: false };
         TRACKED.with_borrow_mut(|all| all.push(one));
         let options = ObserverOptions {
-            root: observer_root(surface.as_ref(), &element),
+            root: resolve_observer_root(surface.as_ref(), &element),
             root_margin: Str::default(),
             threshold: ratio_steps(),
         };

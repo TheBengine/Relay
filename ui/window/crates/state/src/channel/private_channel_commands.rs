@@ -2,7 +2,7 @@
 // From fluxer_app/src/features/channel/commands/PrivateChannelCommands.ts
 
 use crate::app::endpoints;
-use crate::channel::shared_work::LogError;
+use crate::log_error::LogError;
 use crate::navigation::navigation::NavigationMode;
 use crate::navigation::navigation_commands;
 use crate::{channels, user_pinned_dm};

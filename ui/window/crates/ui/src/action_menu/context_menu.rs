@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/ui/action_menu/ContextMenu.tsx
 
+use ui_base::accessibility::focus_without_scrolling;
 use crate::accessibility::accessibility;
 use super::menu::{self, Rect, Sides};
 use crate::state::context_menu::{context_menu, ContextMenu as OpenMenu, MenuAlign};
@@ -93,9 +94,7 @@ fn pick_by_letter(menu: &HtmlElement, event: &KeyboardEvent) {
         if letter.as_ref() == Some(&key) {
             event.prevent_default();
             event.stop_propagation();
-            let options = web::FocusOptions::new();
-            options.set_prevent_scroll(true);
-            let _ = item.focus_with_options(&options);
+            focus_without_scrolling(&item);
             item.click();
             return;
         }

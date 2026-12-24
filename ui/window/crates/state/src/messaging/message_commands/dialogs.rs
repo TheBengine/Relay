@@ -86,6 +86,14 @@ pub fn can_report_message(message: &Message) -> bool {
         && matches!(message.kind, message_types::DEFAULT | message_types::REPLY)
 }
 
+pub fn request_delete_message(message: &Rc<Message>, bypass_confirm: bool) {
+    if bypass_confirm {
+        super::remove(message.channel_id, message.id);
+    } else {
+        show_delete_confirmation(message, None, true);
+    }
+}
+
 /// `on_delete`: when the person says yes, before the server has answered.
 pub fn show_delete_confirmation(message: &Rc<Message>, on_delete: Option<Rc<dyn Fn()>>, show_shift_bypass_confirmation_tip: bool) {
     let show_safety_team_report_toggle = rx::untracked(|| {

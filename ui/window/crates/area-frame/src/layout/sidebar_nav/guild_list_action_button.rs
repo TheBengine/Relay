@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/app/components/layout/sidebar_nav/GuildListActionButton.tsx
 
-use crate::awaiting::rail_items::{use_hover};
+use crate::stores::rail_items::{use_hover};
 use crate::hooks::use_context_menu_hover_state::use_context_menu_hover_state;
 use css::{GuildListActionButton as styles, GuildsLayout as guild_styles};
 use ui_base::accessibility::accessibility;

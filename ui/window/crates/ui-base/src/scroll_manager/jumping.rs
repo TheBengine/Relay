@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/platform/utils/ScrollManager.ts (jump..., restore..., scrollToUnreadBoundary, focusRequestForMessage)
 
+use crate::accessibility::focus_without_scrolling;
 use super::anchors::{container_layout, offset_top, NEW_MESSAGE_BAR_BUFFER};
-use super::message_node_selectors::focus_without_scroll;
 use super::{
     is_channel_start_jump_target, resolve_initial_scroll_intent, resolve_jump_target_id, Initial, InitialScrollIntent,
     JumpPreSnap, RestoredScroll, ScrollManager, CENTRE_ALIGNMENT_LIFT, MESSAGE_REVEAL_PADDING,
@@ -68,7 +68,7 @@ impl ScrollManager {
         }
         if let Some(element) = focus {
             make_focusable(element);
-            focus_without_scroll(element);
+            focus_without_scrolling(element);
         }
         self.scroll_handle();
         self.clear_jump_target(false);
@@ -302,7 +302,7 @@ impl ScrollManager {
             data.anchor_focus.set(Some(anchor));
         }
         make_focusable(&element);
-        focus_without_scroll(&element);
+        focus_without_scrolling(&element);
     }
 }
 

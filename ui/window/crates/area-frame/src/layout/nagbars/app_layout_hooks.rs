@@ -6,7 +6,7 @@
 use super::app_layout_types::{NagbarConditions, NagbarState, NagbarType};
 use super::instance_notice_state::{use_instance_notice_refresh, use_visible_instance_notice};
 use super::voice_session_restore_nagbar::is_direct_call_channel;
-use crate::awaiting::user_area::{
+use crate::stores::user_area::{
     clear_voice_snapshot, client_reconnecting, current_user, custom_css_off, software_encoder_warning,
     streamer_mode_shows_bar, voice_connecting, voice_snapshot, voice_snapshot_read, windows_font_settled, VoiceSnapshot,
 };

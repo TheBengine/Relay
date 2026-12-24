@@ -2,9 +2,10 @@
 // From fluxer_app/src/features/guild/hooks/useLeaveGroup.tsx
 
 use super::close_dm_confirmation::leave_page_of;
-use super::leave_confirm_modal::{LeaveConfirmModal, Leaving};
+use shared::leave_confirm_modal::{LeaveConfirmModal, Leaving};
 use base::{tr, Id};
 use state::channel::channel_commands::{self, RemoveChannelOptions};
+use state::slots::ErrorDialog;
 use ui::commands::modal_commands;
 use ui::components::form::Switch;
 use view::prelude::*;
@@ -23,10 +24,11 @@ fn LeaveGroupModal(channel_id: Id) -> Node {
         <Switch label={tr!("Leave silently")} description={tr!("Skip the system leave notice. Nobody gets pinged.")}
             value={silent.get()} onChange={move |on| silent.set(on)} data-flx="guild.use-leave-group.leave-group-modal.switch.set-silent" />
     };
+    let failed = |()| ErrorDialog { title: tr!("Couldn't leave group"), message: tr!("Try again in a moment.") };
     jsx! {
         <LeaveConfirmModal title={tr!("Leave group")} body={tr!("Leave this group? You won't see its messages any more.")} extraSwitches={switch}
-            onLeave={Callback::new(leave)} error={(tr!("Couldn't leave group"), tr!("Try again in a moment."))} toastText={tr!("Left group")}
-            dataFlx="guild.use-leave-group.leave-group-modal.modal-root" />
+            onLeave={Callback::new(leave)} errorModal={Callback::new(failed)} toastText={tr!("Left group")}
+            data-flx="guild.use-leave-group.leave-group-modal.modal-root" />
     }
 }
 

@@ -2,7 +2,7 @@
 // From fluxer_app/src/features/app/components/layout/GuildsLayout.tsx (the rows of the rail)
 
 use super::guild_list_dm_animation::DMListRow;
-use crate::awaiting::rail::{self, OrganizedItem};
+use crate::stores::rail::{self, OrganizedItem};
 use crate::hooks::navigation_list::{FocusTargetIdentity, NavigationRow};
 use base::Id;
 use rustc_hash::FxHashMap;
