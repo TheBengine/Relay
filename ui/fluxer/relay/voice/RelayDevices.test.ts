@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import {describe, expect, it} from 'vitest';
-import {RelayDevices} from './RelayDevices';
+import {RelayDevices, savedDeviceId} from './RelayDevices';
 
 const LIST = {
 	audioInputs: [
@@ -34,6 +34,18 @@ function setup() {
 const shown = (list: Array<MediaDeviceInfo>) => list.map(({deviceId, label}) => [deviceId, label]);
 
 describe('RelayDevices', () => {
+	it('finds a device an old profile saved by its name, unless two have that name', () => {
+		const list = [
+			{id: 'wasapi:1', label: 'Headset'},
+			{id: 'wasapi:2', label: 'Speakers'},
+			{id: 'wasapi:3', label: 'Speakers'},
+		];
+		expect(savedDeviceId(list, 'Headset')).toBe('wasapi:1');
+		expect(savedDeviceId(list, 'wasapi:2')).toBe('wasapi:2');
+		expect(savedDeviceId(list, 'Speakers')).toBe('Speakers');
+		expect(savedDeviceId(list, 'Gone')).toBe('Gone');
+	});
+
 	it("lists Relay's devices and its saved choice, not the browser's", async () => {
 		const {devices} = setup();
 		expect(shown(devices.list('input'))).toEqual([['default', 'Default']]);

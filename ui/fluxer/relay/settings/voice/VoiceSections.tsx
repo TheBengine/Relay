@@ -17,6 +17,7 @@ import {useEffect, useState} from 'react';
 import {ChoiceRow, FieldError, formatNumber, LevelMeter, Note, SliderRow} from '../../components/RelayControls';
 import styles from '../../components/RelaySettings.module.css';
 import {RelayHost} from '../../host/RelayHost';
+import {savedDeviceId} from '../../voice/RelayDevices';
 import type {AudioCatalog, AudioPatch, AudioSettings, AudioSnapshot, VoiceChainSettings} from '../../state/AudioTypes';
 import RelayAudio from '../../state/RelayAudioSettings';
 
@@ -101,6 +102,10 @@ export const InputOutputSection = observer(({snapshot, catalog}: SectionProps) =
 			navigator.mediaDevices?.removeEventListener?.('devicechange', refresh);
 		};
 	}, []);
+	const chosen = (list: DeviceList['inputs'] | undefined, saved: string | null) =>
+		saved ? savedDeviceId((list ?? []).map((d) => ({id: d.name, label: d.label ?? d.name})), saved) : null;
+	const input = chosen(devices?.inputs, draft.input_device);
+	const output = chosen(devices?.outputs, draft.output_device);
 	const deviceOptions = (list: DeviceList['inputs'] | undefined, saved: string | null) => {
 		const options = [{value: '', label: 'Windows default'}];
 		for (const device of list ?? []) options.push({value: device.name, label: device.label ?? device.name});
@@ -111,21 +116,21 @@ export const InputOutputSection = observer(({snapshot, catalog}: SectionProps) =
 		}
 		return options;
 	};
-	const bluetoothOutput = devices?.outputs.find((d) => d.name === draft.output_device)?.bluetooth;
+	const bluetoothOutput = devices?.outputs.find((d) => d.name === output)?.bluetooth;
 	return (
 		<SettingsSection id="audio" title={<Trans>Input and output</Trans>} data-flx="relay.voice.input-output">
 			<ChoiceRow<string>
 				id="input-device"
 				label={<Trans>Input device</Trans>}
-				value={draft.input_device ?? ''}
-				options={deviceOptions(devices?.inputs, draft.input_device)}
+				value={input ?? ''}
+				options={deviceOptions(devices?.inputs, input)}
 				onChange={(value) => set({input_device: value || null})}
 			/>
 			<ChoiceRow<string>
 				id="output-device"
 				label={<Trans>Output device</Trans>}
-				value={draft.output_device ?? ''}
-				options={deviceOptions(devices?.outputs, draft.output_device)}
+				value={output ?? ''}
+				options={deviceOptions(devices?.outputs, output)}
 				onChange={(value) => set({output_device: value || null})}
 			/>
 			<Note><Trans>Only Windows default follows system changes. A selected device stays selected and pauses while disconnected.</Trans></Note>
