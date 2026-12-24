@@ -1,0 +1,136 @@
+diff --git a/fluxer_app/src/features/app/keybindings/keybind_manager/handlers/defaultHandlers.ts b/fluxer_app/src/features/app/keybindings/keybind_manager/handlers/defaultHandlers.ts
+--- a/fluxer_app/src/features/app/keybindings/keybind_manager/handlers/defaultHandlers.ts
++++ b/fluxer_app/src/features/app/keybindings/keybind_manager/handlers/defaultHandlers.ts
+@@ -476,6 +476,7 @@
+ 		if (!channel || channel.guildId) return;
+ 		const callBlock = resolveCallButtonBlock(channel, Users.getCurrentUser());
+ 		if (callBlock.block === CallButtonBlocks.SYSTEM_DM) return;
++		if (callBlock.block === CallButtonBlocks.NOT_FRIENDS) return; // relay-patch
+ 		if (callBlock.block === CallButtonBlocks.ACCOUNT) {
+ 			openAccountGateFlow(i18n, callBlock.gate);
+ 			return;
+diff --git a/fluxer_app/src/features/channel/components/channel_header_components/CallButtonBlock.ts b/fluxer_app/src/features/channel/components/channel_header_components/CallButtonBlock.ts
+--- a/fluxer_app/src/features/channel/components/channel_header_components/CallButtonBlock.ts
++++ b/fluxer_app/src/features/channel/components/channel_header_components/CallButtonBlock.ts
+@@ -2,6 +2,8 @@
+ 
+ import type {Channel} from '@app/features/channel/models/Channel';
+ import {isSystemDmChannel} from '@app/features/channel/utils/ChannelUtils';
++import CallState from '@app/features/voice/state/CallState'; // relay-patch
++import {relayCanCall} from '@app/features/voice/utils/PrivateCallMenuUtils'; // relay-patch
+ import Users from '@app/features/user/state/Users';
+ import {type AccountGateUser, canPerform} from '@app/features/user/utils/AccountGates';
+ import {TierGatedActions} from '@fluxer/constants/src/AccountTierConstants';
+@@ -11,12 +13,14 @@
+ export const CallButtonBlocks = {
+ 	NONE: 'none',
+ 	SYSTEM_DM: 'system_dm',
++	NOT_FRIENDS: 'not_friends', // relay-patch
+ 	ACCOUNT: 'account',
+ } as const;
+ 
+ export type CallButtonBlockState =
+ 	| {readonly block: typeof CallButtonBlocks.NONE}
+ 	| {readonly block: typeof CallButtonBlocks.SYSTEM_DM}
++	| {readonly block: typeof CallButtonBlocks.NOT_FRIENDS} // relay-patch
+ 	| {readonly block: typeof CallButtonBlocks.ACCOUNT; readonly gate: TierGateDenial};
+ 
+ export function resolveCallButtonBlock(
+@@ -24,6 +28,14 @@
+ 	user: AccountGateUser | null | undefined,
+ ): CallButtonBlockState {
+ 	if (isSystemDmChannel(channel)) return {block: CallButtonBlocks.SYSTEM_DM};
++	// relay-patch: private calls are between friends; a call that runs can be joined and left
++	if (
++		channel.type === ChannelTypes.DM &&
++		!CallState.hasActiveCall(channel.id) &&
++		!channel.recipientIds.some(relayCanCall)
++	) {
++		return {block: CallButtonBlocks.NOT_FRIENDS};
++	}
+ 	const action = channel.type === ChannelTypes.DM ? TierGatedActions.CALL : TierGatedActions.GROUP_CALL;
+ 	const gate = canPerform(user, action);
+ 	if (gate.allowed) return {block: CallButtonBlocks.NONE};
+diff --git a/fluxer_app/src/features/channel/components/channel_header_components/CallButtons.tsx b/fluxer_app/src/features/channel/components/channel_header_components/CallButtons.tsx
+--- a/fluxer_app/src/features/channel/components/channel_header_components/CallButtons.tsx
++++ b/fluxer_app/src/features/channel/components/channel_header_components/CallButtons.tsx
+@@ -30,6 +30,11 @@
+ 	message: 'System DMs cannot host voice calls',
+ 	comment: 'Short tooltip on the disabled voice call button in a system DM (variant without trailing period).',
+ });
++// relay-patch
++const PRIVATE_CALLS_ARE_BETWEEN_FRIENDS_DESCRIPTOR = msg({
++	message: 'Private calls are between friends',
++	comment: 'Tooltip on the disabled call buttons of a conversation with someone who is not a friend.',
++});
+ const LEAVE_VOICE_CALL_DESCRIPTOR = msg({
+ 	message: 'Leave voice call',
+ 	comment: 'Tooltip on the channel header voice call button when the current user is already in the DM voice call.',
+@@ -92,6 +97,9 @@
+ 		} else {
+ 			label = i18n._(JOIN_VOICE_CALL_DESCRIPTOR);
+ 		}
++	} else if (callBlock.block === CallButtonBlocks.NOT_FRIENDS) {
++		// relay-patch
++		label = i18n._(PRIVATE_CALLS_ARE_BETWEEN_FRIENDS_DESCRIPTOR);
+ 	} else if (callBlock.block === CallButtonBlocks.ACCOUNT) {
+ 		label = accountGateReason(i18n, callBlock.gate);
+ 	} else if (isInCall) {
+@@ -109,7 +117,7 @@
+ 			tooltipHint={tooltipHint}
+ 			isSelected={isInCall}
+ 			onClick={handleClick}
+-			disabled={callBlock.block === CallButtonBlocks.SYSTEM_DM}
++			disabled={callBlock.block === CallButtonBlocks.SYSTEM_DM || callBlock.block === CallButtonBlocks.NOT_FRIENDS} // relay-patch
+ 			aria-pressed={isInCall}
+ 			keybindAction="voice_start_dm_call"
+ 			data-flx="channel.channel-header-components.call-buttons.voice-call-button.channel-header-icon.click"
+@@ -164,6 +172,9 @@
+ 				other: 'Join video call (# participants)',
+ 			},
+ 		);
++	} else if (callBlock.block === CallButtonBlocks.NOT_FRIENDS) {
++		// relay-patch
++		label = i18n._(PRIVATE_CALLS_ARE_BETWEEN_FRIENDS_DESCRIPTOR);
+ 	} else if (callBlock.block === CallButtonBlocks.ACCOUNT) {
+ 		label = accountGateReason(i18n, callBlock.gate);
+ 	} else if (hasActiveCall) {
+@@ -179,7 +190,7 @@
+ 			tooltipHint={tooltipHint}
+ 			isSelected={selfVideo}
+ 			onClick={handleClick}
+-			disabled={callBlock.block === CallButtonBlocks.SYSTEM_DM}
++			disabled={callBlock.block === CallButtonBlocks.SYSTEM_DM || callBlock.block === CallButtonBlocks.NOT_FRIENDS} // relay-patch
+ 			aria-pressed={selfVideo}
+ 			data-flx="channel.channel-header-components.call-buttons.video-call-button.channel-header-icon.click"
+ 		/>
+diff --git a/fluxer_app/src/features/voice/utils/PrivateCallMenuUtils.ts b/fluxer_app/src/features/voice/utils/PrivateCallMenuUtils.ts
+--- a/fluxer_app/src/features/voice/utils/PrivateCallMenuUtils.ts
++++ b/fluxer_app/src/features/voice/utils/PrivateCallMenuUtils.ts
+@@ -2,8 +2,10 @@
+ 
+ import type {Channel} from '@app/features/channel/models/Channel';
+ import Channels from '@app/features/channel/state/Channels';
++import Relationships from '@app/features/relationship/state/Relationships'; // relay-patch
+ import CallState from '@app/features/voice/state/CallState';
+ import {ChannelTypes} from '@fluxer/constants/src/ChannelConstants';
++import {RelationshipTypes} from '@fluxer/constants/src/UserConstants'; // relay-patch
+ 
+ export function isActiveCallParticipant(channel: Channel | null | undefined, userId: string): boolean {
+ 	if (!channel?.isPrivate()) return false;
+@@ -13,7 +15,15 @@
+ 	return participants.has(userId);
+ }
+ 
++// relay-patch: Relay's private calls are between friends
++export function relayCanCall(userId: string): boolean {
++	return Relationships.getRelationship(userId)?.type === RelationshipTypes.FRIEND;
++}
++
+ export function hasActiveDirectCallWithUser(userId: string): boolean {
++	// relay-patch: every caller hides its "Start voice call" on true, and nothing
++	// else, so this is the one place that hides it for people who are not friends
++	if (!relayCanCall(userId)) return true;
+ 	return Channels.dmChannels.some((channel) => {
+ 		return (
+ 			channel.type === ChannelTypes.DM && channel.recipientIds.includes(userId) && CallState.hasActiveCall(channel.id)
