@@ -65,7 +65,10 @@ word, switch or list shown is not the same (its top says how to call it). Result
 | `trouble refuse`, `slow`, `gone` | refused and late answers; the server ends and comes back while a page is open | the same |
 | `flows` | invite, join, set a server up, remove the community, move to another PC, report a person | the same; the rig has no server program and no key store, so there it ends in both with the same refusal |
 | `devices` | people whose codes changed, comparing codes, backup, transfer, removing and resetting devices | the same. Relay's core is played by the script |
+| `owner` (24 December, from `05cc89c6`) | choosing a member, handing the community over, refused and done, what the old and the new owner then see; the second step of signing in: wrong and right password and code, the code's picture dot by dot, recovery codes, new ones, off | the same after the repair of the short notices below |
 
+Repaired 24 December: the short notices ("Community updated", "Copied…") stood three seconds in many places, the present window's one and
+a half. `toast_commands::brief_success` is `createToast` without a time, `success` is `ToastCommands.success`; `brief_error` and `error` likewise.
 Repaired: choices kept in the accessibility store (Accessibility, Appearance, Chat) were never sent and were forgotten after a reload
 (`state/src/accessibility.rs`); the link to Themes did nothing while the settings were open; sounds went on after leaving Notifications;
 the push-to-talk key was asked for late; requests for Encryption and Connections went one after another.
@@ -134,8 +137,7 @@ Both windows driven through the same screens in the same order (23 Dec): 26 `peo
 
 `compare/random.js` lets two people click, type, right-click, press keys and go back and forth at random from a fixed seed, in all screens of
 `compare/screens.js`, against a real relay-server; it stops at panics, uncaught errors and empty pages and writes the steps down
-(`--replay <file> --last n`; how to run: `compare/rig/README.md`). Many seeds on GitHub: change `compare/RANDOM`, with `[random]` in the last
-commit's message (`.github/workflows/rust-window-random.yml`, outside this folder, not for main).
+(`--replay <file> --last n`; how to run: `compare/rig/README.md`).
 Hooks: a debug build says once which component calls fewer, more or other hooks than when first drawn, and from which line.
 Random texts (`base::random_text::survives`, `RANDOM_TEXTS=<n>` for more) go through message text, message field, search, quick CSS, files and state.
 Rounds on GitHub (16 runs of 25 minutes each; round 1 with one person in the present window, the others with both in ours): 1: over 115,000 steps; 2: about

@@ -74,10 +74,10 @@ fn request_purge_personal_notes(notes: Id) {
         Some(Box::pin(async move {
             match message_commands::purge_personal_notes(notes).await {
                 Ok(0) => {
-                    toast_commands::success(tr!("Personal notes were already empty"));
+                    toast_commands::brief_success(tr!("Personal notes were already empty"));
                 }
                 Ok(count) => {
-                    toast_commands::success(tr!("Purged {deletedCount, plural, one {# message} other {# messages}} from personal notes", deletedCount = count));
+                    toast_commands::brief_success(tr!("Purged {deletedCount, plural, one {# message} other {# messages}} from personal notes", deletedCount = count));
                 }
                 Err(error) => {
                     LOGGER.error(format!("Failed to purge personal notes: {error}"));

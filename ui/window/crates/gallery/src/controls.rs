@@ -293,6 +293,7 @@ fn relay_blocks() -> Node {
         FlowBlock::Warning { title: "Careful".into(), text: "Think first".into() }, status("Working", true), status("Working…", true),
         status("Idle", false), code("ABCD-1234", Some("abcd")), code("No copy", None),
         FlowBlock::Progress { value: 0.425, text: "Two of five".into() }, FlowBlock::Link { text: "Read".into(), url: "https://example.com/".into() },
+        FlowBlock::Qr { data: "otpauth://totp/Relay:anna?secret=JBSWY3DPEHPK3PXP&issuer=Relay".into(), label: "Code to scan".into() },
     ];
     let refusal = |message: &'static str, field: Option<&'static str>| Refusal { message: message.into(), field: field.map(Str::from) };
     jsx! { <>

@@ -47,7 +47,7 @@ pub fn ForumTagEditModal(forum_id: Id, tag_id: Option<Id>) -> Node {
                 Ok(()) => modal_commands::pop(),
                 Err(error) => {
                     let detail = extract_error_message(&error);
-                    toast_commands::error(tr!("Couldn't save the tag: {detail}", detail = detail));
+                    toast_commands::brief_error(tr!("Couldn't save the tag: {detail}", detail = detail));
                 }
             }
             busy.set(None);

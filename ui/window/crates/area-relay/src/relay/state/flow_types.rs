@@ -31,6 +31,7 @@ pub enum FlowBlock {
     Code { text: Str, #[serde(default)] copy: Option<Str> },
     Progress { value: f64, text: Str },
     Link { text: Str, url: Str },
+    Qr { data: Str, label: Str },
 }
 
 impl FlowBlock {
@@ -46,6 +47,7 @@ impl FlowBlock {
             Self::Code { .. } => "code",
             Self::Progress { .. } => "progress",
             Self::Link { .. } => "link",
+            Self::Qr { .. } => "qr",
         }
     }
 }
@@ -62,6 +64,7 @@ impl From<FlowBlock> for relay_dialogs::FlowBlock {
             FlowBlock::Code { text, copy } => Self::Code { text, copy },
             FlowBlock::Progress { value, text } => Self::Progress { value, text },
             FlowBlock::Link { text, url } => Self::Link { text, url },
+            FlowBlock::Qr { data, label } => Self::Qr { data, label },
         }
     }
 }

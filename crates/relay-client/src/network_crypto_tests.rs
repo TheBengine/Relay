@@ -1023,11 +1023,21 @@ fn actual_server_first_contact_messages_work_both_ways_without_comparing_codes()
         .history(&to_bob)
         .iter()
         .any(|m| m.content == "first reply 9d2f"));
-    // The host stored ciphertext only.
-    assert!(alice
-        .raw_messages(&to_bob)
-        .iter()
-        .all(|m| !m.content.contains("4c1e") && !m.content.contains("9d2f")));
+    // The host stored ciphertext only. Short words are not looked for in the
+    // base64 text itself, where any four letters turn up by chance.
+    let stored = alice.raw_messages(&to_bob);
+    assert_eq!(stored.len(), 2);
+    for message in &stored {
+        let sealed = message
+            .content
+            .strip_prefix(crate::e2ee::MESSAGE_PREFIX)
+            .expect("the host got a message that is not encrypted");
+        let bytes = base64::Engine::decode(&base64::engine::general_purpose::STANDARD, sealed)
+            .expect("an encrypted message is base64 and nothing else");
+        for words in ["first contact", "first reply"] {
+            assert!(!bytes.windows(words.len()).any(|part| part == words.as_bytes()));
+        }
+    }
     // A protected channel works the same way, and nobody is shown as verified.
     alice.send(&channel, "channel first contact 71aa", vec![], "channel-first", None);
     bob.select(&channel);

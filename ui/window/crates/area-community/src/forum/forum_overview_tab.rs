@@ -120,7 +120,7 @@ fn ForumOverviewForm(forum: Rc<Channel>) -> Node {
                 forum_commands::update_forum_channel(&forum, &patch.0).await?;
             }
             commit.call(data);
-            toast_commands::success(tr!("Channel updated"));
+            toast_commands::brief_success(tr!("Channel updated"));
             Ok(())
         }
     });

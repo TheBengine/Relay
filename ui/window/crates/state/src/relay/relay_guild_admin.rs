@@ -5,11 +5,13 @@
 //! `relayOffers(..)` is always false in the source, so what stands behind it is not carried over.
 
 use crate::guilds;
+use crate::slots::{self, Toast};
 use base::perm::Permissions;
 use base::{tr, Id, Str};
 use host::http;
 use host::relay::{self, RelayError};
 use serde_json::{json, Value};
+use view::Callback;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RelayKind {
@@ -74,7 +76,24 @@ pub async fn relay_copy_invite(handle: &str) -> bool {
     !handle.is_empty() && relay::invoke::<Value>("guild_admin.copyInvite", &json!({"handle": handle})).await.is_ok()
 }
 
-/// What one invitation allows, after "Copy the invitation below…".
+const RELAY_INVITATION: &str = "https://thebengine.github.io/Relay/#";
+
+/// What a click on a Relay invitation in a message does: open the join screen.
+pub fn relay_invitation_action(url: &str) -> Option<Callback> {
+    let link = Str::from(url.to_owned());
+    (url.starts_with(RELAY_INVITATION) && relay::is_connected()).then(|| {
+        Callback::new(move |()| {
+            let link = link.clone();
+            view::spawn(async move {
+                if relay::invoke::<Value>("guild_admin.openInvitation", &json!({"link": link})).await.is_err() {
+                    slots::TOAST.call(Toast { kind: "error", text: "This invitation link is not complete.".into() });
+                }
+            });
+        })
+    })
+}
+
+/// What one invitation allows, below the link to copy.
 pub fn relay_invite_terms(guild: Id, uses: u32, seconds: u32) -> Str {
     if relay_kind(guild) == Some(RelayKind::Encrypted) {
         return "It works once, for one person, for 24 hours, and lets their Relay check that the invitation came from you.".into();

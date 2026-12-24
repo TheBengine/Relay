@@ -97,7 +97,7 @@ window that replaces it (0 pixels off), and that what is written, sent and click
 
 ## In the real Relay on Windows
 
-`.github/workflows/rust-window-speed.yml`, with what to measure in `scripts/speed-run.json`: five of GitHub's standard Windows machines, each
+Five of GitHub's standard Windows machines, each
 with every combination in another order, `scripts/measure-window.py` (works on Linux too). relay.exe with its WebView2, seven channels of 40
 messages, no graphics card. Middle of the five machines, lowest and highest in brackets, milliseconds.
 

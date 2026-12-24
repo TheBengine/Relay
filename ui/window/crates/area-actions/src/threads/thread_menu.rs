@@ -32,7 +32,7 @@ use ui::menu_group;
 use view::prelude::*;
 
 pub fn report_thread_action_error(error: &Error) {
-    toast_commands::error(tr!("Something went wrong: {detail}", detail = extract_error_message(error)));
+    toast_commands::brief_error(tr!("Something went wrong: {detail}", detail = extract_error_message(error)));
 }
 
 fn run(action: impl Future<Output = Result<(), Error>> + 'static) {

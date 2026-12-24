@@ -61,10 +61,10 @@ fn go_back(channel: Option<&Channel>, data: &ChannelHeaderData, pathname: &str) 
 fn toggle_favorite(channel: &Channel, is_favorited: bool) {
     if is_favorited {
         favorites().remove_channel(channel.id);
-        toast_commands::success(tr!("Channel removed from favourites"));
+        toast_commands::brief_success(tr!("Channel removed from favourites"));
     } else {
         favorites().add_channel(channel.id, channel.guild_id.unwrap_or(Id::ME), None);
-        toast_commands::success(tr!("Channel added to favourites"));
+        toast_commands::brief_success(tr!("Channel added to favourites"));
     }
 }
 

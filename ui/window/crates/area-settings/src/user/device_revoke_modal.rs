@@ -26,7 +26,7 @@ pub fn DeviceRevokeModal(session_id_hashes: Vec<Str>) -> Node {
             match auth_session_commands::logout(&session_id_hashes).await {
                 Ok(()) => {
                     modal_commands::pop();
-                    toast_commands::success(tr!("Device revoked"));
+                    toast_commands::brief_success(tr!("Device revoked"));
                 }
                 Err(error) => push_api_error_modal(&error, None),
             }

@@ -248,7 +248,8 @@ pub fn QuickSwitcherModal() -> Node {
                 data-flx="search.quick-switcher.quick-switcher-modal.quick-switcher-modal-component.div">
                 <div className={styles::header}
                     data-flx="search.quick-switcher.quick-switcher-modal.quick-switcher-modal-component.div--2">
-                    <Input id={format!("{id}-input")} ref={input} value={&query}
+                    // From its first moment, or the first letters land nowhere.
+                    <Input id={format!("{id}-input")} ref={input} autoFocus={true} value={&query}
                         onChange={|event: AnyEvent| quick_switcher().search(event.value().into())}
                         onKeyDown={move |event: KeyboardEvent| if !is_ime_composing(&event) {
                             is_keyboard_navigating.set(true);

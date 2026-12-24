@@ -166,3 +166,44 @@ S['two/rung'] = async w => { await tab(w.noor, 'Online'); await tab(w.noor2, 'On
 S['two/taken-on-one'] = async w => { await answer(w.noor2, 1).click(); await wait(w.noor2, 900); await skipSetup(w.noor2); await wait(w.noor2, 3000); };
 S['two/ended'] = async w => { await hangUp(w.mira).catch(() => {}); await hangUp(w.noor2).catch(() => {}); };
 S['two/unfriended'] = async w => { await tab(w.noor2, 'All'); await right(w.noor, dmItem(w.noor, 'mira')); await pick(w.noor, 'Remove friend'); await confirm(w.noor, /^Remove/); };
+
+// ---- invitations to a community, sent to friends: "Chess" is open, "Vault" is end-to-end encrypted ----
+const inside = (p, name) => p.locator(`[aria-label*="${name}"]:visible`).first();
+const enter = async (p, name) => { await clean(p); await inside(p, name).click(); await wait(p, 1500); const b = p.getByRole('button', {name: 'Accept and continue'}); if (await b.count()) { await b.first().click(); await wait(p, 900); } };
+const joinWith = async (p, name) => {
+	const b = box(p), press = async n => { await b.getByRole('button', {name: n}).last().click(); await wait(p, 900); };
+	await b.getByText('Join ' + name).first().waitFor({timeout: 20000}); await wait(p, 900); await press('Use a server account');
+	await b.locator('input:not([type=password]):not([type=checkbox])').first().fill(p.who_ || 'guest'); for (const i of await b.locator('input[type=password]').all()) await i.fill('Proof-Password-2026!');
+	await press(/^(Create account and join|Join)/); await inside(p, name).waitFor({timeout: 25000}); await wait(p, 2500);
+};
+const joinClub = async (w, name, open) => {
+	const p = w.noor, link = await w.ask(`club?name=${name}${open ? '&open=1' : ''}`); await home(p); await flx(p, 'app.sidebar-nav.add-guild-button.button.add-guild').click(); await wait(p, 700);
+	await p.getByRole('button', {name: /Join community/}).click(); await wait(p, 1000); await box(p).locator('textarea,input').first().fill(link); await box(p).getByRole('button', {name: 'Join server'}).click();
+	await joinWith(p, name); await w.ask(`club-admin?name=${name}`); await wait(p, 1500);
+};
+const inviteWindow = async (p, name) => { await enter(p, name); await flx(p, 'app.guild-header-shell.button.context-menu-wrapper').click(); await wait(p, 300); await pick(p, 'Invite members'); await wait(p, 1500); };
+const inviteTo = (p, n) => box(p).locator('[data-flx="app.recipient-list.friend-item"]').filter({hasText: n}).getByRole('button').first();
+const search = (p, t) => flx(p, 'invite.invite-modal.input.set-search-query').fill(t);
+const invited = (p, name) => p.getByRole('link', {name: `Join ${name} on Relay`}).locator('visible=true').last();
+S['invite/joined'] = w => joinClub(w, 'Chess', true);
+S['invite/window'] = w => inviteWindow(w.noor, 'Chess');
+S['invite/nobody-found'] = async w => { await search(w.noor, 'zz'); await wait(w.noor); };
+S['invite/found'] = async w => { await search(w.noor, 'MI'); await wait(w.noor); };
+S['invite/sent'] = async w => { await tab(w.mira, 'Online'); await inviteTo(w.noor, 'mira').click(); await wait(w.noor, 2500); await search(w.noor, ''); await wait(w.noor); };
+S['invite/settings'] = async w => { await box(w.noor).getByRole('button', {name: 'Edit invite link'}).click(); await wait(w.noor, 900); };
+S['invite/settings-back'] = async w => { await box(w.noor).getByRole('button', {name: 'Create new link'}).click(); await wait(w.noor, 1800); };
+S['invite/copied'] = async w => { await box(w.noor).getByRole('button', {name: /^Copy/}).click(); await wait(w.noor, 400); };
+S['invite/received'] = async w => { await clean(w.noor); await openDm(w.noor, 'mira'); await openDm(w.mira, 'noor'); await invited(w.mira, 'Chess').waitFor({timeout: 8000}); };
+S['invite/clicked'] = async w => { await invited(w.mira, 'Chess').click(); await box(w.mira).getByText('Join with an invitation').first().waitFor({timeout: 20000}); await wait(w.mira, 900); };
+S['invite/accepted'] = async w => { await box(w.mira).getByRole('button', {name: 'Join server'}).click(); await joinWith(w.mira, 'Chess'); };
+S['invite/used-one'] = async w => { await home(w.mira); await openDm(w.mira, 'noor'); await invited(w.mira, 'Chess').click(); await wait(w.mira, 1500); await box(w.mira).getByRole('button', {name: 'Join server'}).click(); await wait(w.mira, 4000); };
+S['invite/only-those-outside'] = async w => { await clean(w.mira); await inviteWindow(w.noor, 'Chess'); };
+S['invite/menu-of-friend'] = async w => { await clean(w.noor); await tab(w.noor, 'All'); await right(w.noor, row(w.noor, 'jonas')); await sub(w.noor, /^Invite to community/); await wait(w.noor, 500); };
+S['invite/menu-sent'] = async w => { await w.noor.getByRole('menuitem', {name: 'Chess'}).last().click(); await wait(w.noor, 2500); };
+S['invite/menu-again-at-once'] = async w => { await openDm(w.noor, 'jonas'); for (const _ of [1, 2]) { await right(w.noor, dmItem(w.noor, 'jonas')); await sub(w.noor, /^Invite to community/); await wait(w.noor, 300); await w.noor.getByRole('menuitem', {name: 'Chess'}).last().click(); await wait(w.noor, 200); } await wait(w.noor, 2500); };
+S['invite/server-gone'] = async w => { await clean(w.noor); await inviteWindow(w.noor, 'Chess'); await w.ask('off?pc=Chess'); await wait(w.noor, 1500); await inviteTo(w.noor, 'jonas').click(); await wait(w.noor, 5000); };
+S['invite/encrypted-joined'] = async w => { await clean(w.noor); await joinClub(w, 'Vault', false); };
+S['invite/encrypted-window'] = w => inviteWindow(w.noor, 'Vault');
+S['invite/encrypted-sent'] = async w => { await inviteTo(w.noor, 'mira').click(); await wait(w.noor, 3000); };
+S['invite/encrypted-clicked'] = async w => { await clean(w.noor); await openDm(w.mira, 'noor'); await invited(w.mira, 'Vault').click(); await box(w.mira).getByText('Join with an invitation').first().waitFor({timeout: 20000}); await wait(w.mira, 900); };
+S['invite/encrypted-accepted'] = async w => { await box(w.mira).getByRole('button', {name: 'Join server'}).click(); await joinWith(w.mira, 'Vault'); };

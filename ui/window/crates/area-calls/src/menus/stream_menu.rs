@@ -48,7 +48,7 @@ pub fn copy_voice_diagnostics() {
     let text = serde_json::to_string_pretty(&text).unwrap_or_default();
     view::spawn(async move {
         if text_copy_commands::copy(&text, true).await {
-            toast_commands::success(tr!("Copied stats JSON to clipboard"));
+            toast_commands::brief_success(tr!("Copied stats JSON to clipboard"));
         }
     });
 }

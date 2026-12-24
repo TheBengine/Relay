@@ -62,6 +62,9 @@ pub(super) enum Greeting {
 #[derive(Default)]
 pub(super) struct Keeper {
     entries: BTreeMap<String, Entry>,
+    /// Relay's core is starting the server on this PC. Reopening its login
+    /// fails at once until then.
+    own_starting: bool,
     /// Problems the page was last told about.
     told: (Vec<(String, Problem)>, Vec<String>),
 }
@@ -85,6 +88,25 @@ impl Keeper {
                 failures: 0,
             };
             entry.problem = None;
+        }
+    }
+
+    pub(super) fn own_starts(&mut self, starting: bool) {
+        self.own_starting = starting;
+    }
+
+    /// It runs now: its login is new again, and not left to the end of a pause.
+    pub(super) fn own_started(&mut self, now: u64) {
+        self.own_starting = false;
+        for (url, entry) in &mut self.entries {
+            if !crate::local_host::is_local_url(url) {
+                continue;
+            }
+            match &mut entry.state {
+                State::Due { at, failures } => (*at, *failures) = ((*at).min(now), 0),
+                State::Trying { failures } => *failures = 0,
+                _ => {}
+            }
         }
     }
 
@@ -258,6 +280,14 @@ impl Keeper {
         })
     }
 
+    /// A server on another PC has not answered its first try, or is open and
+    /// could be put in use.
+    pub(super) fn others_pending(&self) -> bool {
+        self.entries.iter().any(|(url, e)| {
+            !crate::local_host::is_local_url(url) && (self.is_new(url) || e.state == State::Open)
+        })
+    }
+
     pub(super) fn problem(&self, url: &str) -> Option<&Problem> {
         self.entries.get(url)?.problem.as_ref().map(|(p, _)| p)
     }
@@ -302,9 +332,12 @@ impl Keeper {
             return Greeting::Ready;
         }
         let own_starts = servers == 0
-            && self.entries.keys().any(|url| crate::local_host::is_local_url(url) && self.is_new(url));
+            && self.entries.iter().any(|(url, e)| {
+                crate::local_host::is_local_url(url)
+                    && (self.is_new(url) || self.own_starting && e.state != State::SignIn)
+            });
         let limit = if own_starts { OWN_SERVER_WAIT_MS } else { GREETING_WAIT_MS };
-        if hope && waited < limit && (first || servers > 0) {
+        if hope && waited < limit && (first || servers > 0 || own_starts) {
             return Greeting::Wait;
         }
         if servers > 0 || hope {
@@ -330,6 +363,9 @@ impl Keeper {
             .iter()
             .filter_map(|(url, e)| {
                 let (problem, since) = e.problem.as_ref()?;
+                if self.own_starting && crate::local_host::is_local_url(url) {
+                    return None; // On its way, which `connecting` says.
+                }
                 let shown =
                     *problem == Problem::SignIn || now.saturating_sub(*since) >= NOTICE_AFTER_MS;
                 shown.then(|| (url.clone(), problem.clone()))
@@ -439,13 +475,28 @@ mod tests {
         keeper.keep(OWN, "own", 0);
         assert_eq!(keeper.greeting(0, false, GREETING_WAIT_MS), Greeting::Wait);
         assert_eq!(keeper.greeting(0, false, OWN_SERVER_WAIT_MS), Greeting::Ready);
+        assert!(keeper.others_pending());
         // With another server there is something to show.
         keeper.reopened(A, &Reopen::Open, 100);
         assert_eq!(keeper.greeting(1, true, GREETING_WAIT_MS), Greeting::Ready);
         let mut keeper = Keeper::default();
         keeper.keep(OWN, "own", 0);
         keeper.reopened(OWN, &Reopen::Failed(AWAY.into()), 10);
+        assert!(!keeper.others_pending());
         assert_eq!(keeper.greeting(0, false, 20), Greeting::Ready);
+        assert_eq!(keeper.problems(60_000).len(), 1);
+        // Another server was open last: this one starts after its first try.
+        keeper.own_starts(true);
+        assert!(keeper.problems(60_000).is_empty());
+        assert_eq!(keeper.connecting(60_000), [OWN]);
+        assert_eq!(keeper.greeting(0, false, GREETING_WAIT_MS), Greeting::Wait);
+        assert_eq!(keeper.greeting(0, false, OWN_SERVER_WAIT_MS), Greeting::Ready);
+        keeper.own_starts(false);
+        assert_eq!(keeper.greeting(0, false, 20), Greeting::Ready);
+        keeper.own_starts(true);
+        keeper.own_started(700);
+        assert_eq!(keeper.due(700).len(), 1);
+        assert_eq!(keeper.greeting(0, false, GREETING_WAIT_MS), Greeting::Wait);
     }
 
     #[test]

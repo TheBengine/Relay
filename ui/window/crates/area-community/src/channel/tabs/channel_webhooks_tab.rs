@@ -66,7 +66,7 @@ pub fn ChannelWebhooksTab(channel_id: Id) -> Node {
         view::spawn(async move {
             match webhook_commands::create_webhook(channel_id, generate_webhook_name(), None).await {
                 Ok(_) => {
-                    toast_commands::success(tr!("Webhook created"));
+                    toast_commands::brief_success(tr!("Webhook created"));
                     fetch(guild_id, channel_id);
                 }
                 Err(error) if handle_account_limited_error(&error) => {}

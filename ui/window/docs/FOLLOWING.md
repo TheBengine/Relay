@@ -1,6 +1,6 @@
 # Keeping level with the present window
 
-**Ours is level with `main` at `f09a9d5b` (24 December 2026).** Fluxer itself is still at the commit in
+**Ours is level with `main` at `05cc89c6` (24 December 2026).** Fluxer itself is still at the commit in
 `scripts/build-web-ui.sh` (`506ff4b1`); as long as that line does not change, only Relay's own changes have to be followed.
 
 ## Taking over what is new
@@ -9,9 +9,9 @@
 
    ```bash
    git fetch origin main
-   git log --oneline f09a9d5b..origin/main -- ui ':!ui/window' scripts/build-web-ui.sh
-   git diff f09a9d5b origin/main -- ui ':!ui/window' scripts/build-web-ui.sh
-   git log --oneline f09a9d5b..origin/main -- crates/relay-client/src/fluxer_bridge crates/relay-fluxer-bridge
+   git log --oneline 05cc89c6..origin/main -- ui ':!ui/window' scripts/build-web-ui.sh
+   git diff 05cc89c6 origin/main -- ui ':!ui/window' scripts/build-web-ui.sh
+   git log --oneline 05cc89c6..origin/main -- crates/relay-client/src/fluxer_bridge crates/relay-fluxer-bridge
    ```
 
    The last one is the program behind both windows. A new answer there can switch on something the window already
@@ -65,3 +65,7 @@ the reply mention preference across a reload.
 | Channels never read on this PC are marked as read (PR 116), the window waits for this PC's own server (PR 115) | in the bridge |
 | Letters typed at once in the quick switcher and when editing, one page load at a start (PR 118) | the letters were repaired here first; the page load is in Relay itself |
 | `messaging/0010`, `window/001`, `RelayForwardNotice.tsx`: messages are forwarded, with a warning before an encrypted one goes to a place that is not (PR 122) | the window was written; "Forward" in the bar, the menu and the picture viewer, and `area-actions/src/message/forward/relay_forward_notice.rs`. Found on the way: a forwarded picture stayed a file, because its size, which comes a moment later, did not count as a change (`Message::eq`). `scripts/compare-live.sh forward/` compares it; the order of several files is random in both |
+| `guild_admin/012`, the new `guild_admin/004`, `RelaySendInvite.ts` and `relayInvitationAction` (PR 122): "Invite" beside a friend, in the menus of a person too, and a click on a Relay invitation | written 24 December: `area-channels/src/invite/`, `state/src/relay/relay_send_invite.rs`, `relay_invitation_action`; 22 steps between three people (`steps-between.js`, `invite/`) in both windows from `05cc89c6`: the same |
+| `guild_admin/011` and `002`: the owner can hand the community to someone else, has the crown, and is an administrator like others (PR 122) | `area-community/src/guild/{transfer_ownership_modal,tabs/owner_transfer_section}.rs`, `shared/src/user_card.rs`, `Guild::is_owner`, `base/src/perm.rs`; compared with `scripts/compare-drive.sh owner` |
+| Two-step sign-in in the Account settings: block `qr`, lines kept in `.mono` (PR 122) | `ui/src/components/qr_code` makes the same squares as `qrcode` 1.5.4 (`made_by_qrcode.txt`, written by that library) |
+| `RelayRestart.ts`: only errors, notes and texts are repeated (PR 122) | the same from the beginning |

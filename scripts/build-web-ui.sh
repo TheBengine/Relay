@@ -3,13 +3,18 @@
 # Relay's changes, plus emoji images and notices. See ui/fluxer/UPSTREAM.md.
 #
 #   scripts/build-web-ui.sh --out <folder> [--archive <web.zip>]
-#       [--source <fluxer checkout>] [--work <folder>]
+#       [--source <fluxer checkout>] [--work <folder>] [--previous-only]
 #   scripts/build-web-ui.sh --check [--source <fluxer checkout>] [--work <folder>]
 #
 # --check writes no interface: it applies the changes, type checks the whole
 # client with them and runs the tests in ui/fluxer/relay. A patch that no
 # longer fits, or a call to something Fluxer's version does not have, fails
 # here instead of in a shipped window.
+#
+# The folder holds both of Relay's windows: Fluxer's client (index.html) and,
+# beside it, the one written in Rust (index-rust.html, from ui/window), which
+# uses the same pictures, sounds and styles. Relay shows the second one and has
+# the first to go back to. --previous-only leaves the second out.
 #
 # --archive also packs the folder into the one file a shipped Relay carries
 # beside relay-web (web.zip); relay-web reads either form.
@@ -25,6 +30,7 @@ out=""
 source=""
 archive=""
 check=""
+previous_only=""
 work="${TMPDIR:-/tmp}/relay-web-ui"
 while [ $# -gt 0 ]; do
 	case "$1" in
@@ -33,6 +39,7 @@ while [ $# -gt 0 ]; do
 		--archive) archive="$2"; shift 2 ;;
 		--work) work="$2"; shift 2 ;;
 		--check) check=1; shift ;;
+		--previous-only) previous_only=1; shift ;;
 		*) echo "unknown option: $1" >&2; exit 2 ;;
 	esac
 done
@@ -205,6 +212,10 @@ cp "$repo/ui/fluxer/NOTICE.md" "$out/NOTICE.md"
 cp "$source/LICENSE" "$out/LICENSE"
 printf '%s\n' "$FLUXER_COMMIT" > "$out/FLUXER_COMMIT"
 [ -f "$out/index.html" ] || { echo "the build left no index.html" >&2; exit 1; }
+if [ -z "$previous_only" ]; then
+	"$repo/ui/window/scripts/ship.sh" "$out" "$work"
+	[ -f "$out/index-rust.html" ] || { echo "the build left no index-rust.html" >&2; exit 1; }
+fi
 echo "interface files written to $out"
 if [ -n "$archive" ]; then
 	# Fixed order and dates, so the same input gives the same file.

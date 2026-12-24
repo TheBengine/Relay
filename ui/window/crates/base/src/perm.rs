@@ -316,7 +316,7 @@ pub fn compute(on: &Inputs) -> Permissions {
         return may & Permissions::VISITOR;
     }
     if on.owner == on.user {
-        return Permissions::ALL;
+        return on.features.administrator();
     }
     let roles = on.member_roles.unwrap_or(&[]);
     let mut may = roles.iter().filter_map(|role| (on.role)(*role)).fold(everyone, |all, role| all | role);
@@ -444,6 +444,10 @@ mod tests {
         // Not a known member: only what everyone may.
         assert_eq!(may(view, send, &[rule(ME, send, none)], |on| on.member_roles = None), view);
         assert_eq!(may(none, none, &[], |on| on.owner = ME), Permissions::ALL);
+        // In Relay the owner is an administrator, also without a second factor.
+        let relay = RelayFeatures::read(["RELAY_ENCRYPTED"]);
+        let owner = may(none, none, &[], |on| (on.owner, on.features, on.lacks_second_factor) = (ME, relay, true));
+        assert_eq!(owner, relay.administrator());
     }
 
     #[test]

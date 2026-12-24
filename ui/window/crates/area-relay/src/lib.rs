@@ -28,7 +28,7 @@ pub fn register() {
     slots::RELAY_PROTECTION_MARK.fill(|message| jsx! { <RelayProtectionMark message={message} /> });
     slots::RELAY_UNAVAILABLE_BODY.fill(|(message, inline)| jsx! { <RelayUnavailableBody message={message} inline={inline} /> });
     slots::RELAY_KIND_MARK.fill(|(guild, size)| jsx! { <RelayKindMark guild={guild} size={size} /> });
-    slots::RELAY_KIND_NOTICE.fill(|(guild, margin)| jsx! { <RelayKindNotice guild={guild} marginBottom={margin} /> });
+    slots::RELAY_KIND_NOTICE.fill(|(guild, side, margin)| jsx! { <RelayKindNotice guild={guild} side={side} margin={margin} /> });
     slots::RELAY_SOUNDS_SECTION.fill(relay::settings::sounds_section);
     slots::RELAY_ACCESS_CHECK.fill(relay::settings::access_check);
     slots::RELAY_GUILD_SETTINGS_TAB.fill(|(tab, guild)| relay::guild_admin::settings_tab(tab, guild));

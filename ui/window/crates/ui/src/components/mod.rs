@@ -11,6 +11,7 @@ pub mod focus_ring_wrapper;
 pub mod form;
 pub mod inline_edit;
 pub mod pagination;
+pub mod qr_code;
 pub mod slider;
 pub mod spinner;
 pub mod status_indicator;

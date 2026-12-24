@@ -1,6 +1,0 @@
-{
- "about": "The very first start from the moment Relay is started: the page as it was, and the grey card before the style sheet",
- "starts": 0,
- "builds": [{"name": "was", "commit": "02779bd443dde8c239688cd8a791c985e33cc83e"}, {"name": "card", "commit": "5c43c05b32d39b0e2c0e5c8d864a8a8f3c1b5a3c"}],
- "measure": [{"relay": "main", "window": "present"}, {"relay": "main", "window": "was"}, {"relay": "main", "window": "card"}]
-}

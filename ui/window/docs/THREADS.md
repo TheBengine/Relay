@@ -38,7 +38,6 @@ you carry something over, and `FOLLOWING.md` when the present window has changed
 | Connection and stores against a real server | `tests-host/run.mjs`, `tests-state/run.mjs` (how: top of each file) | 1 min |
 | Whole screens | `scripts/compare.sh <area>/`; both windows drawn anew: `scripts/compare-live.sh <area>/` | 5 s a screen |
 | Requests, keyboard, random use, several people | `COMPARED.md` says how | 10 min and more |
-| Everything on GitHub | change `compare/RUN`, `[compare]` in the last commit's message | |
 | Windows | `STATUS.md`, "In the real Relay on Windows" | 20 min |
 
 Traps: some gallery scenes and tweens fail now and then under load, so run one that fails again alone. The saved screens were taken in one long run, so run a whole

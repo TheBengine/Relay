@@ -3,6 +3,7 @@
 
 ## Tray
 tray-open = Åbn Relay
+tray-previous-window = Brug det tidligere vindue
 tray-quit = Afslut Relay
 
 ## Spellcheck

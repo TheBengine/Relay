@@ -123,7 +123,7 @@ pub fn ThreadCreatePane(parent: Rc<Channel>, message_id: Option<Id>) -> Node {
                     }
                     cloud_upload().restore_attachments_to_textarea(nonce);
                     let detail = extract_error_message(&error);
-                    toast_commands::error(tr!("Could not start the thread: {detail}", detail = detail));
+                    toast_commands::brief_error(tr!("Could not start the thread: {detail}", detail = detail));
                 }
             }
         });

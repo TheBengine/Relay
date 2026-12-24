@@ -532,7 +532,7 @@ pub fn start() {
     .forever();
     rx::reaction(|| connection().connect_failed(), |failed, _| {
         if failed {
-            toast_commands::error(tr!("Couldn't connect to voice. Please try again."));
+            toast_commands::brief_error(tr!("Couldn't connect to voice. Please try again."));
         }
     })
     .forever();

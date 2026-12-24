@@ -11,4 +11,5 @@ pub mod guild_invites_tab;
 pub mod guild_overview_tab;
 pub mod guild_stickers_tab;
 pub mod guild_webhooks_tab;
+pub mod owner_transfer_section;
 pub mod user_list_item;

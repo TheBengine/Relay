@@ -32,6 +32,7 @@ const SUBCLASS: usize = 0x524c5452;
 const ICON_ID: u32 = 1;
 const OPEN: usize = 1;
 const QUIT: usize = 2;
+const PREVIOUS: usize = 3;
 const NIN_KEYSELECT: u32 = NIN_SELECT | NINF_KEY;
 const BACKGROUND_TICK: usize = 0x524c5449;
 
@@ -122,6 +123,15 @@ impl State {
         let open = windows::core::HSTRING::from(crate::i18n::tr("tray-open"));
         let quit = windows::core::HSTRING::from(crate::i18n::tr("tray-quit"));
         let populated = AppendMenuW(menu, MF_STRING, OPEN, &open)
+            // The way back that needs nothing in the window to work.
+            .and_then(|_| {
+                if crate::window_choice::new_window() {
+                    let previous = windows::core::HSTRING::from(crate::i18n::tr("tray-previous-window"));
+                    AppendMenuW(menu, MF_STRING, PREVIOUS, &previous)
+                } else {
+                    Ok(())
+                }
+            })
             .and_then(|_| AppendMenuW(menu, MF_STRING, QUIT, &quit));
         if populated.is_ok() {
             // Version 4 packs signed screen coordinates in wParam.
@@ -146,6 +156,10 @@ impl State {
             let _ = PostMessageW(self.window, WM_NULL, WPARAM(0), LPARAM(0));
             match selected {
                 OPEN => self.restore(),
+                PREVIOUS => {
+                    crate::window_choice::choose(false);
+                    self.restore();
+                }
                 QUIT => {
                     self.begin_exit();
                     // CloseRequested runs even for a hidden window. Keep the

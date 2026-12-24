@@ -13,7 +13,7 @@ use view::prelude::*;
 pub fn copy_url(url: Str, on_close: Callback) {
     view::spawn(async move {
         text_copy_commands::copy(&url, true).await;
-        toast_commands::success(tr!("Link copied to clipboard"));
+        toast_commands::brief_success(tr!("Link copied to clipboard"));
         on_close.run();
     });
 }

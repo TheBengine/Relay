@@ -10,6 +10,7 @@ use base::{tr, Id};
 use host::log::Logger;
 use serde_json::json;
 use shared::confirm_modal::{ConfirmModal, Work};
+use shared::group_ownership_transfer_failed_modal::show_ownership_transfer_failed;
 use state::channel::{channel_commands, private_channel_commands};
 use state::slots::{self, UserMenuItem, UserMenuItemKind as Item};
 use state::user::nickname_utils;
@@ -58,18 +59,6 @@ fn ask_to_remove(channel_id: Id, user_id: Id, name: Str) {
         <ConfirmModal title={tr!("Remove from group")} description={tr!("Remove {userName} from the group?", userName = name.clone())}
             primaryText={tr!("Remove")} primaryVariant={ButtonVariant::Danger} onPrimary={run.clone()} />
     });
-}
-
-/// `GroupOwnershipTransferFailedModal`
-fn show_ownership_transfer_failed(name: Str) {
-    let message = jsx! {
-        <>
-            <Trans>"Ownership could not be transferred to "</Trans>
-            <strong data-flx="guild.group-ownership-transfer-failed-modal.strong">{name}</strong>
-            <Trans>" at this time."</Trans>
-        </>
-    };
-    view::set_timeout(0, move || show_error_modal_with(tr!("Failed to transfer ownership"), message));
 }
 
 fn ask_to_make_owner(channel_id: Id, user_id: Id, name: Str) {
