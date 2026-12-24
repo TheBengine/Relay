@@ -54,7 +54,7 @@ the reply mention preference across a reload.
 | --- | --- |
 | `foundation/004`: no compression between the window and Relay, so that the first connection is kept | never compressed |
 | `guild_admin/010`: an emoji's new name is sent once | sent once from the beginning |
-| `messaging/0008` and `GET /experiments` (PR 97): "Create poll", at least two different answers | written 24 December: `area-composer/src/dialogs/{create_poll_modal,poll_draft}.rs`, `state/src/messaging/polls_rollout.rs` |
+| `messaging/0008` and `GET /experiments` (PR 97): "Create poll", at least two different answers | written 24 December: `area-composer/src/dialogs/{create_poll_modal,poll_form,use_poll_draft}.rs`, `state/src/messaging/polls_rollout.rs` |
 | `messaging/0009`: messages are asked for again after a new session | had the fault; repaired 24 December in `message_commands/fetching.rs` |
 | `voice/018`, `voice/019`: the menus of a call set Relay's own devices, volumes and noise (PR 103, 105) | `area-calls/src/state/relay_{devices,call_audio}.rs` |
 | `RelayAudioSettings.ts`: read the settings again when something outside the page changed them | the same |
