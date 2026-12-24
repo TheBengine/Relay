@@ -5,6 +5,7 @@
 //! Every store is a function: `users().get_user(id)`. The records in them never
 //! change; an update puts a new one in their place.
 
+pub mod accessibility;
 pub mod app;
 pub mod auth;
 pub mod boot_state;

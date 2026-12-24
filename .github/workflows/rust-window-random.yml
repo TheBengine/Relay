@@ -137,7 +137,7 @@ jobs:
         run: |
           export RW_HOME="$RUNNER_TEMP/kit" NODE_PATH="$(npm root -g)" RIG_PORT=53100 RIG_DIR="$RUNNER_TEMP/run"
           python3 scripts/page.py "$RW_HOME/web" dist/app dist/window app
-          compare/rig/up.sh "$PWD/dist/window" | tail -n 3
+          RIG_MIRA="$PWD/dist/window" compare/rig/up.sh "$PWD/dist/window" | tail -n 3
           for port in 53101 53102; do timeout 60 bash -c "until curl -s -o /dev/null http://127.0.0.1:$port/; do sleep 1; done"; done
           node compare/random.js --base http://127.0.0.1:53101 --mira http://127.0.0.1:53102 --seed "$SEED" --steps 1000000 --minutes "$MINUTES" --out "$RUNNER_TEMP/random" && result=0 || result=$?
           # The files cannot be fetched everywhere, so the last steps stand in the log too.

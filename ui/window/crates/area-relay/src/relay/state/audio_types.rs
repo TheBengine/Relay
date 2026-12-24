@@ -152,6 +152,17 @@ pub struct Meter {
     pub level: f64,
     #[serde(default)]
     pub open_level: Option<f64>,
+    #[serde(default)]
+    pub speaking: bool,
+}
+
+/// The answer to `audio.live`: nothing without a call or Listen to Myself.
+#[derive(Clone, Debug, Deserialize)]
+pub struct AudioLive {
+    pub listening: bool,
+    pub meter: Option<Meter>,
+    /// How many dB each stage of the voice chain turns down now.
+    pub chain_meters: Option<BTreeMap<Str, f64>>,
 }
 
 /// The measured voice round trip.

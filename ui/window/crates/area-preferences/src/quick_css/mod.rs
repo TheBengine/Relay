@@ -31,3 +31,6 @@ mod variable_info;
 mod workspace;
 
 pub use host::QuickCssEditorHost;
+
+#[cfg(test)]
+mod random_texts;

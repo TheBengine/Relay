@@ -3,3 +3,4 @@
 3: what stands in each picture, in the log
 4: real keys, mouse, clipboard, files, calls, 125 and 150 %
 5: page.py takes the page of 2.1.1 too
+6: the hands begin in a text channel

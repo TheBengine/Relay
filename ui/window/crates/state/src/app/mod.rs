@@ -31,3 +31,6 @@ pub mod served_document_branding;
 pub mod time_window_presets;
 pub mod updater;
 pub mod user_limits;
+
+#[cfg(test)]
+mod random_texts;

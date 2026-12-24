@@ -99,7 +99,7 @@ fn chain_stage(stage: &ChainStage, chain: &AudioSettings, defaults: &AudioSettin
     let audio = relay_audio();
     let id = &stage.id;
     let on = chain.is_on(&stage.switch);
-    let working = (on && audio.listening()).then(|| match audio.chain_meters().get(id).copied().unwrap_or(0.0) {
+    let working = audio.chain_meters().get(id).filter(|_| on).map(|turned_down| match *turned_down {
         turned_down if turned_down < 0.5 => Str::Static("Not working right now"),
         turned_down => format!("Turning down {} dB", turned_down.round()).into(),
     });
@@ -131,7 +131,7 @@ pub fn VoiceChainSection(snapshot: Rc<AudioSnapshot>, catalog: Rc<AudioCatalog>)
             <RadioGroup options={radio_options(&catalog.chain_presets)} value={(!custom).then_some(preset)}
                 onChange={move |preset: Str| audio.choose_preset(preset)} data-flx="relay.voice.chain.presets" />
             {custom.then(|| jsx! { <Note>{said("Custom: you changed a preset. Pick one above to start again from it.")}</Note> })}
-            {(!audio.listening()).then(|| jsx! { <Note>{said("Start Listen to Myself or join a call to see each stage working.")}</Note> })}
+            {audio.meter().is_none().then(|| jsx! { <Note>{said("Start Listen to Myself or join a call to see each stage working.")}</Note> })}
             {catalog.chain_stages.iter().map(|stage| chain_stage(stage, &chain, &defaults)).collect::<Vec<_>>()}
         </SettingsSection>
     }

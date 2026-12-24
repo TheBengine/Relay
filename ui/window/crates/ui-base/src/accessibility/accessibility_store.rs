@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/accessibility/state/Accessibility.ts
 
-use super::accessibility_settings::{AccessibilityPatch, Observed, DEFAULT_FONT_SIZE_PX};
+use super::accessibility_settings::{AccessibilityPatch, AccessibilitySettings, Observed, DEFAULT_FONT_SIZE_PX};
 use super::accessibility_storage::{self as stored, MotionSettings};
 use super::message_group_spacing::{migrate_legacy_message_group_spacing, DEFAULT_MESSAGE_GUTTER_PX};
 use super::motion_preferences_machine::AnimatedMediaKind;
@@ -149,6 +149,32 @@ impl Accessibility {
     }
 
     // ---- the account's copy, for crate `state` ----
+
+    /// `toMessage`: what the account's copy holds. Follow it with `rx::reaction(|| accessibility().synced_snapshot(), ...)`.
+    ///
+    /// The fields that belong to this device only (zoom, motion, neko, video thumbnails) have their
+    /// defaults here and are not sent; `custom_theme_css` is the account's while the device does not follow it.
+    pub fn synced_snapshot(&self) -> AccessibilitySettings {
+        let own = AccessibilitySettings::default();
+        AccessibilitySettings {
+            zoom_level: own.zoom_level,
+            sync_reduced_motion_with_system: own.sync_reduced_motion_with_system,
+            reduced_motion_override: own.reduced_motion_override,
+            enable_smooth_scrolling: own.enable_smooth_scrolling,
+            keep_animated_emoji_under_reduced_motion: own.keep_animated_emoji_under_reduced_motion,
+            keep_gif_auto_play_under_reduced_motion: own.keep_gif_auto_play_under_reduced_motion,
+            keep_sticker_animation_under_reduced_motion: own.keep_sticker_animation_under_reduced_motion,
+            show_neko: own.show_neko,
+            keep_neko_still: own.keep_neko_still,
+            show_video_seek_preview_thumbnails: own.show_video_seek_preview_thumbnails,
+            custom_theme_css: if self.custom_theme_css_sync_across_devices() {
+                self.custom_theme_css()
+            } else {
+                self.server_custom_theme_css.get()
+            },
+            ..self.settings.snapshot()
+        }
+    }
 
     /// `applyMessage`: takes the account's copy over. A field the message does not have is `None`;
     /// fields that belong to this device are ignored.
