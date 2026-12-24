@@ -29,7 +29,7 @@ where `window.ipc` does not exist; "read" means that both sides were compared in
 | Saving files (`files.save`; ordinary downloads are refused) | yes | read (`file_download_utils.rs`) |
 | Links open in the browser, with the warning first | yes | driven up to `window.open`; the program does the rest |
 | Leaving the page's own address, permissions, downloads refused | program | |
-| Video frames through shared buffers | yes | read (`frame_tracks.rs`); never seen with a picture from Windows |
+| Video frames through shared buffers | yes | driven with buffers made by a script ("A real call"); never seen with a picture from Windows |
 | Staying signed in: accounts and tokens in the page's storage | yes | the same databases and names; driven in Chromium |
 | Storage names hidden from the page | yes | driven, the same in both |
 | Gamepads, HID and USB hidden from the page | program | we use none of them |
@@ -180,6 +180,38 @@ Different on purpose or by the present window's own faults:
 - How high the picture of a call can be drawn is measured at once here (723 px in these runs); the present window keeps its first guess (680 px) until the window's size changes.
 - A muted conversation is sent with `unread_badges: null`; the present window leaves out what was never set.
 - Reactions: `click()` without resting on the reaction first does nothing in the present window (seen three times; why was not looked for). No hand is that quick.
+
+## A real call (24 December 2026)
+
+`scripts/real-call.sh` (its top says what it needs) starts two of main's Relay programs with the video part on Linux, a LiveKit server 1.13.10 and headless Chromium.
+Only the devices are imitated: each person has two microphones that speak known texts, two loudspeakers that are recorded, two cameras and three things to share,
+all with moving pictures of their own colour. After each of the 51 steps it is measured what came out of the loudspeakers, which tiles have a picture, whether it moves
+and whose it is, and how long each speaking ring was lit; a picture of each window is kept. A whole run takes 12 minutes. Both mixes ran whole. The present
+window for both and this one for both ran whole with 45 steps, and the steps about cameras and sharing again after the repairs.
+
+The same in all four mixes: joining, and hearing each other 40 to 80 ms after the microphone; mute, deafen; rings while somebody speaks and none when muted; cameras on, off and
+changed; a screen shared, watched, no longer watched, large and small, changed to a window, seen small from another channel, stopped, and the other way round; volume
+of one person down to nothing and back; microphone and loudspeaker changed from the call's menus, the microphone also from the settings; leaving and joining; 6 seconds without network
+(silence, then sound again by itself); reloading either window (the person leaves the call and can join again); a private call from ringing to hanging up, with camera.
+
+Repaired after it:
+
+- Behind "Watch stream" stood a still picture or nothing. The present window shows the living picture, darkened.
+- Size and speed of a shared screen ("720p 15 FPS") were missing on its tile and in the header. They are read again every second here; the present
+  window reads them when LiveKit tells it something, so its number can be older.
+- "The play() request was interrupted" in the log when a picture went away early.
+
+Differs, a fault of the present window: **changing the camera in the call leaves your own tile at "Camera loading"** until the camera is turned off and on (four of four runs; the other
+person sees the new camera). `refreshCameraCaptureNow` (`VoiceEngineV2AppMediaExecutionAdapter.tsx`) takes the own publication out of the LiveKit participant, but `RelayVoiceEngine.syncOwn`
+still has it in `own` and does not put it back. Read in the code, the repair not tried. This window shows the new camera at once.
+
+Seen once in this window, out of five changes, and not explained: after the other person changed the camera, the picture that arrived was 8x8 and black for at least
+the five seconds that were looked at. The size comes with the pictures from Relay's core.
+
+Not tried: real microphones, cameras, screens and graphics cards; shared memory of WebView2 (the script puts the pictures into such buffers itself); the sound of a shared
+application; echo and noise; two homes with a slow connection; more than two people; closing the window for good instead of reloading it. From the
+settings page only the microphone was changed, not the loudspeaker or the camera.
+This was not run on GitHub's Windows machines: they have no sound card or camera, and calls without them ran there earlier.
 
 ## Faults of the present window seen on the way
 
