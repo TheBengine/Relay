@@ -58,19 +58,26 @@ fn fault_message(fault: Fault, text: &str) -> Str {
         Fault::Unknown => tr!("This CSS can't be parsed."),
         Fault::StrayBrace => tr!("This closing brace has no opening brace."),
         Fault::OpenBlock => tr!("This block is never closed. Add a closing brace after its last rule."),
-        Fault::OpenString => tr!("This text is never closed. Add a {quote} at its end.", quote = &text[..1.min(text.len())]),
+        Fault::OpenString => tr!("This text is never closed. Add a {quote} at its end.", quote = text.get(..1).unwrap_or_default()),
         Fault::MissingSemicolon => tr!("Add \";\" at the end of this line."),
         Fault::MissingColon => tr!("Add \":\" between the property and its value."),
     }
 }
 
-pub fn lint(text: &str, tree: &Tree) -> Vec<Problem> {
-    let line_end = |place: usize| text[place..].find('\n').map_or(text.len(), |end| place + end);
-    let mut problems: Vec<Problem> = tree.problems.iter().map(|problem| {
-        let to = if problem.to > problem.from { problem.to } else { line_end(problem.from).min(problem.from + 1) };
+/// What cannot be read as CSS.
+pub fn errors(text: &str, tree: &Tree) -> Vec<Problem> {
+    let shown = |problem: &super::tree::Problem| {
+        let next = text[problem.from..].chars().next().filter(|c| *c != '\n').map_or(0, char::len_utf8);
+        let to = if problem.to > problem.from { problem.to } else { problem.from + next };
         let message = fault_message(problem.fault, &text[problem.from..problem.to]);
         Problem { from: problem.from, to, severity: Severity::Error, message }
-    }).collect();
+    };
+    tree.problems.iter().map(shown).collect()
+}
+
+pub fn lint(text: &str, tree: &Tree) -> Vec<Problem> {
+    let line_end = |place: usize| text[place..].find('\n').map_or(text.len(), |end| place + end);
+    let mut problems = errors(text, tree);
     let (own, themes) = (defined_variables(text), enabled_theme_variables());
     let mut warn = |index: usize, message: Str| {
         let node = tree.nodes[index];

@@ -7,7 +7,7 @@ use base::tr;
 use css::{ChannelItemSurface, InterfaceTab as styles, StreamerModeTab as streamer_styles, ThemesLinkContent as link_styles};
 use shared::avatars::{AvatarStack, MockAvatar};
 use shared::messaging::typing::Typing;
-use state::slots::{ChannelItemPreview, CHANNEL_ITEM_PREVIEW, OPEN_USER_SETTINGS};
+use state::slots::{ChannelItemPreview, CHANNEL_ITEM_PREVIEW};
 use state::user::avatar_utils::get_default_avatar_url_for_index;
 use state::{privacy_preferences, streamer_mode};
 use ui::components::form::Switch;
@@ -155,7 +155,7 @@ pub fn ThemesLinkContent() -> Node {
             <>
                 <Trans>{"You can pick a dark or light theme and change colours and quick CSS in "}</Trans>
                 <FocusRing offset={Offset::all(-2.0)}>
-                    <button type="button" className={link_styles::link} onClick={|| OPEN_USER_SETTINGS.call(Some("themes"))}
+                    <button type="button" className={link_styles::link} onClick={|| crate::themes::commands::open_themes_settings()}
                         data-flx="user.appearance-tab.themes-link-content.link.open-themes-tab.button">
                         {"\"Themes\""}
                     </button>

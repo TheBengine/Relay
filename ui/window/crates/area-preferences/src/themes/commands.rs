@@ -118,6 +118,15 @@ pub fn open_quick_css_editor(file: Option<Str>) {
     remember_focus();
     theme_settings().open(file);
 }
+/// The settings turn to the themes when they are open already.
+pub fn open_themes_settings() {
+    if rx::untracked(|| ui::state::modal::modals().has_modal_of_modal_type(ui::state::modal::ModalType::UserSettings)) {
+        state::slots::SELECT_USER_SETTINGS_TAB.call(("themes", None));
+    } else {
+        state::slots::OPEN_USER_SETTINGS.call(Some("themes"));
+    }
+}
+
 pub fn open_quick_css_editor_tab(tab: EditorTab) {
     open_quick_css_editor(None);
     theme_settings().tab.set(tab);

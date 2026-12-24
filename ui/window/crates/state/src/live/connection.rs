@@ -161,7 +161,6 @@ pub(super) fn start() {
         })
         .forever();
 
-    rx::reaction(|| local_presence().presence_key(), |_, _| sync_foreground_presence()).forever();
     let selected = || (select_foreground_activation_guild_id(), selected_guild().selection_nonce());
     rx::reaction(selected, |(guild_id, _), _| {
         if let Some(guild_id) = guild_id {
@@ -169,10 +168,11 @@ pub(super) fn start() {
         }
     })
     .forever();
+    // One reaction for both, as READY brings the settings and the presence would go out twice.
     rx::reaction(
-        || connection().ready.get(),
-        |ready, _| {
-            if ready {
+        || (connection().ready.get(), local_presence().presence_key()),
+        |(ready, key), before| {
+            if ready || before.1 != key {
                 sync_foreground_presence();
             }
         },

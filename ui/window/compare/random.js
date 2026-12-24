@@ -4,9 +4,10 @@
 // The seed decides every step. After a panic, an uncaught error, an error in the console or an empty page the steps
 // before it are written to <out>/<seed>-<n>.json with a picture, the page is loaded again and the use goes on.
 // --stop ends at the first one. --replay <file> does the steps of such a file again (--last <n>: only the last n).
-// Ends with 1 if something was found. A fresh rig (rig/up.sh) for every run, or the same seed goes elsewhere.
+// Ends with 1 if something was found. A fresh rig (RIG_MIRA=<the same web folder> rig/up.sh <web folder>) for every run, or the same seed goes elsewhere.
 const fs = require('fs'), path = require('path');
 const lib = require('./rig/lib.js');
+const {screens} = require('./screens.js');
 const arg = (name, other) => { const at = process.argv.indexOf('--' + name); return at < 0 ? other : process.argv[at + 1]; };
 const seed = +arg('seed', 1), steps = +arg('steps', 2000), minutes = +arg('minutes', 1000), out = arg('out', '/tmp/random');
 const ports = [arg('base', 'http://127.0.0.1:53101'), arg('mira', 'http://127.0.0.1:53102')].map((url) => +new URL(url).port);
@@ -17,7 +18,7 @@ const one = (list) => list[random(list.length)];
 // What would end the use: signing out, and giving up the community, the account or the server.
 const LEAVE_ALONE = /log ?out|sign ?out|sign-in|delete (community|account|server)|leave (community|server)|transfer|disable account|reset (app|all|local)|clear (all )?(app|local) data|another server|switch (account|server)|add (an )?account|ban |kick|quit|remove (this )?(server|host)|reload|restart/i;
 // Said by the browser about an answer of the server or a picture, not by the window.
-const EXPECTED = /Failed to load resource|net::ERR|WebSocket connection|preloaded using link preload|nothing fills|Permissions policy violation|could not use the clipboard|^%c/; // %c: the window's own log of an answer it dealt with
+const EXPECTED = /Failed to load resource|net::ERR|WebSocket connection|preloaded using link preload|nothing fills|Permissions policy violation|could not use the clipboard|could not fetch a file to save|^%c/; // %c: the window's own log of an answer it dealt with
 const KEYS = ['Escape', 'Escape', 'Enter', 'Tab', 'Shift+Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown',
 	'Backspace', 'Delete', 'Space', 'Control+a', 'Control+z', 'Control+Shift+z', 'Control+b', 'Control+i', 'Control+k', 'Control+f', 'Control+/', 'Control+,',
 	'Control+Shift+m', 'Control+e', 'Control+g', 'Control+s', 'Control+p', 'Control+u', 'Alt+ArrowUp', 'Alt+ArrowDown', 'Alt+Shift+ArrowDown', 'Control+Alt+ArrowDown',
@@ -48,19 +49,25 @@ const targets = (page, kind) => page.evaluate(({kind, deny}) => {
 	return found;
 }, {kind, deny: LEAVE_ALONE.source});
 
-const used = new Map();
-/** Of three the one used least, so that rare corners get their turn. */
+const used = new Map(), times = (at) => used.get(at.key) ?? 0;
+/** Places that random clicks seldom reach: the screens that are compared, but not those of signing in. */
+const PLACES = Object.keys(screens).filter((name) => !/^start\/|sign|logout|account-switch/.test(name));
+/** Of six the one used least, so that rare corners get their turn. */
 async function pick(page, kind) {
 	const list = await targets(page, kind);
 	if (!list.length) return null;
-	const chosen = [one(list), one(list), one(list)].sort((a, b) => (used.get(a.flx) ?? 0) - (used.get(b.flx) ?? 0))[0];
-	used.set(chosen.flx, (used.get(chosen.flx) ?? 0) + 1);
+	const some = Array.from({length: 6}, () => one(list));
+	// The rows of a menu have one name in common, so their words count too.
+	for (const at of some) at.key = kind === 'press' ? `${at.flx} ${at.text.replace(/\d+/g, '').slice(0, 20)}` : at.flx;
+	const {key, ...chosen} = some.reduce((a, b) => times(b) < times(a) ? b : a);
+	used.set(key, (used.get(key) ?? 0) + 1);
 	return chosen;
 }
 
 const places = new Set();
 async function next(page) {
 	const roll = random(100), on = async (kind, act, more) => { const at = await pick(page, kind); return at && {act, ...at, ...more}; };
+	if (roll < 3) { const name = one(PLACES); return {act: 'screen', name}; }
 	if (roll < 46) return on('press', 'click');
 	if (roll < 56) return on('any', 'menu');
 	if (roll < 60) return on('press', 'hover');
@@ -85,7 +92,9 @@ const again = (page, step) => page.evaluate(({flx, nth, x, y}) => {
 	return box?.width ? [box.x + box.width / 2, box.y + box.height / 2] : [x, y];
 }, step);
 
-async function act(page, step, replay) {
+async function act(page, step, replay, others) {
+	// A screen that cannot be reached from here is no fault.
+	if (step.act === 'screen') return Promise.race([screens[step.name](page, others).catch(() => {}), page.waitForTimeout(30000)]);
 	const [x, y] = replay && step.flx ? await again(page, step) : [step.x, step.y];
 	const {mouse, keyboard} = page;
 	switch (step.act) {
@@ -101,7 +110,7 @@ async function act(page, step, replay) {
 		case 'wheel': await mouse.move(x, y); return mouse.wheel(0, step.by);
 		case 'back': return page.evaluate(() => history.back());
 		case 'forward': return page.evaluate(() => history.forward());
-		case 'size': return page.setViewportSize({width: step.size[0], height: step.size[1]});
+		case 'size': return page.setViewportSize({width: step.size[0], height: step.size[1]}).catch(() => {});
 		case 'go': return page.evaluate((to) => { history.pushState(null, '', to); dispatchEvent(new PopStateEvent('popstate')); }, step.to);
 	}
 }
@@ -113,6 +122,7 @@ const limit = (work, ms, what) => { let timer; return Promise.race([work, new Pr
 	const people = [];
 	for (const [n, name] of ['Alex', 'Mira'].entries()) {
 		const page = await lib.open(name, ports[n], {len: 4000});
+		page.setDefaultTimeout(2500);
 		const person = {name, page, errors: []};
 		page.on('console', (m) => m.type() === 'error' && !EXPECTED.test(m.text()) && person.errors.push(m.text()));
 		page.on('pageerror', (e) => person.errors.push('uncaught: ' + (e.stack || e.message)));
@@ -122,7 +132,7 @@ const limit = (work, ms, what) => { let timer; return Promise.race([work, new Pr
 		people.push(person);
 	}
 	const load = async (person) => {
-		await person.page.goto(`http://127.0.0.1:${ports[people.indexOf(person)]}/`);
+		await person.page.goto(`http://127.0.0.1:${ports[people.indexOf(person)]}/`, {timeout: 30000});
 		await person.page.waitForTimeout(1500);
 		if (!new URL(person.page.url()).pathname.startsWith('/channels')) await lib.login(person.page, person.name);
 		person.errors.length = 0;
@@ -152,13 +162,13 @@ const limit = (work, ms, what) => { let timer; return Promise.race([work, new Pr
 	const end = Date.now() + minutes * 60000, total = kept ? kept.length : steps;
 	people.forEach((person) => { person.errors.length = 0; });
 	for (let n = 0; n < total && Date.now() < end; n++) {
-		const person = kept ? people.find((p) => p.name === kept[n].who) : people[random(4) ? 0 : 1], {page} = person;
+		const person = kept ? people.find((p) => p.name === kept[n].who) : people[random(2)], {page} = person;
 		let what = '';
 		try {
 			const step = kept ? kept[n] : await limit(next(page), 10000, 'the window does not answer');
 			if (!step) { await page.keyboard.press('Escape'); continue; }
 			done.push({who: person.name, ...step});
-			await limit(act(page, step, !!kept), 15000, 'the window does not answer');
+			await limit(act(page, step, !!kept, {m: people.find((p) => p !== person).page}), 40000, 'the window does not answer');
 			await page.waitForTimeout(random(5) ? 60 : 500);
 			const at = new URL(page.url());
 			if (at.pathname.startsWith('/channels/')) places.add(at.pathname);

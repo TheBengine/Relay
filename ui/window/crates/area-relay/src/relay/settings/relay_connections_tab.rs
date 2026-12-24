@@ -18,6 +18,7 @@ use ui::dialogs::shared::{SettingsSection, SettingsTabContainer, SettingsTabCont
 use ui::radio_group::{RadioGroup, RadioOption};
 use ui::warning_alert::WarningAlert;
 use ui::{Button, ButtonVariant};
+use ui_base::utils::futures::both;
 use view::prelude::*;
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
@@ -59,8 +60,8 @@ struct Network {
 
 impl Network {
     async fn load(self) {
-        let connection = relay::invoke::<Connection>("connection.get", &()).await;
-        let communities = relay::invoke::<Communities>("communities.list", &()).await;
+        let connection = relay::invoke::<Connection>("connection.get", &());
+        let (connection, communities) = both(connection, relay::invoke::<Communities>("communities.list", &())).await;
         match connection.and_then(|connection| Ok((connection, communities?))) {
             Ok((connection, communities)) => rx::batch(|| {
                 self.connection.set(Some(Rc::new(connection)));

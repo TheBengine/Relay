@@ -35,3 +35,6 @@ pub mod time_window_presets;
 pub mod updater;
 pub mod user_limits;
 pub mod web_update_host;
+
+#[cfg(test)]
+mod random_texts;

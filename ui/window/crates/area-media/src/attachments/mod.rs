@@ -36,3 +36,6 @@ pub fn wrap_spoiler(is_spoiler: bool, spoiler: &SpoilerState, class_name: Option
         <SpoilerOverlay hidden={spoiler.hidden} onReveal={spoiler.reveal.clone()} className={class_name}>{children}</SpoilerOverlay>
     }
 }
+
+#[cfg(test)]
+mod random_texts;
