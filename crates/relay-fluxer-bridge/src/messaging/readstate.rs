@@ -18,11 +18,32 @@ pub fn last_read<'a>(
         .max_by_key(|m| m.sequence)
 }
 
+/// Older than every message. It stands for a conversation with unread messages
+/// of which no read one is known here. Without a read mark the client goes by
+/// the age of the channel's id, which is new on this PC: it takes everything
+/// written before as read, and never sends a mark for it.
+const BEFORE_EVERYTHING: &str = "1";
+
+/// The id of the last message read, for the client. `None` when nothing is
+/// unread and no message is known.
+pub fn read_mark(
+    scope: &Scope,
+    ids: &mut dyn Ids,
+    state: &ReadState,
+    read: Option<&Message>,
+    newest: Option<&Message>,
+) -> Option<String> {
+    if state.unread_count > 0 && read.is_none() {
+        return Some(BEFORE_EVERYTHING.into());
+    }
+    read.or(newest).map(|m| message::snowflake(scope, ids, m))
+}
+
 /// One entry of READY's `read_states` (Fluxer's `ReadStateResponse`).
 ///
 /// `read` is the last message read when the bridge holds it. When it does
 /// not and nothing is unread, the newest message stands in for it, so the
-/// channel does not show as unread. `pins_seen_ms` is from `local::Local`.
+/// channel does not show as unread. See `read_mark`. `pins_seen_ms` is from `local::Local`.
 pub fn read_state_json(
     scope: &Scope,
     ids: &mut dyn Ids,
@@ -39,8 +60,7 @@ pub fn read_state_json(
         state.channel_id.as_deref(),
         state.peer_id.as_deref(),
     )?;
-    let read = read.or(newest.filter(|_| state.unread_count == 0));
-    let last_message_id = read.map(|m| message::snowflake(scope, ids, m));
+    let last_message_id = read_mark(scope, ids, state, read, newest);
     Some(json!({
         "id": channel,
         "mention_count": state.mention_count,
@@ -170,7 +190,7 @@ mod tests {
             None,
         )
         .unwrap();
-        assert_eq!(entry["last_message_id"], Value::Null);
+        assert_eq!(entry["last_message_id"], "1");
         assert_eq!(entry["last_pin_timestamp"], Value::Null);
         let entry = read_state_json(
             &SCOPE,
@@ -192,6 +212,7 @@ mod tests {
         );
         let group = state(Some("g-friends"), None, 0, 0);
         let entry = read_state_json(&SCOPE, &mut ids, &NoGroups, &group, None, None, None).unwrap();
+        assert_eq!(entry["last_message_id"], Value::Null);
         assert_eq!(
             entry["id"],
             Ids::snowflake(&mut ids, crate::ids::Kind::GroupDm, "g-friends", 0)
