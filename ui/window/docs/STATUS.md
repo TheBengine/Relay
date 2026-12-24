@@ -396,7 +396,9 @@ went on after Notifications was left. What differs and stays:
 - `audio.ptt_key.get` was asked by ours only once push-to-talk is chosen.
 - Notifications of Windows are not taken away when their channel is opened, in either window: the present one can do that only in Electron.
 
-Once in more than 60 tries the search field got "nacks" for "snacks" (typed without any pause). Cause not found.
+Lost letters when typing fast (`compare/first-letter.js`): the quick switcher selected its whole field again a frame and 10 ms after opening, so the
+next key replaced what was typed meanwhile ("nacks", "ks" for "snacks"). The present window does the same. Ours now selects only what it opened with;
+two lists with a search field had the same fault. The search field of messages lost none in about 500 tries.
 
 ## people/ and settings/ beside the present window
 
