@@ -18,6 +18,7 @@ export type FlowBlock =
 	| {kind: 'warning'; title: string; text: string}
 	| {kind: 'status'; text: string; busy: boolean}
 	| {kind: 'code'; text: string; copy?: string | null}
+	| {kind: 'qr'; data: string; label: string}
 	| {kind: 'progress'; value: number; text: string}
 	| {kind: 'link'; text: string; url: string};
 

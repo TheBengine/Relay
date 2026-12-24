@@ -153,7 +153,6 @@ export type RelayMissing =
 	| 'default_notifications'
 	| 'text_channel_names'
 	| 'owner_crown'
-	| 'owner_transfer'
 	| 'role_icon'
 	| 'role_display_options'
 	| 'pause_invites'
@@ -162,7 +161,6 @@ export type RelayMissing =
 	| 'join_messages'
 	| 'message_history_threshold'
 	| 'ban_options'
-	| 'invite_to_friends'
 	| 'link_and_media_channels'
 	| 'voice_channel_settings'
 	| 'channel_safety'
@@ -174,7 +172,6 @@ export type RelayMissing =
 	| 'community_privacy'
 	| 'community_profile'
 	| 'mobile_push'
-	| 'forward'
 	| 'publish'
 	| 'hide_previews'
 	| 'delete_attachment'
@@ -196,6 +193,19 @@ export function relayOffers(_feature: RelayMissing): boolean {
 
 interface RelayHostLike {
 	call(method: string, params?: Record<string, unknown>): Promise<unknown>;
+}
+
+const RELAY_INVITATION = 'https://thebengine.github.io/Relay/#';
+
+/** What a click on a Relay invitation in a message does: open the join screen. */
+export function relayInvitationAction(url: string): (() => void) | null {
+	const host = (globalThis as unknown as {__relayHost?: RelayHostLike}).__relayHost;
+	if (!url.startsWith(RELAY_INVITATION) || !host) return null;
+	return () => {
+		host.call('guild_admin.openInvitation', {link: url}).catch(() => {
+			ToastCommands.createToast({type: 'error', children: 'This invitation link is not complete.'});
+		});
+	};
 }
 
 /**

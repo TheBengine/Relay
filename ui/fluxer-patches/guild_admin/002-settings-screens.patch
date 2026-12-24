@@ -78,7 +78,7 @@ index cd6c3fd..97396e1 100644
  			if (role.isEveryone) return false;
  			if (!canManageRoles) return true;
 diff --git a/fluxer_app/src/features/guild/components/modals/guild_tabs/guild_overview_tab/index.tsx b/fluxer_app/src/features/guild/components/modals/guild_tabs/guild_overview_tab/index.tsx
-index b3ee80c..e548205 100644
+index b3ee80c..df948e9 100644
 --- a/fluxer_app/src/features/guild/components/modals/guild_tabs/guild_overview_tab/index.tsx
 +++ b/fluxer_app/src/features/guild/components/modals/guild_tabs/guild_overview_tab/index.tsx
 @@ -15,6 +15,7 @@ import {OwnerCrownSection} from '@app/features/guild/components/modals/guild_tab
@@ -147,20 +147,15 @@ index b3ee80c..e548205 100644
  					id="guild-overview-advanced"
  					title={i18n._(ADVANCED_DESCRIPTOR)}
  					isAdvanced
-@@ -179,8 +189,11 @@ const GuildOverviewTab: React.FC<{guildId: string}> = observer(({guildId}) => {
+@@ -179,7 +189,7 @@ const GuildOverviewTab: React.FC<{guildId: string}> = observer(({guildId}) => {
  						canManageGuild={canManageGuild}
  						data-flx="guild.guild-tabs.guild-overview-tab.owner-crown-section"
  					/>
 -				</SettingsSection>
--				<OwnerTransferSection guildId={guildId} data-flx="guild.guild-tabs.guild-overview-tab.owner-transfer-section" />
 +				</SettingsSection>)}
-+				{/* relay-patch: a Relay community has no owner to hand over */}
-+				{relayOffers('owner_transfer') && (
-+					<OwnerTransferSection guildId={guildId} data-flx="guild.guild-tabs.guild-overview-tab.owner-transfer-section" />
-+				)}
+ 				<OwnerTransferSection guildId={guildId} data-flx="guild.guild-tabs.guild-overview-tab.owner-transfer-section" />
  			</Form>
  		</div>
- 	);
 diff --git a/fluxer_app/src/features/guild/components/modals/guild_tabs/guild_overview_tab/sections/SystemWelcomeSection.tsx b/fluxer_app/src/features/guild/components/modals/guild_tabs/guild_overview_tab/sections/SystemWelcomeSection.tsx
 index 041508b..f337114 100644
 --- a/fluxer_app/src/features/guild/components/modals/guild_tabs/guild_overview_tab/sections/SystemWelcomeSection.tsx

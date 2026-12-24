@@ -58,6 +58,8 @@ mod sounds;
 mod squads;
 #[path = "relay_only_storage.rs"]
 mod storage;
+#[path = "relay_only_two_step.rs"]
+mod two_step;
 #[path = "relay_only_updates.rs"]
 pub(super) mod updates;
 #[path = "relay_only_uploads.rs"]

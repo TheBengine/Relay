@@ -1,16 +1,25 @@
 diff --git a/fluxer_app/src/features/invite/components/modals/InviteModal.tsx b/fluxer_app/src/features/invite/components/modals/InviteModal.tsx
-index aa4f3c9..ecbe098 100644
+index aa4f3c9..6f05247 100644
 --- a/fluxer_app/src/features/invite/components/modals/InviteModal.tsx
 +++ b/fluxer_app/src/features/invite/components/modals/InviteModal.tsx
-@@ -1,5 +1,7 @@
+@@ -1,5 +1,8 @@
  // SPDX-License-Identifier: AGPL-3.0-or-later
  
-+import {isRelayGuild, relayCopyInvite, relayInviteLimitsChoosable, relayInviteTerms, relayOffers} from '@app/relay/guild_admin/RelayGuildAdmin'; // relay-patch
++import {isRelayGuild, relayCopyInvite, relayInviteLimitsChoosable, relayInviteTerms} from '@app/relay/guild_admin/RelayGuildAdmin'; // relay-patch
 +import {RelayKindNotice} from '@app/relay/guild_admin/RelayKindMark'; // relay-patch
++import {useRelayInviteSender} from '@app/relay/guild_admin/RelaySendInvite'; // relay-patch
  import {showDmActionErrorModal} from '@app/features/app/components/alerts/DmActionErrorModal';
  import {showGenericErrorModal} from '@app/features/app/components/alerts/GenericErrorModalCommands';
  import * as Modal from '@app/features/app/components/dialogs/Modal';
-@@ -225,9 +227,14 @@ const InviteModalContent = observer(function InviteModalContent({
+@@ -7,7 +10,6 @@ import {CopyLinkSection} from '@app/features/app/components/dialogs/shared/CopyL
+ import {
+ 	RecipientList,
+ 	useRecipientItems,
+-	useSendLinkToRecipients,
+ } from '@app/features/app/components/dialogs/shared/RecipientList';
+ import selectorStyles from '@app/features/app/components/dialogs/shared/SelectorModalStyles.module.css';
+ import RuntimeConfig from '@app/features/app/state/RuntimeConfig';
+@@ -225,28 +227,35 @@ const InviteModalContent = observer(function InviteModalContent({
  	const [invite, setInvite] = useState<Invite | null>(null);
  	const [loading, setLoading] = useState(!isUsingVanityUrl);
  	const [showAdvanced, setShowAdvanced] = useState(false);
@@ -27,7 +36,31 @@ index aa4f3c9..ecbe098 100644
  	const [temporary, setTemporary] = useState(false);
  	const [isMaxAgeCustom, setIsMaxAgeCustom] = useState(false);
  	const [isMaxUsesCustom, setIsMaxUsesCustom] = useState(false);
-@@ -259,8 +266,8 @@ const InviteModalContent = observer(function InviteModalContent({
+ 	const allRecipients = useRecipientItems();
+ 	const recipients = allRecipients.filter(
+-		(item) => item.type === 'group_dm' || GuildMembers.getMember(guild.id, item.user.id) === null,
++		// relay-patch: an invitation is for one person, so groups are not offered
++		(item) => item.type !== 'group_dm' && GuildMembers.getMember(guild.id, item.user.id) === null,
+ 	);
+ 	const friendIdsKey = allRecipients
+ 		.filter((item) => item.type !== 'group_dm')
+ 		.map((item) => item.user.id)
+ 		.join(',');
+ 	useEffect(() => {
+-		if (!friendIdsKey) {
++		// relay-patch: Relay sends the whole member list at once
++		if (!friendIdsKey || relayGuild) {
+ 			return;
+ 		}
+ 		GuildMembers.ensureMembersLoaded(guild.id, friendIdsKey.split(',')).catch((error) => {
+ 			logger.error('Failed to load friend memberships', error);
+ 		});
+-	}, [guild.id, friendIdsKey]);
++	}, [guild.id, friendIdsKey, relayGuild]);
+ 	const [searchQuery, setSearchQuery] = useState('');
+ 	const CUSTOM_OPTION = '__custom__';
+ 	const maxAgeOptions = useMemo(
+@@ -259,8 +268,8 @@ const InviteModalContent = observer(function InviteModalContent({
  			{value: '86400', label: i18n._(ONE_DAY_DURATION_DESCRIPTOR)},
  			{value: '604800', label: i18n._(SEVEN_DAYS_DURATION_DESCRIPTOR)},
  			{value: CUSTOM_OPTION, label: i18n._(CUSTOM_ELLIPSIS_DESCRIPTOR)},
@@ -38,7 +71,7 @@ index aa4f3c9..ecbe098 100644
  	);
  	const maxUsesOptions = useMemo(
  		() => [
-@@ -272,8 +279,8 @@ const InviteModalContent = observer(function InviteModalContent({
+@@ -272,8 +281,8 @@ const InviteModalContent = observer(function InviteModalContent({
  			{value: '50', label: i18n._(MESSAGE_50_USES_DESCRIPTOR)},
  			{value: '100', label: i18n._(MESSAGE_100_USES_DESCRIPTOR)},
  			{value: CUSTOM_OPTION, label: i18n._(CUSTOM_ELLIPSIS_DESCRIPTOR)},
@@ -49,7 +82,7 @@ index aa4f3c9..ecbe098 100644
  	);
  	const clampNumber = (raw: string, max: number): string => {
  		if (raw === '') return '0';
-@@ -307,7 +314,8 @@ const InviteModalContent = observer(function InviteModalContent({
+@@ -307,7 +316,8 @@ const InviteModalContent = observer(function InviteModalContent({
  	);
  	useEffect(() => {
  		if (!isUsingVanityUrl) {
@@ -59,7 +92,7 @@ index aa4f3c9..ecbe098 100644
  		}
  	}, [loadInvite, isUsingVanityUrl]);
  	const title = i18n._(INVITE_FRIENDS_TO_DESCRIPTOR, {guildName: guild.name});
-@@ -320,7 +328,11 @@ const InviteModalContent = observer(function InviteModalContent({
+@@ -320,13 +330,18 @@ const InviteModalContent = observer(function InviteModalContent({
  	}
  	const hideInviteLinks = StreamerMode.shouldHideInviteLinks;
  	const displayedInviteUrl = hideInviteLinks && inviteUrl ? i18n._(LINK_HIDDEN_WHILE_SHARING_DESCRIPTOR) : inviteUrl;
@@ -72,7 +105,16 @@ index aa4f3c9..ecbe098 100644
  	const {
  		sendingTo,
  		sentTo: sentInvites,
-@@ -343,8 +355,9 @@ const InviteModalContent = observer(function InviteModalContent({
+ 		send: handleSendInvite,
+-	} = useSendLinkToRecipients(
+-		() => inviteUrl,
++	} = useRelayInviteSender(
++		// relay-patch: Relay makes and sends an invitation for each friend
++		guild.id,
+ 		(error: unknown) => {
+ 			if (failureCode(error)) {
+ 				showDmActionErrorModal(error);
+@@ -343,8 +358,9 @@ const InviteModalContent = observer(function InviteModalContent({
  		loadInvite({
  			maxAge: parseInt(maxAge, 10),
  			maxUses: parseInt(maxUses, 10),
@@ -83,70 +125,16 @@ index aa4f3c9..ecbe098 100644
  		setShowAdvanced(false);
  	};
  	const getExpirationText = () => {
-@@ -367,7 +380,8 @@ const InviteModalContent = observer(function InviteModalContent({
- 		<Modal.Root
- 			size="small"
- 			centered
--			className={selectorStyles.selectorRoot}
-+			// relay-patch: without a friend list the window only needs room for its text
-+			className={relayOffers('invite_to_friends') ? selectorStyles.selectorRoot : undefined}
- 			data-flx="invite.invite-modal.modal-root--2"
- 		>
- 			<Modal.Header
-@@ -402,7 +416,8 @@ const InviteModalContent = observer(function InviteModalContent({
+@@ -402,6 +418,8 @@ const InviteModalContent = observer(function InviteModalContent({
  								</p>
  							</div>
  						)}
--						<div className={selectorStyles.headerSearch} data-flx="invite.invite-modal.div">
-+						{/* relay-patch: Relay invitations are passed on by copying them */}
-+						{relayOffers('invite_to_friends') && (<div className={selectorStyles.headerSearch} data-flx="invite.invite-modal.div">
++						{/* relay-patch: say it before inviting someone to a community that is not end-to-end encrypted */}
++						{relayChoosable && <RelayKindNotice guildId={guild.id} style={{marginTop: 12}} />}
+ 						<div className={selectorStyles.headerSearch} data-flx="invite.invite-modal.div">
  							<Input
  								value={searchQuery}
- 								onChange={(e) => setSearchQuery(e.target.value)}
-@@ -418,7 +433,7 @@ const InviteModalContent = observer(function InviteModalContent({
- 								className={selectorStyles.headerSearchInput}
- 								data-flx="invite.invite-modal.input.set-search-query"
- 							/>
--						</div>
-+						</div>)}
- 					</>
- 				)}
- 			</Modal.Header>
-@@ -433,7 +448,32 @@ const InviteModalContent = observer(function InviteModalContent({
- 						steps={INVITE_MODAL_VIEW_ORDER}
- 						data-flx="invite.invite-modal.stepped-carousel"
- 					>
--						{!showAdvanced ? (
-+						{!showAdvanced && !relayOffers('invite_to_friends') ? (
-+							// relay-patch: no friend list to send to; the link is copied below
-+							<div
-+								data-flx="invite.invite-modal.relay-copy-hint"
-+								className={styles.detailedView}
-+							>
-+								<RelayKindNotice guildId={guild.id} />
-+								<p className={styles.expirationText}>
-+									<Trans>Copy the invitation below and send it to your friend in any chat.</Trans>{' '}
-+									{relayInviteTerms(guild.id, relayApplied.uses, relayApplied.age)}
-+									{relayChoosable ? (
-+										<>
-+											{' '}
-+											<button
-+												type="button"
-+												onClick={() => setShowAdvanced(true)}
-+												className={styles.editLink}
-+												data-flx="invite.invite-modal.relay-edit-link"
-+											>
-+												<Trans>Edit invite link</Trans>
-+											</button>
-+										</>
-+									) : null}
-+								</p>
-+							</div>
-+						) : !showAdvanced ? (
- 							<RecipientList
- 								recipients={recipients}
- 								sendingTo={sendingTo}
-@@ -515,13 +555,13 @@ const InviteModalContent = observer(function InviteModalContent({
+@@ -515,13 +533,13 @@ const InviteModalContent = observer(function InviteModalContent({
  										data-flx="invite.invite-modal.input.set-max-uses.number"
  									/>
  								)}
@@ -162,7 +150,7 @@ index aa4f3c9..ecbe098 100644
  							</div>
  						)}
  					</SteppedCarousel>
-@@ -537,14 +577,15 @@ const InviteModalContent = observer(function InviteModalContent({
+@@ -537,14 +555,32 @@ const InviteModalContent = observer(function InviteModalContent({
  								<Trans>Or send an invite link to a friend:</Trans>
  							)
  						}
@@ -175,8 +163,25 @@ index aa4f3c9..ecbe098 100644
  						data-flx="invite.invite-modal.copy-link-section"
  					>
 -						{isUsingVanityUrl || maxAge === '0' ? (
-+						{/* relay-patch: Relay sets an invitation's lifetime and uses itself; no options to edit */}
-+						{relayInvite ? null : isUsingVanityUrl || maxAge === '0' ? (
++						{/* relay-patch: what the copied invitation allows; only an open community has options to edit */}
++						{relayInvite ? (
++							<p className={styles.expirationText} data-flx="invite.invite-modal.relay-terms">
++								{relayInviteTerms(guild.id, relayApplied.uses, relayApplied.age)}
++								{relayChoosable ? (
++									<>
++										{' '}
++										<button
++											type="button"
++											onClick={() => setShowAdvanced(true)}
++											className={styles.editLink}
++											data-flx="invite.invite-modal.relay-edit-link"
++										>
++											<Trans>Edit invite link</Trans>
++										</button>
++									</>
++								) : null}
++							</p>
++						) : isUsingVanityUrl || maxAge === '0' ? (
  							<p className={styles.expirationText} data-flx="invite.invite-modal.expiration-text">
  								<Trans>This invite link never expires.</Trans>{' '}
  								{!isUsingVanityUrl && (

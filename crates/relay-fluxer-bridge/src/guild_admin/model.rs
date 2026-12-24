@@ -88,9 +88,9 @@ pub fn properties(ids: &mut dyn Ids, view: &CommunityView, caps: &Capabilities) 
         "embed_splash": null,
         "splash_card_alignment": 0,
         "vanity_url_code": null,
-        // Relay has no single owner. An id that matches no member keeps
-        // Fluxer from giving anyone owner-only powers.
-        "owner_id": guild,
+        // An older server names no owner. An id that matches no member keeps
+        // Fluxer from giving anyone owner-only powers there.
+        "owner_id": b.owner_id.as_deref().map_or_else(|| guild.clone(), |owner| view.user_id(ids, owner)),
         "system_channel_id": system,
         "system_channel_flags": 0,
         "rules_channel_id": rules,

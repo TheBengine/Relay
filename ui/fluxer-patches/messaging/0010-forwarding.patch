@@ -1,0 +1,35 @@
+diff --git a/fluxer_app/src/features/app/components/dialogs/shared/UseForwardDestinations.ts b/fluxer_app/src/features/app/components/dialogs/shared/UseForwardDestinations.ts
+index 683113f..860b8a0 100644
+--- a/fluxer_app/src/features/app/components/dialogs/shared/UseForwardDestinations.ts
++++ b/fluxer_app/src/features/app/components/dialogs/shared/UseForwardDestinations.ts
+@@ -228,7 +228,8 @@ function resolveForwardMediaNeeds(
+ 		hasAgeRestrictedMedia:
+ 			attachments.some((attachment) => attachment.nsfw === true) || embeds.some(isAgeRestrictedEmbed),
+ 		hasAttachments: attachments.length > 0,
+-		hasEmbeds: embeds.length > 0,
++		// relay-patch: a preview is not sent, each community makes its own from the link
++		hasEmbeds: false,
+ 	});
+ }
+ 
+diff --git a/fluxer_app/src/features/messaging/components/modals/ForwardModal.tsx b/fluxer_app/src/features/messaging/components/modals/ForwardModal.tsx
+index 3b57d98..296072d 100644
+--- a/fluxer_app/src/features/messaging/components/modals/ForwardModal.tsx
++++ b/fluxer_app/src/features/messaging/components/modals/ForwardModal.tsx
+@@ -23,6 +23,7 @@ import {ExpressionPickerPopout} from '@app/features/expressions/components/popou
+ import {dropTrailingEmptyBlockquoteLines} from '@app/features/lexical/composer/blockquoteLines';
+ import {LexicalRichInput, type LexicalRichInputHandle} from '@app/features/lexical/composer/LexicalRichInput';
+ import * as MessageCommands from '@app/features/messaging/commands/MessageCommands';
++import {RelayForwardNotice} from '@app/relay/messaging/RelayForwardNotice'; // relay-patch
+ import {ForwardDestinationIcon} from '@app/features/messaging/components/modals/ForwardDestinationIcon';
+ import {ForwardMessagePreview} from '@app/features/messaging/components/modals/ForwardMessagePreview';
+ import modalStyles from '@app/features/messaging/components/modals/ForwardModal.module.css';
+@@ -467,6 +468,8 @@ export const ForwardModal = observer(
+ 					</div>
+ 				</Modal.Content>
+ 				<div className={modalStyles.footerSection} data-flx="messaging.forward-modal.div--8">
++					{/* relay-patch: say when an encrypted message would be readable for the people who run the other community */}
++					<RelayForwardNotice message={message} selected={selected} />
+ 					<ForwardMessagePreview
+ 						message={message}
+ 						mediaSelection={mediaSelection}
