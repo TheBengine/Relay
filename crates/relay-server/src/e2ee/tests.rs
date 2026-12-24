@@ -1363,6 +1363,25 @@ async fn people_in_a_room_may_begin_a_new_group_and_nobody_outside_it() {
     assert_eq!(context["group_id"], "second-group");
     assert_eq!(context["sequence"], 4);
     assert_eq!(append(&app, &admin, &first).await.0, StatusCode::CONFLICT, "an old repeat");
+    // Somebody banned loses the seat, and with it every way to begin again.
+    let (status, body) = request(
+        &app,
+        "PATCH",
+        &format!("/api/members/{}", member.user.id),
+        Some(&admin.token),
+        serde_json::json!({"status":"banned"}),
+    )
+    .await;
+    assert!(status.is_success(), "{body}");
+    let mut third = initial(target.clone(), "room-b", "third-group", None);
+    third.operation_id = "third-create".into();
+    third.expected_sequence = 4;
+    let (status, _) = append(&app, &member, &third).await;
+    assert!(matches!(status, StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN), "{status}");
+    let mut fourth = initial(target.clone(), "room-a", "fourth-group", Some("room-b"));
+    fourth.operation_id = "fourth-create".into();
+    fourth.expected_sequence = 4;
+    assert_eq!(append(&app, &admin, &fourth).await.0, StatusCode::FORBIDDEN, "nor let in");
 }
 
 async fn append(
