@@ -63,3 +63,4 @@ the reply mention preference across a reload.
 | Groups of friends load and send (PR 97), typing and reactions in encrypted chats | in the bridge, nothing to do in the window |
 | `RelayCallNotices.ts`: whoever rings hears that nobody answered, also before their first call (PR 113) | slot `START_CALL_NOTICES` |
 | Channels never read on this PC are marked as read (PR 116), the window waits for this PC's own server (PR 115) | in the bridge |
+| Letters typed at once in the quick switcher and when editing, one page load at a start (PR 118) | the letters were repaired here first; the page load is in Relay itself |
