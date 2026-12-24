@@ -9,6 +9,8 @@ const lines = f => fs.readFileSync(f, 'utf8')
 	.replace(/<head[\s\S]*?<\/head>/i, '').replace(/<(script|style|noscript)\b[\s\S]*?<\/\1>/gi, '').replace(/<div[^>]*id="fluxer-boot-end"[^>]*><\/div>/g, '')
 	// The picture of somebody without one follows from their id, and ids are new on every start.
 	.replace(/<img[^>]*data-flx="ui\.base-avatar\.image"[^>]*>/g, m => m.replace(/src="\/assets\/[0-9a-f]+\.png"/, 'src="DEFAULT"'))
+	// Empty places the present window keeps for a call and for suggestions; ours makes them when there is something in them.
+	.replace(/<div[^>]*data-incoming-call-portal="true"[^>]*><\/div>/g, '').replace(/<div aria-hidden="true"[^>]*>(<div[^>]*>)?<div[^>]*aria-label="Typeahead menu"[^>]*><\/div>(<\/div>)?<\/div>/g, '')
 	// What the present window fetches ahead, and the names two libraries make for the same thing.
 	.replace(/<link\b[^>]*rel="preload"[^>]*>/g, '')
 	.replace(/_r_[0-9a-z]+_/g, '_r_').replace(/ style=\"\"/g, '').replace(/«r[0-9a-z]+»/g, '_r_').replace(/react-aria[-:\w]*/g, 'react-aria').replace(/\b(base-ui|floating-ui|radix)-[\w:-]*/g, '$1').replace(/ id="base-ui"/g, ' id="_r_"').replace(/:r[0-9a-z]+:/g, '_r_')

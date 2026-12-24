@@ -2,7 +2,7 @@
 // From fluxer_app/src/features/channel/components/textarea/TextareaPlusMenu.tsx
 
 use base::{texts, tr};
-use icons::{MicrophoneIcon, PaperclipIcon, ThreadChannelIcon, UploadSimpleIcon};
+use icons::{ChartBarHorizontalIcon, MicrophoneIcon, PaperclipIcon, ThreadChannelIcon, UploadSimpleIcon};
 use state::input::keybind_commands::KeybindCommand;
 use state::input_keybind;
 use ui::action_menu::{CheckboxItem, MenuGroup, MenuItem, SubMenu};
@@ -45,6 +45,7 @@ pub fn TextareaPlusMenu(
     on_upload_as_file: Callback,
     on_send_voice_message: Option<Callback>,
     on_create_thread: Option<Callback>,
+    on_create_poll: Option<Callback>,
 ) -> Node {
     let upload_hint = if !can_send_messages {
         Some(tr!(texts::CANNOT_SEND_MESSAGES_IN_CHANNEL))
@@ -76,6 +77,14 @@ pub fn TextareaPlusMenu(
                 <MenuItem icon={jsx! { <ThreadChannelIcon size={rem_from_px(20)} /> }} onClick={create}
                     data-flx="channel.textarea.textarea-plus-menu.menu-item.create-thread">
                     {tr!("Create thread")}
+                </MenuItem>
+            })}
+            {on_create_poll.map(|create| jsx! {
+                <MenuItem icon={jsx! { <ChartBarHorizontalIcon weight="fill" data-flx="channel.textarea.textarea-plus-menu.chart-bar-horizontal-icon" /> }}
+                    onClick={create} disabled={!can_send_messages}
+                    hint={(!can_send_messages).then(|| tr!(texts::CANNOT_SEND_MESSAGES_IN_CHANNEL)).map_or(Node::Empty, IntoNode::into_node)}
+                    data-flx="channel.textarea.textarea-plus-menu.menu-item.create-poll">
+                    {tr!(texts::CREATE_POLL)}
                 </MenuItem>
             })}
             {on_send_voice_message.map(|send| jsx! {
