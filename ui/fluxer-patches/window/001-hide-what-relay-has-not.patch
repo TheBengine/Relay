@@ -217,7 +217,7 @@ index 8577252..f9e99c1 100644
  				utilityActions.push({
  					id: messageActionMenuItemIds.debugMessage,
 diff --git a/fluxer_app/src/features/channel/components/MessageActionUtils.tsx b/fluxer_app/src/features/channel/components/MessageActionUtils.tsx
-index 6bf6318..3e5791c 100644
+index 6bf6318..d62a1a2 100644
 --- a/fluxer_app/src/features/channel/components/MessageActionUtils.tsx
 +++ b/fluxer_app/src/features/channel/components/MessageActionUtils.tsx
 @@ -1,5 +1,6 @@
@@ -236,22 +236,18 @@ index 6bf6318..3e5791c 100644
  	if (!message?.isCurrentUserAuthor()) return false;
  	const channel = Channels.getChannel(message.channelId);
  	const guild = channel?.guildId ? Guilds.getGuild(channel.guildId) : null;
-@@ -238,17 +241,21 @@ function getMessagePermissionsForChannel(message: Message, channel: Channel): Me
+@@ -238,7 +241,9 @@ function getMessagePermissionsForChannel(message: Message, channel: Channel): Me
  		!sendMessageDisabled &&
  		(message.isCurrentUserAuthor() ||
  			(isDM ? false : Permission.can(Permissions.MANAGE_MESSAGES, {channelId: message.channelId})));
 -	const canDeleteAttachment = !interactionsBlocked && !sendMessageDisabled && message.isCurrentUserAuthor();
-+	// relay-patch: Relay has no single-file delete, forwarding, publishing or hidden link previews
++	// relay-patch: Relay has no single-file delete, publishing or hidden link previews
 +	const canDeleteAttachment =
 +		relayOffers('delete_attachment') && !interactionsBlocked && !sendMessageDisabled && message.isCurrentUserAuthor();
  	const canPinMessage =
  		!interactionsBlocked &&
  		!sendMessageDisabled &&
- 		(isDM ? true : Permission.can(Permissions.PIN_MESSAGES, {channelId: message.channelId}));
- 	const canForwardMessage =
-+		relayOffers('forward') &&
- 		!interactionsBlocked &&
- 		!sendMessageDisabled &&
+@@ -249,6 +254,7 @@ function getMessagePermissionsForChannel(message: Message, channel: Channel): Me
  		guild?.visiting !== true &&
  		canForwardMessageFromChannel(message, channel, isDM);
  	const canCrosspostMessage =
@@ -259,7 +255,7 @@ index 6bf6318..3e5791c 100644
  		!interactionsBlocked &&
  		!sendMessageDisabled &&
  		!isDM &&
-@@ -262,6 +269,7 @@ function getMessagePermissionsForChannel(message: Message, channel: Channel): Me
+@@ -262,6 +268,7 @@ function getMessagePermissionsForChannel(message: Message, channel: Channel): Me
  		Permission.can(Permissions.SEND_MESSAGES, {channelId: message.channelId}) &&
  		(message.isCurrentUserAuthor() || Permission.can(Permissions.MANAGE_MESSAGES, {channelId: message.channelId}));
  	const canSuppressEmbeds =
@@ -267,7 +263,7 @@ index 6bf6318..3e5791c 100644
  		!interactionsBlocked &&
  		!sendMessageDisabled &&
  		message.isUserMessage() &&
-@@ -681,7 +689,8 @@ export function requestMarkMessageUnread(message: Message): void {
+@@ -681,7 +688,8 @@ export function requestMarkMessageUnread(message: Message): void {
  }
  
  export function requestCopyMessageLink(message: Message, i18n: I18n, sourceChannel?: Channel | null): void {
@@ -1054,7 +1050,7 @@ index abd5a80..e4b1239 100644
  						description={i18n._(DELETE_MY_MESSAGES_DESCRIPTION_DESCRIPTOR)}
  						value={deleteMessages}
 diff --git a/fluxer_app/src/features/guild/components/modals/guild_tabs/guild_overview_tab/index.tsx b/fluxer_app/src/features/guild/components/modals/guild_tabs/guild_overview_tab/index.tsx
-index 26561c5..109a62c 100644
+index a7c3c00..15cdf0b 100644
 --- a/fluxer_app/src/features/guild/components/modals/guild_tabs/guild_overview_tab/index.tsx
 +++ b/fluxer_app/src/features/guild/components/modals/guild_tabs/guild_overview_tab/index.tsx
 @@ -151,12 +151,15 @@ const GuildOverviewTab: React.FC<{guildId: string}> = observer(({guildId}) => {
@@ -1211,10 +1207,10 @@ index 79da571..c55ef79 100644
  				onReply={!sourcePost && permissions?.canSendMessages ? handleReply : undefined}
  				onForward={canForwardCurrentMedia ? handleForward : undefined}
 diff --git a/fluxer_app/src/features/messaging/state/MessageQueue.tsx b/fluxer_app/src/features/messaging/state/MessageQueue.tsx
-index 1493690..2d6c620 100644
+index cf8fe7d..7b62023 100644
 --- a/fluxer_app/src/features/messaging/state/MessageQueue.tsx
 +++ b/fluxer_app/src/features/messaging/state/MessageQueue.tsx
-@@ -1215,10 +1215,14 @@ class MessageQueue extends Queue<MessageQueuePayload, RestResponse<Message> | un
+@@ -1242,10 +1242,14 @@ class MessageQueue extends Queue<MessageQueuePayload, RestResponse<Message> | un
  				modal(() => <FileSizeTooLargeModal data-flx="messaging.message-queue.file-size-too-large-modal" />),
  			);
  		} else if (!isAbortError(error)) {
@@ -2619,10 +2615,10 @@ index abb8b22..21466f6 100644
  });
  export const CallNotRingableModal = observer(() => {
 diff --git a/fluxer_app/src/features/voice/components/voice_connection_status/VoiceConnectionStatusInner.tsx b/fluxer_app/src/features/voice/components/voice_connection_status/VoiceConnectionStatusInner.tsx
-index d1d2acd..28fb744 100644
+index 1bbb983..430fc3f 100644
 --- a/fluxer_app/src/features/voice/components/voice_connection_status/VoiceConnectionStatusInner.tsx
 +++ b/fluxer_app/src/features/voice/components/voice_connection_status/VoiceConnectionStatusInner.tsx
-@@ -85,10 +85,6 @@ const SHOW_CALL_AVATARS_DESCRIPTOR = msg({
+@@ -92,10 +92,6 @@ const SHOW_CALL_AVATARS_DESCRIPTOR = msg({
  	message: 'Show call avatars',
  	comment: 'Developer voice status menu option for displaying participant avatars.',
  });
@@ -2633,7 +2629,7 @@ index d1d2acd..28fb744 100644
  const PING_MS_DESCRIPTOR = msg({
  	message: 'Ping: {currentLatency}ms',
  	comment: 'Compact latency badge on the voice control bar. {currentLatency} is an integer millisecond count.',
-@@ -175,20 +171,10 @@ const ResolvedVoiceConnectionStatusInner = observer(function ResolvedVoiceConnec
+@@ -182,20 +178,10 @@ const ResolvedVoiceConnectionStatusInner = observer(function ResolvedVoiceConnec
  					>
  						{i18n._(SHOW_CALL_AVATARS_DESCRIPTOR)}
  					</CheckboxItem>

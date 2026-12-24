@@ -364,6 +364,9 @@ async fn complete(
                 params![provider.issuer.as_str(), handle],
                 |r| r.get(0),
             )?;
+            if first && !state.0.config.people {
+                ownership::set(&tx, &user.id)?;
+            }
             if handle_taken {
                 return Err(ApiError::new(
                     StatusCode::CONFLICT,

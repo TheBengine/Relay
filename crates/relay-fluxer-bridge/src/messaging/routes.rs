@@ -86,6 +86,16 @@ pub struct UploadSlot {
     pub content_type: String,
 }
 
+/// What of a message is forwarded.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ForwardPart {
+    Whole,
+    /// Only these files (Relay attachment ids), without the text.
+    Files(Vec<String>),
+    /// Only the link its preview or GIF is made from.
+    Link,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Plan {
     /// Answer at once.
@@ -110,6 +120,14 @@ pub enum Plan {
         /// A file of the saved-media folder sent with the message
         /// (`favorite_meme_id`); the wiring uploads it first.
         saved: Option<String>,
+    },
+    /// A copy of another message, with its files, in this conversation.
+    Forward {
+        conversation: Conversation,
+        source: Conversation,
+        message_id: String,
+        part: ForwardPart,
+        nonce: String,
     },
     Edit {
         conversation: Conversation,
@@ -832,6 +850,10 @@ fn send(
         .and_then(Value::as_str)
         .unwrap_or_default()
         .to_owned();
+    // Fluxer's reference type 1 is a forward; a reply is 0 or left out.
+    if body.pointer("/message_reference/type").and_then(Value::as_u64) == Some(1) {
+        return forward(body, ids, directory, conversation, nonce);
+    }
     let reply_to = match body
         .pointer("/message_reference/message_id")
         .and_then(Value::as_str)
@@ -891,6 +913,50 @@ fn send(
         nonce,
         uploads,
         saved,
+    }
+}
+
+fn forward(
+    body: &Value,
+    ids: &dyn Ids,
+    directory: &dyn Directory,
+    target: Conversation,
+    nonce: String,
+) -> Plan {
+    let reference = &body["message_reference"];
+    let text = |key: &str| reference.get(key).and_then(Value::as_str);
+    let source = text("channel_id").and_then(|id| conversation(ids, directory, id));
+    let Some(source) = source else {
+        return Plan::Now(unknown_channel());
+    };
+    let Some(message_id) = text("message_id").and_then(|id| message(ids, &source, id)) else {
+        return Plan::Now(unknown_message());
+    };
+    let list = |key: &str| reference.get(key).and_then(Value::as_array);
+    let part = if let Some(files) = list("attachment_ids") {
+        let files = files
+            .iter()
+            .map(|id| {
+                let key = ids.relay_id(Kind::Attachment, id.as_str()?)?;
+                let (server, id) = key.split_once('/')?;
+                (server == source.server_id).then(|| id.to_owned())
+            })
+            .collect::<Option<Vec<_>>>();
+        match files {
+            Some(files) if !files.is_empty() => ForwardPart::Files(files),
+            _ => return Plan::Now(invalid("message_reference", "That file is not in the message.")),
+        }
+    } else if list("embed_indices").is_some() {
+        ForwardPart::Link
+    } else {
+        ForwardPart::Whole
+    };
+    Plan::Forward {
+        conversation: target,
+        source,
+        message_id,
+        part,
+        nonce,
     }
 }
 

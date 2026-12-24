@@ -581,6 +581,9 @@ pub struct Bootstrap {
     pub voice_members: Vec<VoiceMember>,
     #[serde(default)]
     pub server_id: String,
+    /// The administrator who owns the community; absent from older servers.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owner_id: Option<String>,
     /// Runtime generation, distinct from the durable community identity.
     #[serde(default)]
     pub instance_id: String,

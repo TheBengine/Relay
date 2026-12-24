@@ -1041,3 +1041,31 @@ fn thread_settings_lists_and_follows() {
         404
     );
 }
+
+#[test]
+fn a_forward_names_the_original_and_what_of_it_is_sent() {
+    let mut f = fixture();
+    let file = Ids::snowflake(&mut f.ids, Kind::Attachment, "srv/a1", 1);
+    let path = format!("/channels/{}/messages", f.dm);
+    let forward = |f: &mut Fixture, extra: Value| {
+        let mut reference = json!({"message_id": f.message, "channel_id": f.channel, "type": 1});
+        for (key, value) in extra.as_object().unwrap() {
+            reference[key] = value.clone();
+        }
+        let body = json!({"content": "", "nonce": "n", "message_reference": reference});
+        plan(&mut f.ids, "POST", &path, body)
+    };
+    let Plan::Forward { conversation, source, message_id, part, nonce } = forward(&mut f, json!({}))
+    else {
+        panic!("forward");
+    };
+    assert_eq!(conversation.fluxer_id, f.dm);
+    assert_eq!(source, general(&f));
+    assert_eq!((message_id.as_str(), nonce.as_str()), ("m1", "n"));
+    assert_eq!(part, ForwardPart::Whole);
+    let one = forward(&mut f, json!({"attachment_ids": [file]}));
+    assert!(matches!(one, Plan::Forward { part: ForwardPart::Files(ids), .. } if ids == ["a1"]));
+    let link = forward(&mut f, json!({"embed_indices": [0]}));
+    assert!(matches!(link, Plan::Forward { part: ForwardPart::Link, .. }));
+    assert_eq!(status(forward(&mut f, json!({"message_id": "424242"}))), 404);
+}

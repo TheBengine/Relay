@@ -37,7 +37,7 @@ The bridge shows each connected community as one Fluxer guild.
 | `id` | snowflake of the community's `server_id` | `world::Scope::guild_id` (key: the server id alone) |
 | `name` | `bootstrap.server_presentation.name`, else `server_name` | |
 | `icon`, `banner` | asset `server_icon` / `server_banner` named `community` (`bootstrap.assets`) | value = `"v<version>"`; the media route serves `/api/assets/<kind>/community` |
-| `owner_id` | the guild's own id (matches no member) | Relay has no single owner; every admin gets ADMINISTRATOR. Owner-only Fluxer actions (delete guild, transfer ownership) are Missing anyway |
+| `owner_id` | `Bootstrap.owner_id`; from an older server the guild's own id (matches no member) | The owner is an administrator whom nobody else can demote or remove. Every admin gets ADMINISTRATOR, the owner no more than that: `Guild.isOwner` is false in Relay (`011-owner`), so Fluxer's owner-only actions (delete guild, no leaving) stay away. The crown and the transfer look at `ownerId` |
 | `system_channel_id` | `server_presentation.system_channel_id` | |
 | `rules_channel_id` | `server_presentation.welcome_channel_id` | closest Relay match: the welcome channel |
 | `features` | see §2 | |
@@ -111,7 +111,7 @@ Fluxer method + path | Fluxer caller | Relay side
 `POST /guilds/{g}/delete` | GuildCommands.remove | Missing as a REST call. Deleting a community = stopping hosting and deleting its data, owned by "Build new UI for Relay-only features" (hosting page). Answer 403.
 `DELETE /users/@me/guilds/{g}` | GuildCommands.leave | `Command::ForgetCommunity { url }`: leaves on this PC only. Relay's server has no self-leave route; membership stays until an admin removes the person. The leave dialog must say so (relay-patch). `delete_messages` query: Missing.
 `POST /users/@me/guilds/{g}/messages/bulk-delete-mine` | GuildCommands.bulkDeleteMyMessages | Missing.
-`POST /guilds/{g}/transfer-ownership` | GuildCommands.transferOwnership | Missing (no owner in Relay; make someone admin instead).
+`POST /guilds/{g}/transfer-ownership` | GuildCommands.transferOwnership | `POST /api/community/owner {user_id}`. Only the owner may; the new owner becomes administrator, the old one stays one, and nobody is signed out. Who hosts does not change (`relay-server/src/ownership.rs`).
 `GET/PATCH /guilds/{g}/vanity-url` | Overview tab | Missing.
 `GET/POST/PATCH/DELETE /guilds/{g}/discovery`, `/discovery/*` | Discovery | Missing (Relay has no public directory).
 `PUT /guilds/{g}/self-assignable-roles` | Roles tab | Missing.
@@ -270,7 +270,7 @@ edits or by leaving the permission/feature that gates it off.
   visits, splash and invite splash images, AFK channel and timeout, verification
   level, MFA requirement, NSFW and content warnings, explicit content filter,
   guild feature toggles, custom badges.
-- Transfer ownership, delete server from the client (Relay: stop hosting, on
+- Delete server from the client (Relay: stop hosting, on
   the hosting page), "delete my messages" when leaving, bulk delete my messages.
 - Role icons, role emoji, hoisted roles and hoist order, mentionable roles,
   self-assignable roles.
@@ -380,8 +380,8 @@ my messages" and "Pause invites", Delete on the built-in roles.
   The Rust test `page_admin_permissions_match_expand` keeps the TypeScript
   list equal to `perms::expand(PERMISSION_ALL)`.
 - `002-settings-screens`: hides the Moderation tab, AFK, guild visits, the
-  notification default, channel name style, owner crown and ownership
-  transfer, "hide join messages", role icon and role display options, "pause
+  notification default, channel name style, the owner crown switch,
+  "hide join messages", role icon and role display options, "pause
   invites", the "Message history threshold" button; Relay's built-in
   Moderator and Administrator roles are locked.
 - `003-community-menus`: no "Delete my messages" or "Report community".
@@ -391,9 +391,18 @@ my messages" and "Pause invites", Delete on the built-in roles.
   in one line what a ban does. The invite window shows "Relay invitation
   link" instead of the secret link, copies it through
   `window.__relayHost.call('guild_admin.copyInvite', {handle})` (the link is
-  read on the Rust side and goes straight to the clipboard), drops the friend
-  search (Relay can't send an invitation to a friend) and hides expiry and
-  "Edit invite link".
+  read on the Rust side and goes straight to the clipboard), and
+  hides expiry and "Edit invite link". "Invite" beside a friend posts
+  `/guilds/{g}/relay-invite {channel_id}` (`RelaySendInvite.ts`): Rust makes a
+  new invitation for that friend and sends it in the direct conversation. An
+  encrypted community's invitation carries the proof that vouches for the
+  friend's device, so it is only sent in an end-to-end encrypted conversation;
+  otherwise the window says to copy it instead. Groups are not offered. `012-invitations-to-friends`: "Invite to community" in a person's
+  menu does the same (it used to send a link that leads nowhere), and a click on
+  an invitation in a message opens Relay's join screen
+  (`guild_admin.openInvitation`) instead of the browser.
+- `011-owner`: Relay's owner passes the same checks as other administrators and
+  gets a crown; the transfer window says what a transfer means in Relay.
 - `005-channel-windows`: "Create channel" offers Text, Voice and
   Announcement only (no Link or Media channels); channel settings hide the
   voice section (bitrate, user limit, region), the safety section (age
@@ -427,8 +436,8 @@ Everything below was tried in headless Chromium against a real
   notice at the top of Overview and in the invite window.
 - **Leave** (`007`): "Remove from this PC" in the menus and the dialog, with
   Relay's own words; it calls the Relay-only area's `remove_community`.
-- **Invites** (`004`): the window keeps only the text it needs (no friend
-  list, no empty space). Encrypted: "works once, for one person, for 24
+- **Invites** (`004`): friends are listed and invited one by one; the link can
+  still be copied. Encrypted: "works once, for one person, for 24
   hours" and no options. Open: "Edit invite link" offers expiry (30 minutes
   to 7 days) and uses (1 to 100); the bridge sends them with the new
   `Command::InviteWith`. "Never" and "No limit" are not offered; the bridge
