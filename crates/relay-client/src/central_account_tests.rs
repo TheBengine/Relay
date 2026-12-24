@@ -373,6 +373,8 @@ struct Authorization {
     fail_rotated_key_reads: usize,
     key_reads: usize,
     short_first_refresh: bool,
+    /// How far the service's clock is from this PC's, for so many refreshes.
+    clock_off: (i64, usize),
 }
 
 struct Fixture {
@@ -458,14 +460,20 @@ fn issuer_response(service: &Provider, shared: &Mutex<Authorization>, path: &str
             status = "503 Service Unavailable";
             json!({"error":"temporarily_unavailable"})
         } else {
+            let mut identity = claims(
+                &service,
+                &state.nonce,
+                "stable-subject-a",
+                "alice_shared",
+                if state.refreshes == 0 || (state.refreshes == 1 && state.short_first_refresh) { 31 } else { 300 },
+            );
+            if state.refreshes <= state.clock_off.1 {
+                let off = chrono::Duration::seconds(state.clock_off.0);
+                let (issued, expires) = (identity.issue_time() + off, identity.expiration() + off);
+                identity = identity.set_issue_time(issued).set_expiration(expires);
+            }
             let mut tokens = token_json(
-                claims(
-                    &service,
-                    &state.nonce,
-                    "stable-subject-a",
-                    "alice_shared",
-                    if state.refreshes == 0 || (state.refreshes == 1 && state.short_first_refresh) { 31 } else { 300 },
-                ),
+                identity,
                 if state.rotate_signing_on_refresh && state.refreshes > 0 { &rotated_signing } else { &signing },
             );
             if params["grant_type"] == "refresh_token" && state.rotate {
@@ -1075,6 +1083,54 @@ fn signing_key_rotation_rechecks_same_response_and_keeps_login_during_discovery_
         assert_eq!(state.key_reads, 2 + usize::from(unavailable) + usize::from(near_expiry));
         assert_eq!(state.exchanges, 0, "No browser sign-in");
     }
+}
+
+#[test]
+fn a_wrong_clock_on_this_pc_keeps_the_saved_sign_in_and_goes_on_once_it_is_right() {
+    let _guard = PERSISTENCE_TEST_LOCK.lock().unwrap_or_else(|held| held.into_inner());
+    // This PC an hour behind, an hour ahead, and ahead by nearly an identity's life.
+    for service_is_ahead_by in [3600, -3600, -280] {
+        wait_account_workers();
+        let fixture = Fixture::new();
+        {
+            let mut state = fixture.state.lock().unwrap();
+            state.rotate = true;
+            state.clock_off = (service_is_ahead_by, 2);
+        }
+        let store = Arc::new(MemorySessionStore::default());
+        *store.saved.lock().unwrap() = Some(saved_fixture(&fixture));
+        let mut controller = remembered_controller(fixture.provider.clone(), store.clone());
+        assert!(controller.resume(egui::Context::default(), true));
+        let deadline = Instant::now() + Duration::from_secs(3);
+        while controller.warning.is_none() {
+            assert!(controller.poll().is_none());
+            assert_eq!(controller.error, None);
+            assert!(Instant::now() < deadline);
+            thread::sleep(Duration::from_millis(10));
+        }
+        assert_eq!(controller.warning, Some(CLOCK_WARNING));
+        assert!(controller.resuming() && controller.account.is_none());
+        assert_eq!(store.saved.lock().unwrap().as_ref().unwrap().refresh_token, "owned-rotated-refresh-1");
+        restored_account(&mut controller);
+        assert!(controller.warning.is_none());
+        assert_eq!(store.saved.lock().unwrap().as_ref().unwrap().refresh_token, "owned-rotated-refresh-3");
+    }
+}
+
+#[test]
+fn a_wrong_clock_does_not_let_another_account_or_nonce_through() {
+    let provider = provider("https://accounts.example.test/realm");
+    let signing = key(18);
+    let verifier = |key: &CoreEdDsaPrivateSigningKey| CoreIdTokenVerifier::new_public_client(ClientId::new(provider.client_id.clone()),
+        IssuerUrl::new(provider.issuer.to_string()).unwrap(), JsonWebKeySet::new(vec![key.as_verification_key()]));
+    let issued = chrono::Utc::now() - chrono::Duration::hours(1);
+    let signed = claims(&provider, "owned-nonce", "owned-subject", "alice_shared", 0)
+        .set_issue_time(issued).set_expiration(issued + chrono::Duration::seconds(300));
+    let tokens = serde_json::from_value(token_json(signed, &signing)).unwrap();
+    let check = |key: &CoreEdDsaPrivateSigningKey, nonce: &str| checked_account_when_issued(&tokens, &verifier(key), &Nonce::new(nonce.into()), &provider);
+    assert_eq!(check(&signing, "owned-nonce").unwrap().subject, "owned-subject");
+    assert!(check(&signing, "wrong").is_err());
+    assert!(check(&key(17), "owned-nonce").is_err());
 }
 
 #[test]

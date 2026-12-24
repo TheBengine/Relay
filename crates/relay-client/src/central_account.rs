@@ -1,5 +1,6 @@
 //! Optional app-wide OIDC account. Community logins and chat keys are independent.
 //! Credentials remain in the identity page; remembered refresh tokens use the OS vault.
+use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use eframe::egui;
 use openidconnect::{
     core::{
@@ -532,6 +533,27 @@ fn checked_account_at(
     })
 }
 
+/// Checks everything but this PC's clock: the identity as it was the moment the
+/// service issued it. For keeping a saved sign-in only, never for showing or
+/// handing out an account.
+fn checked_account_when_issued(
+    tokens: &CoreTokenResponse,
+    verifier: &CoreIdTokenVerifier<'_>,
+    nonce: &Nonce,
+    provider: &Provider,
+) -> Result<Account> {
+    let invalid = "The account service returned an invalid identity. Sign in again.";
+    // Read before the signature is checked; the check below then covers it.
+    let issued = tokens
+        .id_token()
+        .and_then(|id| URL_SAFE_NO_PAD.decode(id.to_string().split('.').nth(1)?).ok())
+        .and_then(|claims| serde_json::from_slice::<serde_json::Value>(&claims).ok())
+        .and_then(|claims| claims["iat"].as_f64())
+        .and_then(|at| chrono::DateTime::from_timestamp(at as i64, 0))
+        .ok_or(invalid)?;
+    checked_account_at(tokens, verifier, nonce, provider, true, issued)
+}
+
 type SavedSession = crate::credential_vault::CentralSession;
 /// The account service ended the sign-in. Friends and communities have logins
 /// of their own and stay open.
@@ -539,6 +561,7 @@ pub const SESSION_ENDED: &str = "Your Relay account session ended. Sign in again
 const SAVE_WARNING: &str =
     "Relay could not remember your account on this PC. You can stay signed in for this session.";
 const RETRY_WARNING: &str = "Reconnecting to your Relay account. Your saved sign-in is kept; you do not need to enter your password again.";
+const CLOCK_WARNING: &str = "The clock on this PC does not match your Relay account service. Set the time in Windows, and Relay signs you in by itself. Your saved sign-in is kept.";
 trait SessionStore: Send + Sync {
     fn load(&self) -> Result<Option<SavedSession>>;
     fn save(&self, saved: &SavedSession) -> Result<()>;
@@ -1206,8 +1229,12 @@ fn refresh_session(
                 }
             }
         }
-        let next = match identity {
-            Ok(next) if next.subject == saved.subject && next.expires_at > received_at.timestamp().max(0) as u64 + 30 => next,
+        // A wrong clock on this PC makes a good identity look expired or issued
+        // in the future. The service has just accepted the sign-in, so that must
+        // not delete it.
+        let in_time = identity.as_ref().is_ok_and(|next| next.expires_at > received_at.timestamp().max(0) as u64 + 30);
+        let next = match identity.or_else(|_| checked_account_when_issued(&refreshed, &client.id_token_verifier(), &nonce, &http.provider)) {
+            Ok(next) if next.subject == saved.subject => next,
             _ => {
                 if let Some(persistence) = &persistence {
                     persistence.reject(&cancel)?;
@@ -1228,6 +1255,16 @@ fn refresh_session(
             .as_ref()
             .and_then(|p| p.update(saved.clone(), &cancel).err()
                 .or_else(|| (saved.short_lived && p.state.lock().is_ok_and(|s| s.enabled)).then_some(SHORT_LOGIN_WARNING)));
+        if !in_time {
+            // The rotated credential is saved above; ask again until the clock is right.
+            let _ = events.try_send(Event::Warning(Some(CLOCK_WARNING)));
+            account = None;
+            if !retry_pause(&cancel, attempt) {
+                return Ok(());
+            }
+            attempt = attempt.saturating_add(1);
+            continue;
+        }
         if warning.is_some() || attempt > 0 || persistence.is_some() {
             let _ = events.try_send(Event::Warning(warning));
         }
