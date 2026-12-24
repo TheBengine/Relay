@@ -535,6 +535,8 @@ commit's message (`.github/workflows/rust-window-random.yml`, outside this folde
 Hooks: a debug build says once which component calls fewer, more or other hooks than when first drawn, and from which line.
 Random texts (`base::random_text::survives`, `RANDOM_TEXTS=<n>` for more) go through message text, message field, search, quick CSS, files and state.
 Choices and differences:
+- `State::set` and `Ref::set` do nothing when the component is long gone (as in React); reading still stops the window, and a debug build then names where the hook stood.
+- The pictures of `compare/screens.js` cannot be decoded, so copying one to the clipboard fails in both windows.
 - A command chosen inside a word makes Lexical join texts in a state that is already shown; ours leaves them as they are. The field reads the same.
 - The present window stops with "React error #185" when its profile fields are filled without any pause between keys (0 ms; not at 20 ms). Ours does not.
 

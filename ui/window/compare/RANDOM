@@ -1,2 +1,2 @@
 # <first seed> <how many> <minutes each> [letters]; read by .github/workflows/rust-window-random.yml
-401 16 25
+501 16 25

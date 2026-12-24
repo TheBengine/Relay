@@ -432,7 +432,9 @@ fn run_nested(editor: &Editor, mut skip_transforms: bool) -> bool {
         };
         let (f, options) = next;
         skip_transforms |= options.skip_transforms;
-        match editor.pending() {
+        // An update before this one may have begun a state of its own, when the field was read in between.
+        let is_open = |pending: &State| ACTIVE.with_borrow(|active| active.state.as_ref() == Some(pending));
+        match editor.pending().filter(is_open) {
             Some(pending) => {
                 if options.discrete {
                     pending.0.flush_sync.set(true);

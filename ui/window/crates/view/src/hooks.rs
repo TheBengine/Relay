@@ -116,6 +116,7 @@ impl<T> PartialEq for State<T> {
     }
 }
 
+// Writing is also for answers that come long after the component is gone: they do nothing, as in React.
 impl<T: 'static> State<T> {
     /// State that belongs to no component and is never freed.
     pub fn new(value: T) -> Self {
@@ -135,14 +136,26 @@ impl<T: 'static> State<T> {
     where
         T: PartialEq,
     {
-        self.0.value().set(value)
+        if let Some(state) = self.0.if_there() {
+            state.set(value);
+        }
     }
     /// For values that cannot be compared: renders again every time.
     pub fn set_always(self, value: T) {
-        self.0.value().set_always(value)
+        if let Some(state) = self.0.if_there() {
+            state.set_always(value);
+        }
     }
     pub fn update(self, f: impl FnOnce(&mut T)) {
-        self.0.value().update(f);
+        if let Some(state) = self.0.if_there() {
+            state.update(f);
+        }
+    }
+}
+#[cfg(test)]
+impl<T> State<T> {
+    pub(crate) fn id(&self) -> u64 {
+        self.0.id()
     }
 }
 impl State<bool> {
@@ -164,6 +177,8 @@ fn use_handle<T: 'static>(init: impl FnOnce() -> T) -> Handle<T> {
         None => {
             // `init` may use anything except hooks.
             let handle = Handle::new(init());
+            #[cfg(debug_assertions)]
+            crate::handle::note_owner(handle.id(), std::panic::Location::caller());
             remember_handle(handle.id(), TypeId::of::<T>());
             handle
         }
@@ -272,7 +287,7 @@ impl<T: 'static> Ref<T> {
         self.0.value().borrow().clone()
     }
     pub fn set(self, value: T) {
-        let old = self.0.value().replace(value);
+        let old = self.0.if_there().map(|place| place.replace(value));
         drop(old);
     }
     pub fn replace(self, value: T) -> T {
