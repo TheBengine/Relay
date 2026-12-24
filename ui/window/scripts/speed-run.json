@@ -1,39 +1,35 @@
 {
- "about": "Relay with the busy loop repaired (PR 110); the size of the program before (e6c0102c) and after (41372195); the newest window",
+ "about": "The very first start: the page as it was, the grey card before the style sheet, and the program packed on the way too",
  "builds": [
   {
-   "name": "before",
-   "commit": "e6c0102c451cfc2c9f5a665fa452ffe1442a9d74"
+   "name": "was",
+   "commit": "02779bd443dde8c239688cd8a791c985e33cc83e"
   },
   {
-   "name": "smaller",
-   "commit": "4137219529481780d0e7a3d54687ce7c2710b9e3"
+   "name": "card",
+   "commit": "7d9d6517786cc6dd4327425e7e408a5d4a015401"
   },
   {
-   "name": "newest",
-   "commit": "58ef0e87ebbe094bb4d40c3238bf26e0a9d26081"
+   "name": "packed",
+   "commit": "0199db45e52de350d9682c5595f943c68d82badc"
   }
  ],
  "measure": [
   {
-   "relay": "2.1.1",
-   "window": "present"
-  },
-  {
    "relay": "main",
    "window": "present"
   },
   {
    "relay": "main",
-   "window": "before"
+   "window": "was"
   },
   {
    "relay": "main",
-   "window": "smaller"
+   "window": "card"
   },
   {
    "relay": "main",
-   "window": "newest"
+   "window": "packed"
   }
  ]
 }
