@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// From fluxer_app/src/features/voice/components/{StreamFocusHeaderInfo.tsx, CompactVoiceCallStreamHeaderInfo.tsx}; the size and
-// speed of the picture never show, because Relay's engine does not name them here
+// From fluxer_app/src/features/voice/components/{StreamFocusHeaderInfo.tsx, CompactVoiceCallStreamHeaderInfo.tsx}
 
+use super::stream_info_pill::{use_stream_track_info, StreamInfoPill};
 use super::tracks::TrackRef;
 use crate::components::stream_spectators_popout::{use_stream_spectators, StreamSpectatorsPopout};
 use crate::components::voice_participant_avatar_entries::use_voice_participant_avatar_entries;
 use crate::engine::connection::connection;
 use crate::engine::stream_keys::get_stream_key;
 use crate::engine::voice_participant_identity::build_voice_participant_identity;
+use crate::relay::participants::{relay_stream_key, VideoSource};
 use crate::state::voice_call_layout::{voice_call_layout, LayoutMode, PinnedSource};
 use base::{tr, Id};
 use css::VoiceCallView as styles;
@@ -23,6 +24,7 @@ use view::prelude::*;
 pub fn StreamFocusHeaderInfo(channel: Rc<Channel>, streamer: Id, connection_id: Str, on_open_change: Callback<bool>) -> Node {
     let key = get_stream_key(channel.guild_id, Some(channel.id), &connection_id);
     let viewers = use_stream_spectators(Some(&key), streamer);
+    let track_info = use_stream_track_info(Some(relay_stream_key(streamer, VideoSource::ScreenShare)));
     let Some(user) = users().get_user(streamer) else { return Node::Empty };
     let name = get_nickname(&user, channel.guild_id, Some(channel.id));
     let spectators = (!viewers.is_empty()).then(|| {
@@ -43,6 +45,7 @@ pub fn StreamFocusHeaderInfo(channel: Rc<Channel>, streamer: Id, connection_id: 
                 <span className={styles::streamFocusStreamerName} data-flx="voice.stream-focus-header-info.stream-focus-streamer-name">
                     {tr!("{streamerDisplayName}'s screen", streamerDisplayName = name)}
                 </span>
+                {track_info.map(|info| jsx! { <StreamInfoPill info={info} className={Some(styles::streamFocusTrackInfo.into())} /> })}
             </div>
             {spectators}
         </div>

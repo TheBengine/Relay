@@ -15,6 +15,7 @@ mod hud;
 mod layout_content;
 mod members_row_divider;
 pub mod stream_header_info;
+mod stream_info_pill;
 pub mod tile;
 mod tile_info;
 mod tile_parts;

@@ -24,6 +24,15 @@ struct Sink {
     writer: JsValue,
     /// A picture is being written; those that come meanwhile are left out.
     busy: Cell<bool>,
+    /// The height of the newest picture; the track itself does not tell it.
+    height: Cell<u32>,
+}
+
+/// `StreamTrackInfo`
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct TrackInfo {
+    pub height: u32,
+    pub fps: u32,
 }
 
 #[derive(Default)]
@@ -56,7 +65,7 @@ fn make_sink() -> Result<Sink, JsValue> {
     Reflect::set(&init, &"kind".into(), &"video".into())?;
     let track = construct("MediaStreamTrackGenerator", &[&init])?;
     let writer = method(&Reflect::get(&track, &"writable".into())?, "getWriter", None)?;
-    Ok(Sink { track: track.unchecked_into(), writer, busy: Cell::new(false) })
+    Ok(Sink { track: track.unchecked_into(), writer, busy: Cell::new(false), height: Cell::new(0) })
 }
 
 fn make_frame(data: &Uint8Array, width: f64, height: f64, timestamp: f64) -> Result<JsValue, JsValue> {
@@ -128,6 +137,13 @@ impl FrameTracks {
             }
         }
     }
+    /// What the pictures of a stream measure, once some have come.
+    pub fn info(&self, stream: &Str) -> Option<TrackInfo> {
+        let sink = self.streams.borrow().get(stream).cloned()?;
+        let settings = method(&sink.track, "getSettings", None).ok()?;
+        let fps = field(&settings, "frameRate").and_then(|value| value.as_f64()).unwrap_or(0.0).round() as u32;
+        (sink.height.get() > 0).then(|| TrackInfo { height: sink.height.get(), fps })
+    }
     /// The stream ended.
     pub fn end(&self, stream: &str) {
         self.slots.borrow_mut().retain(|(of, _), _| **of != *stream);
@@ -176,6 +192,7 @@ impl FrameTracks {
                 match make_frame(&data, width, height, number("timestampUs").unwrap_or(0.0)) {
                     Ok(frame) => {
                         sink.busy.set(true);
+                        sink.height.set(height as u32);
                         quietly(method(&sink.writer, "write", Some(&frame)), move |written| {
                             if !written {
                                 let _ = method(&frame, "close", None);

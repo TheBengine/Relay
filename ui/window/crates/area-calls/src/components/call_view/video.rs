@@ -26,7 +26,12 @@ pub fn VideoTrack(track: TrackRef, video: Ref<Option<HtmlVideoElement>>, on_fram
             if let Some((track, stream)) = frame_tracks().track(&stream_key).zip(MediaStream::new().ok()) {
                 stream.add_track(&track);
                 shown.set_src_object(Some(&stream));
-                let _ = shown.play();
+                if let Ok(playing) = shown.play() {
+                    view::spawn(async move {
+                        // Refused when the picture goes away before it starts.
+                        let _ = wasm_bindgen_futures::JsFuture::from(playing).await;
+                    });
+                }
             }
             let seen = with!((shown) move |_: web::Event| {
                 if shown.video_width() > 0 {

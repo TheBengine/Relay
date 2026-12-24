@@ -2,6 +2,7 @@
 // From fluxer_app/src/features/voice/components/{VoiceParticipantTile.tsx, VoiceParticipantTileStateMachine.ts,
 // useStreamSpectators.ts, useScreenShareWatchFailure.ts}
 
+use super::stream_info_pill::{use_stream_track_info, StreamInfoPill};
 use super::tile_info::{TileMetadata, TilePills};
 use super::tile_parts::{get_placeholder_avatar_color, CameraHiddenOverlay, DimmedPlaceholder, ScreenShareBufferingFrame, TileAvatar, WatchStreamOverlay};
 use super::tracks::TrackRef;
@@ -14,7 +15,7 @@ use crate::engine::connection::connection;
 use crate::engine::stream_keys::get_stream_key;
 use crate::engine::stream_watch::stream_watch;
 use crate::hooks::stream_watch::{is_connected_to, use_stream_watch_state};
-use crate::relay::participants::{participants, VideoSource};
+use crate::relay::participants::{participants, relay_stream_key, VideoSource};
 use crate::state::call_media_prefs::call_media_prefs;
 use crate::state::voice_call_layout::{voice_call_layout, PinnedSource};
 use crate::state::voice_settings::{voice_settings, ViewSetting};
@@ -147,7 +148,7 @@ pub fn VoiceParticipantTile(
 
     // Relay names pictures by person, and the first connection of a person has them.
     let is_live = is_local || participants().is_live(participant.user, source);
-    let has_video = published && is_live && !is_camera_disabled && (!is_screen_share || is_local || is_watching);
+    let has_video = published && is_live && !is_camera_disabled;
     let video = use_ref(|| None::<HtmlVideoElement>);
     let has_rendered = use_state(|| false);
     use_effect(has_video, move || {
@@ -184,7 +185,7 @@ pub fn VoiceParticipantTile(
         video,
     );
     let viewers = use_stream_spectators(is_screen_share.then_some(&stream_key), participant.user);
-    let wants_preview = is_screen_share && !is_local && !is_watching && !is_placeholder;
+    let wants_preview = is_screen_share && !is_local && !is_live && !is_watching && !is_placeholder;
     let preview_url = use_stream_preview(wants_preview && can_view_stream_preview(guild, channel_id), &stream_key).url;
 
     let member = guild.and_then(|guild| guild_members().get_member(guild, participant.user));
@@ -294,6 +295,8 @@ pub fn VoiceParticipantTile(
     let failed_subtext = tr!("error code {code}", code = if is_live { FIRST_FRAME_TIMEOUT_CODE } else { SUBSCRIPTION_ATTACH_TIMEOUT_CODE });
     // Relay's engine publishes no track the page can see, so the present window says "muted" for this device always.
     let muted = is_local || participant.muted;
+    let is_seen_in_grid = is_screen_share && !is_local && is_grid_tile && has_video;
+    let track_info = use_stream_track_info(is_seen_in_grid.then(|| relay_stream_key(participant.user, source)));
     let watch_click = Callback::new(with!((start_watching) move |e: MouseEvent| {
         e.stop_propagation();
         start_watching.run();
@@ -388,7 +391,10 @@ pub fn VoiceParticipantTile(
                 {(is_own_screen_share && !is_placeholder && hides_own_screen).then(paused)}
                 {shows_info.then(|| jsx! {
                     <div className={styles::streamInfoHud} data-flx="voice.voice-participant-tile.voice-participant-tile-inner.stream-info-hud">
-                        <LiveBadge showTooltip={false} onVoiceTile={true} />
+                        {match track_info {
+                            Some(info) => jsx! { <StreamInfoPill info={info} onTile={true} /> },
+                            None => jsx! { <LiveBadge showTooltip={false} onVoiceTile={true} /> },
+                        }}
                     </div>
                 })}
                 {(is_camera_disabled && !is_own_camera_hidden && !is_placeholder).then(|| jsx! {

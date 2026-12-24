@@ -1,0 +1,226 @@
+diff --git a/crates/relay-client/src/capture.rs b/crates/relay-client/src/capture.rs
+index 6a60e725..f091dc1c 100644
+--- a/crates/relay-client/src/capture.rs
++++ b/crates/relay-client/src/capture.rs
+@@ -358,6 +358,27 @@ pub struct CaptureFrame {
+     pub height: u32,
+ }
+ 
++/// Test copy only: pictures made here instead of a screen or camera.
++#[cfg(not(windows))]
++pub(crate) fn imitated(id: &str, index: u64) -> image::RgbaImage {
++    let (w, h) = if id.starts_with("camera") { (640_u32, 360_u32) } else if id.starts_with("window") { (900, 700) } else { (1280, 720) };
++    let hue = std::env::var("RELAY_IMITATED_SHADE").ok().and_then(|v| v.parse::<u8>().ok()).unwrap_or(40);
++    let base = match id { "camera:0" => [200, 40, hue], "camera:1" => [40, 200, hue], "monitor:1" => [30, 60, 200 - hue / 2],
++        "monitor:2" => [200, 160, hue], _ => [160, 40, 200 - hue / 2] };
++    let mut image = image::RgbaImage::from_pixel(w, h, image::Rgba([base[0], base[1], base[2], 255]));
++    let at = (index as u32 * 12) % (w - 40);
++    for y in h / 3..h / 3 + 60 { for x in at..at + 40 { image.put_pixel(x, y, image::Rgba([255, 255, 255, 255])); } }
++    image
++}
++
++#[cfg(not(windows))]
++pub fn enumerate_screen_sources() -> Result<Vec<CaptureSource>, String> {
++    let of = |id: &str, name: &str, kind, width, height| CaptureSource { id: id.into(), name: name.into(), kind, width, height };
++    Ok(vec![of("monitor:1", "Display 1 (primary)", SourceKind::Monitor, 1280, 720), of("monitor:2", "Display 2", SourceKind::Monitor, 1280, 720),
++        of("window:7", "Drawing", SourceKind::Window, 900, 700)])
++}
++
++#[cfg(windows)]
+ pub fn enumerate_screen_sources() -> Result<Vec<CaptureSource>, String> {
+     let monitors = screenshots::Screen::all().map_err(|e| format!("Enumerate displays: {e}"))?;
+     let mut sources: Vec<_> = monitors
+@@ -403,7 +424,8 @@ pub fn enumerate_cameras() -> Result<Vec<CaptureSource>, String> {
+     }
+     #[cfg(not(windows))]
+     {
+-        Ok(Vec::new())
++        Ok([("camera:0", "Front camera"), ("camera:1", "Side camera")].into_iter().map(|(id, name)| CaptureSource {
++            id: id.into(), name: name.into(), kind: SourceKind::Camera, width: 0, height: 0 }).collect())
+     }
+ }
+ 
+@@ -664,6 +686,16 @@ impl CaptureSession {
+         options: CaptureOptions,
+         direct: bool,
+     ) -> Result<Self, String> {
++        #[cfg(not(windows))]
++        {
++            let name = source.name.clone();
++            return Self::start(tx, "screen", generation, options, name, move |_stop| {
++                let mut index = 0_u64;
++                Ok((move || { index += 1; Ok(DynamicImage::ImageRgba8(imitated(&source.id, index))) }, "Imitated".into()))
++            });
++        }
++        #[cfg(windows)]
++        {
+         let name = source.name.clone();
+         #[cfg(all(windows, feature = "native-rtc"))]
+         if matches!(&tx, FrameSink::Raw(_)) {
+@@ -717,6 +749,7 @@ impl CaptureSession {
+             }
+             SourceKind::Camera => Err("Select a display or window to share".into()),
+         }
++        }
+     }
+ 
+     // Historical JPEG fixture path. Production publishes only protected RTC.
+@@ -893,8 +926,11 @@ impl CaptureSession {
+         }
+         #[cfg(not(windows))]
+         {
+-            let _ = (tx, generation, source, options);
+-            Err("Camera capture requires this app's Windows build".into())
++            let name = source.name.clone();
++            Self::start(tx, "camera", generation, options, name, move |_stop| {
++                let mut index = 0_u64;
++                Ok((move || { index += 1; Ok(DynamicImage::ImageRgba8(imitated(&source.id, index))) }, "Imitated".into()))
++            })
+         }
+     }
+ 
+diff --git a/crates/relay-client/src/fluxer_bridge/mod.rs b/crates/relay-client/src/fluxer_bridge/mod.rs
+index d6fa59b9..095f673d 100644
+--- a/crates/relay-client/src/fluxer_bridge/mod.rs
++++ b/crates/relay-client/src/fluxer_bridge/mod.rs
+@@ -16,7 +16,7 @@ mod media;
+ mod messaging;
+ mod people;
+ mod relay_only;
+-#[cfg(all(windows, feature = "native-rtc"))]
++#[cfg(feature = "native-rtc")]
+ mod video_frames;
+ mod voice;
+ 
+diff --git a/crates/relay-client/src/fluxer_bridge/video_frames.rs b/crates/relay-client/src/fluxer_bridge/video_frames.rs
+index b4f805f9..76466969 100644
+--- a/crates/relay-client/src/fluxer_bridge/video_frames.rs
++++ b/crates/relay-client/src/fluxer_bridge/video_frames.rs
+@@ -124,6 +124,16 @@ impl VideoOut {
+                 .to_json()
+                 .to_string();
+             let image = frame.image;
++            #[cfg(not(windows))]
++            {
++                use base64::Engine;
++                let _ = post;
++                let mut event: serde_json::Value = serde_json::from_str(&event).unwrap_or_default();
++                event["value"]["data"] = base64::engine::general_purpose::STANDARD.encode(image.as_raw()).into();
++                core.deliver(&event);
++                pending.complete();
++            }
++            #[cfg(windows)]
+             crate::web_shell::with_webview(Box::new(move |view| {
+                 if let Err(error) = page::write(view, &stream, slot, post, image.as_raw(), &event) {
+                     log_line!("bridge", "call video to the page: {error}");
+@@ -175,11 +185,14 @@ impl VideoOut {
+             core.deliver(&frames::stream_event(stream, &shown.user, shown.camera, false).to_json());
+         }
+         self.frames.end(stream);
++        #[cfg(windows)]
+         let stream = stream.to_owned();
++        #[cfg(windows)]
+         crate::web_shell::with_webview(Box::new(move |_| page::close(&stream)));
+     }
+ }
+ 
++#[cfg(windows)]
+ /// The window's side: runs on the UI thread, which owns the WebView2 objects.
+ mod page {
+     use std::cell::RefCell;
+diff --git a/crates/relay-client/src/fluxer_bridge/voice.rs b/crates/relay-client/src/fluxer_bridge/voice.rs
+index 6353864c..c0e2642d 100644
+--- a/crates/relay-client/src/fluxer_bridge/voice.rs
++++ b/crates/relay-client/src/fluxer_bridge/voice.rs
+@@ -322,7 +322,7 @@ struct Voice {
+     #[cfg(feature = "native-rtc")]
+     video_error: Option<String>,
+     /// Call video on its way into the page.
+-    #[cfg(all(windows, feature = "native-rtc"))]
++    #[cfg(feature = "native-rtc")]
+     video: super::video_frames::VideoOut,
+ }
+ 
+@@ -355,7 +355,7 @@ impl Voice {
+             video_retry_step: 0,
+             #[cfg(feature = "native-rtc")]
+             video_error: None,
+-            #[cfg(all(windows, feature = "native-rtc"))]
++            #[cfg(feature = "native-rtc")]
+             video: Default::default(),
+         }
+     }
+@@ -444,7 +444,7 @@ fn apply(core: &mut Core, voice: &mut Voice, outs: Vec<Out>) {
+             voice.video_retry_step = 0;
+             voice.video_error = None;
+         }
+-        #[cfg(all(windows, feature = "native-rtc"))]
++        #[cfg(feature = "native-rtc")]
+         voice.video.reset(core);
+     }
+ }
+@@ -1207,16 +1207,16 @@ fn run_call(core: &mut Core, voice: &mut Voice, call: HostCall) -> Result<Value,
+             }
+             media::prefs_set("priority_speakers", &priority)?;
+         }
+-        #[cfg(all(windows, feature = "native-rtc"))]
++        #[cfg(feature = "native-rtc")]
+         HostCall::FrameAck { stream, slot } => voice.video.ack(&stream, slot),
+         // Frames reach the page through WebView2 shared buffers (Windows only).
+-        #[cfg(not(all(windows, feature = "native-rtc")))]
++        #[cfg(not(feature = "native-rtc"))]
+         HostCall::FrameAck { .. } => {}
+         HostCall::State => {
+             voice.extras.reset();
+             let state = voice.call.host_state();
+             apply(core, voice, vec![state]);
+-            #[cfg(all(windows, feature = "native-rtc"))]
++            #[cfg(feature = "native-rtc")]
+             voice.video.announce(core);
+         }
+         HostCall::DevicesList => return devices_list(),
+@@ -1422,13 +1422,13 @@ fn tick(core: &mut Core) {
+         video_retry(core, voice);
+         #[cfg(feature = "native-rtc")]
+         sources_ended(core, voice);
+-        #[cfg(all(windows, feature = "native-rtc"))]
++        #[cfg(feature = "native-rtc")]
+         video(core, voice);
+     });
+ }
+ 
+ /// Newest decoded camera and screen frames into the page.
+-#[cfg(all(windows, feature = "native-rtc"))]
++#[cfg(feature = "native-rtc")]
+ fn video(core: &mut Core, voice: &mut Voice) {
+     let server_id = voice.call.server_id().map(str::to_owned);
+     match (server_id, voice.call.engine.rtc.as_ref()) {
+diff --git a/crates/relay-client/src/share_thumbnails.rs b/crates/relay-client/src/share_thumbnails.rs
+index d4ebf442..cca65776 100644
+--- a/crates/relay-client/src/share_thumbnails.rs
++++ b/crates/relay-client/src/share_thumbnails.rs
+@@ -63,8 +63,9 @@ fn grab(source: &CaptureSource) -> Option<Thumbnail> {
+ }
+ 
+ #[cfg(not(windows))]
+-fn grab(_source: &CaptureSource) -> Option<Thumbnail> {
+-    None
++fn grab(source: &CaptureSource) -> Option<Thumbnail> {
++    let image = image::imageops::thumbnail(&crate::capture::imitated(&source.id, 9), 320, 180);
++    Some(Thumbnail { width: 320, height: 180, rgba: image.into_raw() })
+ }
+ 
+ #[cfg(windows)]
+diff --git a/crates/relay-client/src/web_shell.rs b/crates/relay-client/src/web_shell.rs
+index 47f3fa21..1e9af95c 100644
+--- a/crates/relay-client/src/web_shell.rs
++++ b/crates/relay-client/src/web_shell.rs
+@@ -493,7 +493,7 @@ fn first_start_link(
+ // Default to visible for loopback runs without a native window.
+ static VIDEO_VISIBLE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+ 
+-#[cfg(all(windows, feature = "native-rtc"))]
++#[cfg(feature = "native-rtc")]
+ pub(crate) fn video_visible() -> bool {
+     VIDEO_VISIBLE.load(std::sync::atomic::Ordering::Relaxed)
+ }
