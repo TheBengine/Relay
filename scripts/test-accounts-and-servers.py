@@ -260,6 +260,7 @@ class Pc:
             ".some(node => /^(Home|Direct messages)/i.test(node.ariaLabel) && (node.click(), true))"))
 
     def paste(self, link):
+        self.steps.see("Join server")  # The settings may still be closing.
         self.steps.write("input, [role=dialog] textarea", link)
         self.steps.click("Join server")
 
