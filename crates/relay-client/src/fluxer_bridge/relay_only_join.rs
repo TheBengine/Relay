@@ -111,7 +111,7 @@ pub(super) enum Step {
 
 pub(super) struct Join {
     pub(super) step: Step,
-    form: JoinFlow,
+    pub(super) form: JoinFlow,
     /// The page has typed this much; the paste box keeps it.
     text: String,
     error: Option<String>,
