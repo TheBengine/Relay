@@ -331,7 +331,7 @@ pub fn LazyMemberList(guild: Rc<Guild>, channel: Rc<Channel>) -> Node {
         rendered_rows.push((key.clone(), jsx! {
             <div key={key} className={class_name} style={row_style}
                 data-flx="channel.channel-members.lazy-member-list.virtual-row.member--2">
-                <MemberListItem channelId={channel_id} guildId={guild_id} isOwner={guild.is_owner(Some(user.id))} user={user}
+                <MemberListItem channelId={channel_id} guildId={guild_id} isOwner={guild.owner_id == user.id} user={user}
                     roleColor={member.color_string()} guildMember={member} displayName={display_name} />
             </div>
         }));

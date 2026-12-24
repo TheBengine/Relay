@@ -6,8 +6,8 @@ use super::media_viewer_item_utils::MediaKind;
 use base::{tr, Id, Str};
 use host::relay::{self, RelayError};
 use state::forum::forum_channel_utils::{get_post_forum, hides_media_downloads};
-use state::slots::{self, Toast};
 use std::cell::RefCell;
+use ui::commands::toast_commands;
 use view::prelude::*;
 use wasm_bindgen_futures::JsFuture;
 
@@ -69,10 +69,6 @@ fn saved_name(name: &str, content_type: &str) -> String {
     format!("{}.ogg", name.rsplit_once('.').map_or(name, |(stem, _)| stem))
 }
 
-fn toast(kind: &'static str, text: Str) {
-    slots::TOAST.call(Toast { kind, text });
-}
-
 fn listen() {
     thread_local! {
         static LISTENING: RefCell<Option<Box<dyn std::any::Any>>> = const { RefCell::new(None) };
@@ -83,9 +79,9 @@ fn listen() {
     let listening = relay::on_topic("files", |ended| {
         let text = |name: &str| ended.get(name).and_then(|value| value.as_str()).map(|text| Str::from(text.to_owned()));
         if let Some(name) = text("saved") {
-            toast("success", tr!("Saved {name}", name = name));
+            toast_commands::success(tr!("Saved {name}", name = name));
         } else if let Some(failed) = text("failed") {
-            toast("error", failed);
+            toast_commands::error(failed);
         }
     });
     LISTENING.set(Some(Box::new(listening)));
@@ -118,12 +114,12 @@ async fn save_in_relay(src: &str, name: &str) {
             });
             let asked: Result<serde_json::Value, RelayError> = relay::invoke("files.save", &what).await;
             if let Err(error) = asked {
-                toast("error", error.message);
+                toast_commands::error(error.message);
             }
         }
         Err(error) => {
             web_sys::console::error_2(&"[relay] could not fetch a file to save".into(), &error);
-            toast("error", tr!("Relay could not fetch this file. Try again in a moment."));
+            toast_commands::error(tr!("Relay could not fetch this file. Try again in a moment."));
         }
     }
 }

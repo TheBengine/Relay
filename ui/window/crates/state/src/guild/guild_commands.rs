@@ -235,6 +235,16 @@ pub async fn remove(guild_id: Id) -> Result<(), Error> {
     noted(answer, || format!("Deleted guild {guild_id}"), || format!("Failed to delete guild {guild_id}"))
 }
 
+pub async fn transfer_ownership(guild_id: Id, new_owner_id: Id) -> Result<(), Error> {
+    let body = json!({ "new_owner_id": new_owner_id });
+    let answer = http::post(format!("/guilds/{guild_id}/transfer-ownership")).json(&body).done().await;
+    noted(
+        answer,
+        || format!("Transferred ownership of guild {guild_id} to {new_owner_id}"),
+        || format!("Failed to transfer ownership of guild {guild_id}"),
+    )
+}
+
 pub async fn leave(guild_id: Id, delete_messages: bool) -> Result<(), Error> {
     let request = http::delete(format!("/users/@me/guilds/{guild_id}"));
     let answer = request.query_if("delete_messages", delete_messages.then_some(true)).done().await;

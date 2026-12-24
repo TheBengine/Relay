@@ -88,7 +88,7 @@ fn revoke_ban(guild_id: Id, ban: &GuildBan, after: Callback) {
         ui::utils::work(async move {
             match guild_commands::unban_member(guild_id, user_id).await {
                 Ok(()) => {
-                    toast_commands::success(tr!("Revoked ban for {name}", name));
+                    toast_commands::brief_success(tr!("Revoked ban for {name}", name));
                     after.run();
                 }
                 Err(_) => show_generic_error_modal_later(Some(tr!("Couldn't revoke ban")), texts::TRY_AGAIN_IN_A_MOMENT),

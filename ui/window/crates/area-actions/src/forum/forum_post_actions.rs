@@ -48,7 +48,7 @@ pub fn ForumPostActions(post: Rc<Channel>) -> Node {
         view::spawn(async move {
             text_copy_commands::copy(&link, true).await;
         });
-        toast_commands::success(tr!("Post link copied"));
+        toast_commands::brief_success(tr!("Post link copied"));
     };
     let picker = move |popout: PopoutRender| {
         let close = popout.on_close.clone();

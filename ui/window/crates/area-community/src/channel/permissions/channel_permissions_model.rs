@@ -175,7 +175,7 @@ impl ChannelPermissionsModel {
             match channel_commands::update_permission_overwrites(self.channel_id, &rules).await {
                 Ok(_) => {
                     self.forget_changes();
-                    toast_commands::success(done);
+                    toast_commands::brief_success(done);
                 }
                 Err(_) => show_generic_error_modal(Some(tr!("Couldn't update channel permissions")), texts::TRY_AGAIN_IN_A_MOMENT),
             }

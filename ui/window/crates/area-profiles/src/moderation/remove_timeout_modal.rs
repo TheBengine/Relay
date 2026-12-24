@@ -21,7 +21,7 @@ pub fn RemoveTimeoutModal(guild_id: Id, target_user: Rc<User>) -> Node {
         view::spawn(with!((tag) async move {
             match guild_member_commands::timeout(guild_id, user_id, None, None).await {
                 Ok(()) => {
-                    toast_commands::success(tr!("Removed timeout from {targetUserTag}", targetUserTag = tag));
+                    toast_commands::brief_success(tr!("Removed timeout from {targetUserTag}", targetUserTag = tag));
                     modal_commands::pop();
                 }
                 Err(_) => show_failure(tr!("Failed to remove timeout. Try again."), false),

@@ -7,6 +7,7 @@ use super::{ChoiceRow, FlowBlock, FlowField, FlowFieldKind, FlowNumber, FlowText
 use crate::button::{Button, ButtonVariant};
 use crate::commands::text_copy_commands;
 use crate::components::form::{Input, Switch};
+use crate::components::qr_code::QRCodeCanvas;
 use crate::radio_group::{RadioGroup, RadioOption};
 use crate::warning_alert::WarningAlert;
 use css::RelaySettings as styles;
@@ -57,6 +58,7 @@ pub fn Block(block: FlowBlock) -> Node {
             }
         }
         FlowBlock::Link { text, url } => jsx!(<a href={url} target="_blank" rel="noreferrer">{text}</a>),
+        FlowBlock::Qr { data, label } => jsx!(<div role="img" aria-label={label}><QRCodeCanvas data={data} size={180} /></div>),
     }
 }
 

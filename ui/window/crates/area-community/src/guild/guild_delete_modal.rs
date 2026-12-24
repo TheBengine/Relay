@@ -23,7 +23,7 @@ pub fn GuildDeleteModal(guild_id: Id) -> Node {
             match guild_commands::remove(guild_id).await {
                 Ok(()) => {
                     modal_commands::pop();
-                    toast_commands::success(tr!("Community deleted"));
+                    toast_commands::brief_success(tr!("Community deleted"));
                 }
                 Err(error) => push_api_error_modal(&error, None),
             }

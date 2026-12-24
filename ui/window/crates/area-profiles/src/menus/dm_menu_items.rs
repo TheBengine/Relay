@@ -29,14 +29,14 @@ pub fn FavoriteDMMenuItem(channel_id: Id, on_close: Callback) -> Node {
         let icon = jsx! { <FavoriteIcon filled={true} data-flx="ui.action-menu.items.channel-menu-items.favorite-channel-menu-item.favorite-icon" /> };
         let remove = move || {
             favorites().remove_channel(channel_id);
-            toast_commands::success(tr!("Channel removed from favourites"));
+            toast_commands::brief_success(tr!("Channel removed from favourites"));
             on_close.run();
         };
         return jsx! { <MenuItem icon={icon} onClick={remove}>{tr!("Unfavourite DM")}</MenuItem> };
     }
     let add = Callback::new(move |category: Option<Str>| {
         favorites().add_channel(channel_id, Id::ME, category);
-        toast_commands::success(tr!("Channel added to favourites"));
+        toast_commands::brief_success(tr!("Channel added to favourites"));
         on_close.run();
     });
     let categories = favorites().sorted_categories();

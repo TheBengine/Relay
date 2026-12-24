@@ -6,6 +6,7 @@
 #   trouble refuse|slow|gone           refused and slow answers, and a server that goes away and comes back (drive-trouble.js)
 #   flows                              whole errands: backup, another PC, invite, join, host, remove, report (drive-flows.js)
 #   devices                            the encryption page with people, devices, codes, a backup and a transfer (drive-devices.js)
+#   owner                              handing the community over, and the second step of signing in (drive-owner.js)
 #   signin [last]                      signed out: first start, joining, signing in, wrong answers (drive-signin.js)
 set -uo pipefail
 cd "$(dirname "$0")/.."
@@ -13,7 +14,7 @@ export RW_HOME="${RW_HOME:-/tmp/rw/kit}" NODE_PATH="${NODE_PATH:-$(npm root -g)}
 what="$1"; more="${2:-}"; web="$(cd "${3:-dist/window}" && pwd)"; at="${AT:-0}"
 out="$PWD/compare/out/drive"; mkdir -p "$out"; name="$what-${more//[,:]/_}"
 one() {
-	export RIG_PORT="$2" RIG_DIR="/tmp/rig-drive-$2"; [ "$what" = flows ] && export SEED_PROTECTED=1
+	export RIG_PORT="$2" RIG_DIR="/tmp/rig-drive-$2"; [ "$what" = flows ] && export SEED_PROTECTED=1; [ "$what" = owner ] && export RIG_MIRA="$3"
 	compare/rig/up.sh "$3" > "$out/$name-$1.rig" 2>&1; sleep 3
 	timeout 560 node "compare/drive-$what.js" "$(($2 + 1))" "$more" > "$out/$name-$1.txt" 2>&1; compare/rig/stop.sh
 }

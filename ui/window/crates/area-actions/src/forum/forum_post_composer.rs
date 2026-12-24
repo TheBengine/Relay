@@ -83,7 +83,7 @@ fn send_post(forum: Rc<Channel>, draft_key: Str, outgoing: OutgoingMessage, has_
                 if !content.is_empty() && !has_draft {
                     create_draft(account_key.as_deref(), draft_key, &content, None);
                 }
-                toast_commands::error(tr!("Couldn't create the post: {detail}", detail = error_detail(&error)));
+                toast_commands::brief_error(tr!("Couldn't create the post: {detail}", detail = error_detail(&error)));
             }
         }
     });

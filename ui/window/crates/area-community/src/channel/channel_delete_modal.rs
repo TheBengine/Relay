@@ -21,7 +21,7 @@ pub fn ChannelDeleteModal(channel_id: Id) -> Node {
             // What goes wrong is told by the command itself.
             if channel_commands::remove(channel_id, false, Default::default()).await.is_ok() {
                 modal_commands::pop_all();
-                toast_commands::success(if is_category { tr!("Category deleted") } else { texts::CHANNEL_DELETED.into() });
+                toast_commands::brief_success(if is_category { tr!("Category deleted") } else { texts::CHANNEL_DELETED.into() });
             }
             is_submitting.set(false);
         });
