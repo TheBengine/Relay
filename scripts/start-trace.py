@@ -1,7 +1,7 @@
 """Trial only: starts relay.exe with an empty profile and prints where the time of a start goes."""
-import json, os, pathlib, statistics, subprocess, sys, tempfile, time
+import json, os, pathlib, shutil, statistics, subprocess, sys, tempfile, time
 
-program, times = pathlib.Path(sys.argv[1]).resolve(), int(sys.argv[2])
+program = pathlib.Path(sys.argv[1]).resolve() / "relay.exe"
 
 
 def start(folder, name):
@@ -25,41 +25,24 @@ def start(folder, name):
     if not trace:
         print("no trace", [p.read_text(errors="replace")[-1500:] for p in profile.rglob("relay.log")])
         sys.exit(1)
-    at = {}
-    for line in trace.read_text(encoding="utf-8").splitlines():
-        when, what = line.split(" ", 1)
-        at.setdefault("opened" if what.startswith("open webview took") else what, int(when) - began)
-    print({k: round(v) for k, v in at.items() if k in ("opened", "asked /", "page script begins")}, flush=True)
+    lines = [line.split(" ", 1) for line in trace.read_text(encoding="utf-8").splitlines()]
+    asked = [int(at) - began for at, what in lines if what.startswith(("asked / ", "asked /channels")) or what == "asked /"]
+    begins = [int(at) - began for at, what in lines if what == "page script begins"]
+    trace.unlink()
     time.sleep(1)
-    return at["asked /"] - at["opened"] if "asked /" in at and "opened" in at else None
+    print([round(v) for v in asked], [round(v) for v in begins], flush=True)
+    return (begins[-1], begins[-1] - asked[0], len(begins)) if begins and asked else None
 
 
-import winreg
-WHERE = r"SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments"
-out = pathlib.Path(sys.argv[3]).resolve()
-VARIANTS = {
-    "as it is": "",
-    "no SmartScreen": "--disable-features=msSmartScreenProtection",
-    "no proxy": "--no-proxy-server",
-    "no background network": "--disable-background-networking --disable-component-update --disable-sync --disable-domain-reliability",
-    "no default apps": "--no-first-run --disable-default-apps --disable-extensions",
-    "all": "--disable-features=msSmartScreenProtection --no-proxy-server --disable-background-networking --disable-component-update --disable-sync --no-first-run --disable-default-apps --disable-extensions",
-}
 found = {}
-with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
-    start(folder, "warming up")
-for number in range(times):
-    for name, arguments in VARIANTS.items():
-        with winreg.CreateKeyEx(winreg.HKEY_LOCAL_MACHINE, WHERE, 0, winreg.KEY_ALL_ACCESS) as key:
-            winreg.SetValueEx(key, "relay.exe", 0, winreg.REG_SZ, "--lang=en-GB " + arguments)
+for number in range(int(sys.argv[4]) + 1):
+    for name, source in (("before", sys.argv[2]), ("after", sys.argv[3]))[::1 if number % 2 else -1]:
+        shutil.copy2(source, program)
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
-            took = start(folder, f"{name} {number}")
-            if took is not None:
-                found.setdefault(name, []).append(took)
-with winreg.CreateKeyEx(winreg.HKEY_LOCAL_MACHINE, WHERE, 0, winreg.KEY_ALL_ACCESS) as key:
-    winreg.SetValueEx(key, "relay.exe", 0, winreg.REG_SZ, f"--lang=en-GB --log-net-log={out}\\net.json --trace-startup=*,disabled-by-default-network --trace-startup-file={out}\\trace.json --trace-startup-duration=5 --trace-startup-format=json")
-with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
-    start(folder, "with a trace")
-print("SUMMARY opened to asked, ms")
-for name, values in found.items():
-    print(f"SUMMARY {name}: middle {statistics.median(values):.0f} of {[round(v) for v in values]}")
+            for kind in ("first start", "later start"):
+                took = start(folder, f"{name}, {kind}, {number}")
+                if number and took:
+                    found.setdefault(f"{kind}, {name}", []).append(took)
+for name, values in sorted(found.items()):
+    print(f"SUMMARY {name}: the page that stays begins {statistics.median(v[0] for v in values):.0f} ms after the start,"
+          f" {statistics.median(v[1] for v in values):.0f} ms after the first request; loads {sorted({v[2] for v in values})}; {len(values)} starts")

@@ -767,8 +767,9 @@ mod window {
     const SCHEME: &str = "relay";
 
     /// Where the interface starts. wry maps `relay://` only for a new surface,
-    /// not for `load_url`, so this is the address the page itself has.
-    const HOME: &str = "http://relay.localhost/";
+    /// not for `load_url`, so this is the address the page itself has. At `/`
+    /// the page only sends itself on to this one, which loads it a second time.
+    const HOME: &str = "http://relay.localhost/channels/@me";
 
     /// The page never leaves its own origin.
     fn own_address(address: &str) -> bool {
@@ -779,7 +780,7 @@ mod window {
     fn the_interface_can_be_loaded_again() {
         // A refused address leaves the empty or crashed page where it is.
         assert!(own_address(HOME));
-        assert!(own_address("http://relay.localhost/channels/@me"));
+        assert!(own_address("http://relay.localhost/"));
         assert!(own_address(ORIGIN));
         assert!(!own_address("relay://localhost/"));
         assert!(!own_address("http://relay.localhost.example/"));

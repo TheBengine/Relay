@@ -10,7 +10,49 @@ permissions:
   contents: read
   actions: read
 jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      # Public settings of Relay's account service, as in a release.
+      RELAY_ACCOUNT_ISSUER: https://relay-accounts.tail787aee.ts.net/realms/relay-accounts
+      RELAY_ACCOUNT_CLIENT_ID: relay-desktop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+      # The same prepared SDK as in ci.yml.
+      - id: sdk
+        uses: actions/cache@v4
+        with:
+          path: work/webrtc-sdk
+          key: webrtc-sdk-v1-${{ hashFiles('scripts/fetch-webrtc.ps1', 'scripts/prepare-webrtc.ps1', 'vendor/relay-frame-crypto/**') }}
+      - name: Prepare WebRTC SDK
+        if: steps.sdk.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: Move-Item -LiteralPath (& .\scripts\prepare-webrtc.ps1 -PassThru) -Destination work\webrtc-sdk
+      - shell: pwsh
+        run: '"LK_CUSTOM_WEBRTC=$PWD\work\webrtc-sdk" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8'
+      - id: rust
+        uses: ./.github/actions/rust-build
+        with:
+          name: copy-relay.exe
+          iroh: 'false'
+      - name: Build
+        # Not bash: its own link.exe would come before the compiler's.
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          cargo build --locked --profile fast -p relay-client --bin relay
+      - uses: actions/upload-artifact@v4
+        with:
+          name: relay
+          path: target/fast/relay.exe
+          retention-days: 3
   trace:
+    needs: build
     runs-on: windows-latest
     timeout-minutes: 20
     strategy:
@@ -25,6 +67,10 @@ jobs:
         with:
           name: relay
           path: made
+      - uses: actions/download-artifact@v4
+        with:
+          name: relay
+          path: before
           run-id: 51501209255
           github-token: ${{ github.token }}
       # Every Windows 10 and 11 has qwave.dll and Media Foundation; a server has qwave.dll as an extra.
@@ -62,12 +108,4 @@ jobs:
           curl.exe -sSfL https://github.com/TheBengine/Relay/releases/download/v2.1.3/Relay-Portable.zip -o "$env:RUNNER_TEMP\relay.zip"
           if ((Get-FileHash "$env:RUNNER_TEMP\relay.zip").Hash -ne '0deef2553f626c94e41eac851856eb167cec74e08fbcaa7707a5731e075013d3') { throw 'Another file than expected.' }
           7z x "$env:RUNNER_TEMP\relay.zip" "-o$env:RUNNER_TEMP\published" | Out-Null
-          Copy-Item made\relay.exe "$env:RUNNER_TEMP\published\Relay\dist\relay.exe" -Force
-          New-Item -ItemType Directory "$env:RUNNER_TEMP\trace" | Out-Null
-          python scripts/start-trace.py "$env:RUNNER_TEMP\published\Relay\dist\relay.exe" 4 "$env:RUNNER_TEMP\trace"
-      - uses: actions/upload-artifact@v4
-        if: ${{ !cancelled() && matrix.machine == 1 }}
-        with:
-          name: trace
-          path: ${{ runner.temp }}/trace
-          retention-days: 3
+          python scripts/start-trace.py "$env:RUNNER_TEMP\published\Relay\dist" before\relay.exe made\relay.exe 8
