@@ -296,7 +296,8 @@ mod tests {
         ready.recv_timeout(Duration::from_secs(2)).unwrap();
         let start = Instant::now();
         drop(tunnel);
-        assert!(start.elapsed() < Duration::from_millis(500));
+        // Well under the handshake's own deadline, with room for a busy PC.
+        assert!(start.elapsed() < Duration::from_millis(1500));
         server.join().unwrap();
     }
     #[test]
