@@ -138,13 +138,13 @@ jobs:
           SEED: ${{ matrix.seed }}
           MINUTES: ${{ needs.rig.outputs.minutes }}
         run: |
-          export RW_HOME="$RUNNER_TEMP/kit" NODE_PATH="$(npm root -g)" RIG_PORT=53100 RIG_DIR="$RUNNER_TEMP/run"
+          export RW_HOME="$RUNNER_TEMP/kit" NODE_PATH="$(npm root -g)" RIG_PORT=23100 RIG_DIR="$RUNNER_TEMP/run"
           python3 scripts/page.py "$RW_HOME/web" dist/app dist/window app
           compare/rig/up.sh "$PWD/dist/window" | tail -n 3 # Alex in ours, Mira in the present window
-          for port in 53101 53102; do timeout 60 bash -c "until curl -s -o /dev/null http://127.0.0.1:$port/; do sleep 1; done"; done
-          node compare/first-letter.js --who Mira --base http://127.0.0.1:53102 --slow $((SEED % 4 + 1)) --seconds $((MINUTES * 60)) --seed "$SEED" > mira.txt 2>&1 &
+          for port in 23101 23102; do timeout 60 bash -c "until curl -s -o /dev/null http://127.0.0.1:$port/; do sleep 1; done"; done
+          node compare/first-letter.js --who Mira --base http://127.0.0.1:23102 --slow $((SEED % 4 + 1)) --seconds $((MINUTES * 60)) --seed "$SEED" > mira.txt 2>&1 &
           sleep 10
-          node compare/first-letter.js --who Alex --base http://127.0.0.1:53101 --slow $((SEED % 4 + 1)) --seconds $((MINUTES * 60)) --seed "$SEED" > alex.txt 2>&1
+          node compare/first-letter.js --who Alex --base http://127.0.0.1:23101 --slow $((SEED % 4 + 1)) --seconds $((MINUTES * 60)) --seed "$SEED" > alex.txt 2>&1
           wait %1 || true
           cat alex.txt; grep COUNT mira.txt || tail -n 20 mira.txt
           compare/rig/stop.sh
@@ -155,11 +155,11 @@ jobs:
           SEED: ${{ matrix.seed }}
           MINUTES: ${{ needs.rig.outputs.minutes }}
         run: |
-          export RW_HOME="$RUNNER_TEMP/kit" NODE_PATH="$(npm root -g)" RIG_PORT=53100 RIG_DIR="$RUNNER_TEMP/run"
+          export RW_HOME="$RUNNER_TEMP/kit" NODE_PATH="$(npm root -g)" RIG_PORT=23100 RIG_DIR="$RUNNER_TEMP/run"
           python3 scripts/page.py "$RW_HOME/web" dist/app dist/window app
           RIG_MIRA="$PWD/dist/window" compare/rig/up.sh "$PWD/dist/window" | tail -n 3
-          for port in 53101 53102; do timeout 60 bash -c "until curl -s -o /dev/null http://127.0.0.1:$port/; do sleep 1; done"; done
-          node compare/random.js --base http://127.0.0.1:53101 --mira http://127.0.0.1:53102 --seed "$SEED" --steps 1000000 --minutes "$MINUTES" --out "$RUNNER_TEMP/random" && result=0 || result=$?
+          for port in 23101 23102; do timeout 60 bash -c "until curl -s -o /dev/null http://127.0.0.1:$port/; do sleep 1; done"; done
+          node compare/random.js --base http://127.0.0.1:23101 --mira http://127.0.0.1:23102 --seed "$SEED" --steps 1000000 --minutes "$MINUTES" --out "$RUNNER_TEMP/random" && result=0 || result=$?
           # The files cannot be fetched everywhere, so the last steps stand in the log too.
           for found in "$RUNNER_TEMP/random/$SEED"-[0-9]*.json; do
             [ -f "$found" ] && echo "::group::$found" && jq -c '.what[0:3000], .steps[-40:][]' "$found" && echo "::endgroup::"
