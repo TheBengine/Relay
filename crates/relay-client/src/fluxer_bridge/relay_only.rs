@@ -807,6 +807,10 @@ fn panel_action(core: &mut Core, params: &Value) -> Result<Value, ApiError> {
             account::action(core, community.as_deref(), params)?
         }
         "this_pc" => panels::this_pc_action(params)?,
+        "desktop" => {
+            let community = community_of(core, params);
+            panels::desktop_action(core, community.as_deref(), params)?
+        }
         _ => {
             // Panels with buttons are not built yet; reading checks the name.
             let community = community_of(core, params);

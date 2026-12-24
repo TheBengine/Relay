@@ -32,6 +32,11 @@ impl CallState {
             && self.proofs.values().all(Vec::is_empty)
             && self.receipts.values().all(Vec::is_empty)
     }
+    pub(super) fn forget(&mut self, scope: &str) {
+        self.outbox.remove(scope);
+        self.proofs.remove(scope);
+        self.receipts.remove(scope);
+    }
     pub(super) fn valid(&self) -> bool {
         self.outbox.len() <= 128
             && self.proofs.len() <= 128
@@ -145,6 +150,17 @@ impl CryptoSession {
     }
     pub fn pending_call_request(&self, scope: &str) -> Option<CallKeyRequest> {
         self.state.call.outbox.get(scope).cloned()
+    }
+    /// The server will not take this saved request: it was made for keys that
+    /// have changed since, and would only hold up a new one.
+    pub fn drop_call_request(&mut self, scope: &str) -> Result<(), String> {
+        self.mutate(|_, state| {
+            state.call.outbox.remove(scope);
+            Ok(())
+        })?;
+        self.call_challenges.remove(scope);
+        self.call_challenge_attempts.remove(scope);
+        Ok(())
     }
     pub fn should_send_call_challenge(&self, scope: &str) -> bool {
         self.pending_call_request(scope).is_some()

@@ -1,0 +1,16 @@
+{
+"codename":"tungsten","api_code_version":1,"version":"relay",
+"endpoints":{"api":"http://relay-app.localhost/api","api_client":"http://relay-app.localhost/api","api_public":"http://relay-app.localhost/api",
+"gateway":"ws://relay-app.localhost/gateway","media":"http://relay-app.localhost/media","static_cdn":"http://relay-app.localhost/static",
+"marketing":"http://relay-app.localhost","admin":"http://relay-app.localhost/admin","invite":"http://relay-app.localhost/invite",
+"gift":"http://relay-app.localhost/gift","webapp":"http://relay-app.localhost"},
+"features":{"voice_enabled":true,"stripe_enabled":false,"self_hosted":true,"presigned_attachment_uploads":true,"emails_enabled":false,
+"account_identity":"username","tag_style":"none","discovery_enabled":true,"interaction_tier":"unheard of"},
+"gif":{"provider":"giphy","display_name":"GIPHY","attribution_required":true},
+"registration":{"mode":"closed","admin_registration_urls_enabled":false},
+"community":{"single_community":false,"single_community_guild_id":null,"direct_messages_disabled":true,"guild_create_access":true},
+"services":{"gif_enabled":true,"youtube_enabled":false,"bluesky_enabled":false,"connection_providers":[]},
+"limits":{"version":2,"traitDefinitions":[],"rules":[{"id":"relay","overrides":{"max_guild_emojis":250,"feature_global_expressions":1}}],"defaultsHash":"relay"},
+"push":{"public_vapid_key":null},
+"app_public":{"branding":{"product_name":"Relay","icon_url":null,"theme_color":"#000","premium_page_color":"ABC"},
+"setup":{"configured":true,"admin_url":null},"legal":{"terms_url":null,"privacy_url":null},"registration":{"collect_date_of_birth":false}}}

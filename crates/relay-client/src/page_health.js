@@ -23,11 +23,15 @@
   const failed = () => document.querySelector(FAILED) !== null;
 
   // Something a person can use: a button, a link or a field with a size.
-  // An empty page and a page that only waits have none.
+  // An empty page and a page that only waits have none. The picture of the last
+  // screen, which stands there until the interface starts, has all of them and
+  // none works: it must not count.
+  const PICTURE = '#fluxer-boot-frame, #fluxer-boot-shell';
   const usable = () => {
     const found = document.querySelectorAll('button, a[href], input, textarea, [role="button"], [role="textbox"], [role="treeitem"], [role="link"]');
     let looked = 0;
     for (const element of found) {
+      if (element.closest(PICTURE)) continue;
       const box = element.getBoundingClientRect();
       if (box.width > 0 && box.height > 0) return true;
       if (++looked >= 200) break;

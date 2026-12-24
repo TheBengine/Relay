@@ -55,10 +55,10 @@ pub async fn send_call_request(
     if group_id != input.group_id {
         return Err(conflict("The call-key request belongs to another group"));
     }
-    let old: Option<(String,String,String,bool)> = tx.query_row(
-        "SELECT author_user_id,operation_id,request_json,acknowledged FROM crypto_call_requests WHERE group_id=?1 AND author_device_id=?2",
-        params![group_id,input.device_id], |r| Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?))).optional()?;
-    let retry = if let Some((user, operation, body, acknowledged)) = &old {
+    let old: Option<(String,String,String)> = tx.query_row(
+        "SELECT author_user_id,operation_id,request_json FROM crypto_call_requests WHERE group_id=?1 AND author_device_id=?2",
+        params![group_id,input.device_id], |r| Ok((r.get(0)?,r.get(1)?,r.get(2)?))).optional()?;
+    let retry = if let Some((user, operation, body)) = &old {
         if user != &auth.user.id {
             return Err(forbidden());
         }
@@ -70,11 +70,8 @@ pub async fn send_call_request(
             }
             true
         } else {
-            if !acknowledged {
-                return Err(conflict(
-                    "The previous call-key request is still waiting for its key manager",
-                ));
-            }
+            // A device's newer request takes the place of its own older one,
+            // read or not: whoever left and came back asks for this call.
             false
         }
     } else {
@@ -116,7 +113,19 @@ pub async fn send_call_request(
         request: input,
     };
     tx.commit()?;
-    // Polling is scoped and bounded. This never creates chat/unread events.
+    // Wakes the key manager, who would otherwise look within five seconds.
+    // This never creates chat/unread events.
+    let audience = delivery
+        .target
+        .peer_id
+        .as_ref()
+        .map(|peer| vec![delivery.author_user_id.clone(), peer.clone()]);
+    state.notify(
+        "e2ee",
+        delivery.target.channel_id.clone(),
+        Some(delivery.author_user_id.clone()),
+        audience,
+    );
     Ok(Json(delivery))
 }
 

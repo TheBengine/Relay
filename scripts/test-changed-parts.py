@@ -54,7 +54,7 @@ class ChangedParts(unittest.TestCase):
 
     def test_a_script_a_job_runs_starts_that_job(self):
         for part, text in jobs().items():
-            for script in re.findall(r'scripts[/\\][\w.-]+\.(?:py|ps1|sh)', text):
+            for script in re.findall(r'(?<![\w/])scripts[/\\][\w.-]+\.(?:py|ps1|sh)', text):
                 self.assertIn(part, parts.place(script.replace('\\', '/')), script)
 
     def test_a_script_loaded_by_such_a_script_does_too(self):

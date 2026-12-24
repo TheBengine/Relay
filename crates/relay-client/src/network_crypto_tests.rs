@@ -286,6 +286,7 @@ impl CryptoWorker {
             crypto_call_epoch: None,
             open_call_context: None,
             crypto_pending_join: None,
+            room_wait: None,
             call_rotation: Default::default(),
         });
         worker.ensure_crypto().unwrap();
@@ -4138,6 +4139,8 @@ fn actual_server_participant_call_freshness_reopen_request_retry_server_restart_
                     channel_id: channel.clone(),
                     device_id: Some(own.identity.device_id.clone()),
                     features: Vec::new(),
+                    muted: false,
+                    deafened: false,
                 },
             )
             .unwrap();
@@ -5775,4 +5778,80 @@ fn actual_server_background_channel_access_race_keeps_other_conversations_live()
 #[ignore = "requires owned servers; own device revoked while another protected community stays active"]
 fn actual_server_background_device_revocation_fails_closed() {
     background_access_race_case(true);
+}
+
+#[test]
+#[ignore = "requires RELAY_NETWORK_TEST_SERVER; protected logical voice joins, no devices"]
+fn actual_server_people_let_go_of_a_room_can_talk_there_without_the_last_one() {
+    let server = CryptoServer::start();
+    let (mut alice, mut bob, mut eve, _text) = workers(&server);
+    let publics = [alice.own(), bob.own(), eve.own()];
+    for worker in [&mut alice, &mut bob, &mut eve] {
+        for public in &publics {
+            if *public != worker.own() {
+                worker.pin(public);
+            }
+        }
+    }
+    let bootstrap: Bootstrap = alice.worker.get("/api/bootstrap").unwrap();
+    let channel = bootstrap.channels.iter().find(|c| c.kind == "voice").unwrap().id.clone();
+    let mut id = 100;
+    let mut join = |w: &mut CryptoWorker| {
+        id += 1;
+        w.handle(Command::JoinVoiceRequest { channel_id: channel.clone(), request_id: id })
+    };
+    fn keys(updates: &[Update]) -> Option<(u64, usize)> {
+        updates.iter().rev().find_map(|u| match u {
+            Update::VoiceJoined { keys, .. } | Update::VoiceEncryptionChanged { keys, .. }
+            | Update::VoiceKeysRotated { keys, .. } => Some((keys.epoch, keys.sender_keys.len())),
+            _ => None,
+        })
+    }
+    join(&mut alice);
+    join(&mut bob);
+    join(&mut eve);
+    let mut all = [None; 3];
+    for _ in 0..8 {
+        for (w, k) in [&mut alice, &mut bob, &mut eve].into_iter().zip(&mut all) {
+            w.worker.refresh_encryption();
+            *k = keys(&w.drain()).or(*k);
+        }
+    }
+    assert!(all.iter().all(|k| k.is_some_and(|k| k.1 == 3)), "{all:?}");
+    for w in [&mut bob, &mut eve] {
+        w.handle(Command::LeaveVoice);
+        for _ in 0..3 {
+            alice.worker.refresh_encryption();
+            alice.drain();
+        }
+    }
+    alice.handle(Command::LeaveVoice);
+    // The last member of the room's keys is away now, and nobody else can add
+    // Bob: he makes new ones, first alone and then for Eve.
+    let mut own = keys(&join(&mut bob));
+    for _ in 0..10 {
+        std::thread::sleep(Duration::from_millis(500));
+        bob.worker.refresh_encryption();
+        own = keys(&bob.drain()).or(own);
+    }
+    let mut two = [None, keys(&join(&mut eve))];
+    for _ in 0..14 {
+        for (w, k) in [&mut bob, &mut eve].into_iter().zip(&mut two) {
+            w.worker.refresh_encryption();
+            *k = keys(&w.drain()).or(*k);
+        }
+        std::thread::sleep(Duration::from_millis(500));
+    }
+    // The one who was away comes back.
+    let mut all = [keys(&join(&mut alice)), None, None];
+    for _ in 0..14 {
+        for (w, k) in [&mut alice, &mut bob, &mut eve].into_iter().zip(&mut all) {
+            w.worker.refresh_encryption();
+            *k = keys(&w.drain()).or(*k);
+        }
+        std::thread::sleep(Duration::from_millis(500));
+    }
+    assert_eq!(own.map(|k| k.1), Some(1));
+    assert!(two[0].is_some() && two[0] == two[1] && two[0].unwrap().1 == 2);
+    assert!(all[0].is_some() && all[0] == all[1] && all[1] == all[2] && all[0].unwrap().1 == 3);
 }

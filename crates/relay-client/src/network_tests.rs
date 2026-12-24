@@ -361,6 +361,7 @@ impl TestWorker {
             crypto_call_epoch: None,
             open_call_context: None,
             crypto_pending_join: None,
+            room_wait: None,
             call_rotation: Default::default(),
         });
     }

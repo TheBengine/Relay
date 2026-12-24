@@ -2023,6 +2023,8 @@ impl Worker {
                             .and_then(|c| c.crypto.as_ref())
                             .map(|crypto| crypto.device.identity().device_id.clone()),
                         features: Vec::new(),
+                        muted: false,
+                        deafened: false,
                     },
                 )?;
                 if let Some(connection) = self.connection.as_ref() {

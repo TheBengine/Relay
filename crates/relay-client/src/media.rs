@@ -10859,6 +10859,46 @@ mod tests {
         println!("Actual encrypted 2.5 ms Opus workers: direct route, mute gate and server fallback verified on isolated localhost sockets; no physical audio devices.");
     }
 
+    /// Others may see the microphone as open for a moment after a join. Until
+    /// it is unmuted no sound may leave this PC, whatever the device delivers.
+    #[test]
+    fn a_call_joined_muted_sends_no_sound_until_it_is_unmuted() {
+        let server = UdpSocket::bind("127.0.0.1:0").unwrap();
+        let (worker, stop, counters) = probe_fixture(server.local_addr().unwrap());
+        worker.deafened.store(false, Ordering::Release);
+        worker
+            .controls
+            .transmission
+            .store(TransmissionMode::Continuous as u32, Ordering::Relaxed);
+        worker.controls.suppression.store(false, Ordering::Relaxed);
+        worker.controls.packet_samples.store(120, Ordering::Relaxed);
+        let (capture, muted, controls) = (
+            worker.capture.clone(),
+            worker.muted.clone(),
+            worker.controls.clone(),
+        );
+        let running = thread::spawn(move || voice_worker(worker));
+        let speak_for = |time: Duration| {
+            let until = Instant::now() + time;
+            while Instant::now() < until {
+                capture.lock().unwrap().extend(vec![0.5; 480]);
+                controls.wake.notify();
+                thread::sleep(Duration::from_millis(5));
+            }
+        };
+        speak_for(Duration::from_millis(500));
+        let while_muted = counters.sent_microphone_audio.load(Ordering::Relaxed);
+        muted.store(false, Ordering::Release);
+        controls.privacy_generation.fetch_add(1, Ordering::AcqRel);
+        speak_for(Duration::from_millis(500));
+        let after = counters.sent_microphone_audio.load(Ordering::Relaxed);
+        stop.store(true, Ordering::Release);
+        controls.wake.notify();
+        running.join().unwrap();
+        assert_eq!(while_muted, 0);
+        assert!(after > 0, "the same sound goes out once unmuted");
+    }
+
     #[test]
     fn actual_device_free_tcp_fallback_returns_to_udp_without_counter_reset() {
         exercise_tcp_fallback(false);

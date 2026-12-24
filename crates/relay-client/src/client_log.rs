@@ -206,6 +206,7 @@ pub(crate) fn interface_up() {
         return;
     }
     write("start", format_args!("the interface is up"));
+    crate::window_choice::came_up();
     if MARKED.load(Ordering::Acquire) {
         if let Some(folder) = folder() {
             write_mark(&folder, true, 0);

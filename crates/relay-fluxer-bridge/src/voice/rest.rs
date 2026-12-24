@@ -40,8 +40,16 @@ pub fn ringable(bootstrap: &Bootstrap, peer: &str) -> bool {
         && !bootstrap.social.blocked.iter().any(|id| id == peer)
 }
 
-pub fn eligibility(ringable: bool) -> Response {
-    Response::ok(json!({ "ringable": ringable }))
+/// The server refuses a call to somebody who is in one. Said before the
+/// caller leaves the room they are in, for a call that could not begin.
+pub fn busy(bootstrap: &Bootstrap, peer: &str, now_unix: u64) -> bool {
+    let own = bootstrap.user.id.as_str();
+    super::calls::call_with(bootstrap, own, peer, now_unix).is_none()
+        && bootstrap.voice_members.iter().any(|member| member.user.id == peer)
+}
+
+pub fn eligibility(ringable: bool, busy: bool) -> Response {
+    Response::ok(json!({ "ringable": ringable, "busy": busy }))
 }
 
 pub fn route(request: &Request, ids: &dyn Ids) -> Option<Plan> {
@@ -58,7 +66,7 @@ pub fn route(request: &Request, ids: &dyn Ids) -> Option<Plan> {
             };
             Some(match (method, rest, peer) {
                 ("GET", [], Some((server_id, peer))) => Plan::Eligibility { server_id, peer },
-                ("GET", [], None) => Plan::Now(eligibility(false)),
+                ("GET", [], None) => Plan::Now(eligibility(false, false)),
                 // Region choice: Relay has no regions.
                 ("PATCH", [], _) => Plan::Now(Response::no_content()),
                 ("POST", ["ring"], Some((server_id, peer))) => Plan::Ring { server_id, peer },

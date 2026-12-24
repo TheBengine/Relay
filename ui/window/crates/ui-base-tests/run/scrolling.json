@@ -1,0 +1,63 @@
+{
+	"scroller": {
+		"markup": "<div role=\"group\" class=\"Scroller.module__scrollerWrap___OWdsSz\" data-flx=\"ui.scroller.group\"><div role=\"group\" data-fluxer-scroll-container=\"true\" class=\"Scroller.module__scroller___OWdsSz mine\" tabindex=\"-1\" data-flx=\"page.scroller\" style=\"color: red; overflow: hidden auto;\"><div class=\"Scroller.module__scrollerChildren___OWdsSz inner\" data-flx=\"ui.scroller.scroller-children\" data-scroller-has-track=\"true\">ROWS</div></div><div class=\"ScrollerTrack.module__track___OW52Um ScrollerTrack.module__vertical___OW52Um\" role=\"presentation\" data-sheet-drag-disabled=\"true\" data-flx=\"ui.scroller.scroller-track.presentation.track-pointer-down\" style=\"pointer-events: none;\"><div class=\"ScrollerTrack.module__thumb___OW52Um\" data-scroller-thumb=\"true\" data-sheet-drag-disabled=\"true\" role=\"presentation\" data-flx=\"ui.scroller.scroller-track.presentation.thumb-pointer-down\" style=\"height: 33.3333px; transform: translate3d(0px, 0px, 0px);\"></div></div></div>\ncontainer:200 content:200 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30"
+	},
+	"scroller moves": {
+		"to 100": "100 | height: 33.3333px; transform: translate3d(0px, 16.6667px, 0px); | auto done",
+		"to 99999": "1000 | height: 33.3333px; transform: translate3d(0px, 166.667px, 0px); | auto done",
+		"to -5": "0 | height: 33.3333px; transform: translate3d(0px, 0px, 0px); | auto done",
+		"forward": "180 | height: 33.3333px; transform: translate3d(0px, 30px, 0px); | auto done",
+		"back": "0 | height: 33.3333px; transform: translate3d(0px, 0px, 0px); | auto done",
+		"end": "1000 | height: 33.3333px; transform: translate3d(0px, 166.667px, 0px); | auto done",
+		"start": "0 | height: 33.3333px; transform: translate3d(0px, 0px, 0px); | auto done",
+		"nearest 3": "0 | height: 33.3333px; transform: translate3d(0px, 0px, 0px); | auto done",
+		"nearest 9": "105 | height: 33.3333px; transform: translate3d(0px, 17.5px, 0px); | auto done",
+		"nearest 2": "55 | height: 33.3333px; transform: translate3d(0px, 9.16667px, 0px); | auto done",
+		"center 20": "515 | height: 33.3333px; transform: translate3d(0px, 85.8333px, 0px); | auto done",
+		"top 20": "595 | height: 33.3333px; transform: translate3d(0px, 99.1667px, 0px); | auto done",
+		"bottom 20": "435 | height: 33.3333px; transform: translate3d(0px, 72.5px, 0px); | auto done",
+		"merge 40": "40 | height: 33.3333px; transform: translate3d(0px, 6.66667px, 0px); | auto done",
+		"rows 10": "40 | height: 133.333px; transform: translate3d(0px, 26.6667px, 0px); | auto",
+		"rows 3": "0 |  | none",
+		"estimate 900": "0 | height: 44.4444px; transform: translate3d(0px, 0px, 0px); | auto content:900",
+		"to 77.5": "78 | height: 44.4444px; transform: translate3d(0px, 17.3333px, 0px); | auto done",
+		"rows 40": "78 | height: 33.3333px; transform: translate3d(0px, 13px, 0px); | auto content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30 content:30"
+	},
+	"scroller pointer": {
+		"hover": "300 | height: 33.3333px; transform: translate3d(0px, 50px, 0px); | auto done | margin: 0px; Scroller.module__scroller___OWdsSz mine",
+		"wheel": "420 | height: 33.3333px; transform: translate3d(0px, 70px, 0px); | auto intent | margin: 0px; Scroller.module__scroller___OWdsSz mine",
+		"wheel on the track": "470 | height: 33.3333px; transform: translate3d(0px, 78.3333px, 0px); | auto intent | margin: 0px; Scroller.module__scroller___OWdsSz mine",
+		"press the track": "980 | height: 33.3333px; transform: translate3d(0px, 163.333px, 0px); | auto intent | margin: 0px; Scroller.module__scroller___OWdsSz mine",
+		"take the thumb": "0 | height: 33.3333px; transform: translate3d(0px, 0px, 0px); | auto done intent | margin: 0px; user-select: none; cursor: grabbing; Scroller.module__scroller___OWdsSz mine Scroller.module__dragging___OWdsSz",
+		"drag it": "300 | height: 33.3333px; transform: translate3d(0px, 50px, 0px); | auto | margin: 0px; user-select: none; cursor: grabbing; Scroller.module__scroller___OWdsSz mine Scroller.module__dragging___OWdsSz",
+		"drag it out of the box": "480 | height: 33.3333px; transform: translate3d(0px, 80px, 0px); | auto | margin: 0px; user-select: none; cursor: grabbing; Scroller.module__scroller___OWdsSz mine Scroller.module__dragging___OWdsSz",
+		"drag it too far": "1000 | height: 33.3333px; transform: translate3d(0px, 166.667px, 0px); | auto | margin: 0px; user-select: none; cursor: grabbing; Scroller.module__scroller___OWdsSz mine Scroller.module__dragging___OWdsSz",
+		"let go": "1000 | height: 33.3333px; transform: translate3d(0px, 166.667px, 0px); | auto | margin: 0px; Scroller.module__scroller___OWdsSz mine",
+		"leave": "1000 | height: 33.3333px; transform: translate3d(0px, 166.667px, 0px); | none | margin: 0px; Scroller.module__scroller___OWdsSz mine"
+	},
+	"scroller keys": {
+		"ArrowDown on .mine": "intent",
+		"ArrowDown on .mine button": "",
+		"a on .mine": "",
+		"a on .mine button": "",
+		"End on .mine": "intent",
+		"End on .mine button": "",
+		"  on .mine": "intent",
+		"  on .mine button": ""
+	},
+	"scroller glides": {
+		"to the end": "between ",
+		"is there": "end done",
+		"another takes over": "500 done",
+		"stopped": "between ",
+		"wheel stops it": "between done intent"
+	},
+	"scroller-horizontal markup": {
+		"markup": "<div role=\"group\" class=\"Scroller.module__scrollerWrap___OWdsSz Scroller.module__horizontal___OWdsSz Scroller.module__regular___OWdsSz\" data-flx=\"ui.scroller.group\"><div role=\"group\" data-fluxer-scroll-container=\"true\" class=\"Scroller.module__scroller___OWdsSz mine Scroller.module__regular___OWdsSz\" dir=\"ltr\" tabindex=\"-1\" data-flx=\"page.scroller\" style=\"color: red; overflow: auto hidden;\"><div class=\"Scroller.module__scrollerChildren___OWdsSz inner\" data-flx=\"ui.scroller.scroller-children\" data-scroller-has-track=\"true\">ROWS</div></div><div class=\"ScrollerTrack.module__track___OW52Um ScrollerTrack.module__horizontal___OW52Um ScrollerTrack.module__regular___OW52Um ScrollerTrack.module__visible___OW52Um\" role=\"presentation\" data-sheet-drag-disabled=\"true\" data-flx=\"ui.scroller.scroller-track.presentation.track-pointer-down\" style=\"pointer-events: auto; transition: none;\"><div class=\"ScrollerTrack.module__thumb___OW52Um\" data-scroller-thumb=\"true\" data-sheet-drag-disabled=\"true\" role=\"presentation\" data-flx=\"ui.scroller.scroller-track.presentation.thumb-pointer-down\" style=\"width: 45px; transform: translate3d(0px, 0px, 0px);\"></div></div></div>"
+	},
+	"scroller-horizontal": {
+		"wheel": "120 | width: 45px; transform: translate3d(18px, 0px, 0px); | auto container:40 content:40 content:40 content:40 content:40 content:40 content:40 content:40 content:40 content:40 content:40 content:40 content:40 content:40 content:40 content:40 content:40 content:40 content:40 content:40 content:40 content:40 content:40 content:40 content:40 content:40 content:40 content:40 content:40 content:40 content:40 content:40 content:40 content:40 content:40 content:40 content:40 content:40 content:40 content:40 content:40 content:40 intent",
+		"nearest 30": "1255 | width: 45px; transform: translate3d(188.25px, 0px, 0px); | auto done",
+		"end": "1700 | width: 45px; transform: translate3d(255px, 0px, 0px); | auto done"
+	}
+}

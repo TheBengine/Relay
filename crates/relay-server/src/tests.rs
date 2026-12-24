@@ -1767,6 +1767,16 @@ async fn rtc_tokens_gateway_and_actual_room_admin_revocation_follow_current_sess
     );
     assert!(lock(&state.0.voice).is_empty());
     assert!(!lock(&state.0.rtc_removals).is_empty());
+    // A video server that does not answer holds up nobody else's call.
+    let (status, body) = request(
+        &app,
+        "POST",
+        "/api/voice/join",
+        Some(&admin.token),
+        serde_json::json!({"channel_id":channel}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
     fail.store(false, Ordering::SeqCst);
     state.flush_rtc_removals().await.unwrap();
     assert!(lock(&state.0.rtc_removals).is_empty());

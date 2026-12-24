@@ -458,6 +458,8 @@ fn send(core: &mut Core, voice: &mut Voice, net: NetOut) {
             request_id,
         } => {
             voice.call_server = Some(server_id.clone());
+            core.network()
+                .set_call_silence(voice.call.muted(), voice.call.deafened());
             let command = Command::JoinVoiceRequest {
                 channel_id: channel_id.clone(),
                 request_id,
@@ -484,6 +486,7 @@ fn send(core: &mut Core, voice: &mut Voice, net: NetOut) {
             }
         }
         NetOut::State(state) => {
+            core.network().set_call_silence(state.muted, state.deafened);
             let options =
                 |key| media::prefs_get::<crate::capture::CaptureOptions>(key).unwrap_or_default();
             call_command(
@@ -643,11 +646,14 @@ fn guild(core: &mut Core, server_id: &str, guild: &mut Value) {
 
 fn rest(core: &mut Core, request: &Request) -> Option<Outcome> {
     let plan = call_rest::route(request, &*core.ids())?;
+    let now = now_unix(core);
     Some(Outcome::Now(match plan {
         Plan::Now(response) => response,
         Plan::Eligibility { server_id, peer } => call_rest::eligibility(
             core.server(&server_id)
                 .is_some_and(|bootstrap| call_rest::ringable(bootstrap, &peer)),
+            core.server(&server_id)
+                .is_some_and(|bootstrap| call_rest::busy(bootstrap, &peer, now)),
         ),
         // Joining the direct conversation (op 4) already placed the call.
         Plan::Ring { .. } => Response::no_content(),
@@ -1266,6 +1272,23 @@ fn peer_key(core: &Core, server_id: &str, user_id: &str) -> String {
     format!("{scope}\n{user_id}")
 }
 
+/// Older versions of Relay saved the name of a device. Relay uses the device
+/// when only one has that name, so the menus mark that one too.
+fn listed_device<'a>(
+    saved: Option<&'a str>,
+    labels: &'a std::collections::BTreeMap<String, String>,
+    devices: &'a [String],
+) -> Option<&'a str> {
+    let saved = saved?;
+    let mut named = devices
+        .iter()
+        .filter(|id| labels.get(*id).is_some_and(|label| label == saved));
+    match (named.next(), named.next()) {
+        (Some(id), None) => Some(id),
+        _ => Some(saved),
+    }
+}
+
 fn devices_list() -> Result<Value, String> {
     let audio = crate::media::enumerate_audio_devices()?;
     let settings = media::audio_settings();
@@ -1295,8 +1318,8 @@ fn devices_list() -> Result<Value, String> {
         &named(&audio.outputs, &audio.default_output),
         &cameras,
         [
-            settings.input_device.as_deref(),
-            settings.output_device.as_deref(),
+            listed_device(settings.input_device.as_deref(), &audio.labels, &audio.inputs),
+            listed_device(settings.output_device.as_deref(), &audio.labels, &audio.outputs),
             None,
         ],
     ))

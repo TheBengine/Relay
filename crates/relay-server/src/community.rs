@@ -1977,7 +1977,18 @@ pub async fn dispatch(
                     chat_controls::prune_typing(&work_state);
                 }
                 work_state.enforce_rtc_permissions();
-                if work_state.flush_rtc_removals().await.is_err() && response.status().is_success()
+                // Only what takes someone's access away waits for the video
+                // server and says when it does not answer. Everything else,
+                // the keys of a call above all, goes on: the removal is tried
+                // again every ten seconds and before each new video ticket.
+                let revokes = exclusive && !admission_path.starts_with("/api/voice/");
+                if !revokes {
+                    let state = work_state.clone();
+                    if state.rtc_removals_pending() {
+                        tokio::spawn(async move { state.flush_rtc_removals().await });
+                    }
+                } else if work_state.flush_rtc_removals().await.is_err()
+                    && response.status().is_success()
                 {
                     response = ApiError::new(
                         StatusCode::SERVICE_UNAVAILABLE,

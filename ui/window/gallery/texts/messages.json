@@ -1,0 +1,1745 @@
+{
+	"me": {
+		"id": "1000000000000000001",
+		"username": "alex",
+		"discriminator": "0001",
+		"global_name": "Alex",
+		"avatar": null,
+		"avatar_color": null,
+		"flags": 0
+	},
+	"users": [
+		{
+			"id": "1000000000000000002",
+			"username": "bea",
+			"discriminator": "0002",
+			"global_name": "Bea B.",
+			"avatar": null,
+			"avatar_color": null,
+			"flags": 0
+		},
+		{
+			"id": "1000000000000000003",
+			"username": "carl",
+			"discriminator": "0003",
+			"global_name": null,
+			"avatar": null,
+			"avatar_color": null,
+			"flags": 0
+		},
+		{
+			"id": "1000000000000000004",
+			"username": "helper",
+			"discriminator": "0004",
+			"global_name": "Helper",
+			"avatar": null,
+			"avatar_color": null,
+			"flags": 0,
+			"bot": true
+		},
+		{
+			"id": "1000000000000000005",
+			"username": "dora",
+			"discriminator": "0005",
+			"global_name": "Dora",
+			"avatar": null,
+			"avatar_color": null,
+			"flags": 0
+		},
+		{
+			"id": "1000000000000000006",
+			"username": "spammy",
+			"discriminator": "0006",
+			"global_name": "Spammy",
+			"avatar": null,
+			"avatar_color": null,
+			"flags": 0
+		}
+	],
+	"guild": {
+		"id": "5000000000000000001",
+		"properties": {
+			"id": "5000000000000000001",
+			"name": "Home",
+			"icon": null,
+			"owner_id": "1000000000000000002",
+			"features": [],
+			"verification_level": 0,
+			"system_channel_flags": 0
+		},
+		"channels": [
+			{
+				"id": "3000000000000000001",
+				"guild_id": "5000000000000000001",
+				"name": "general",
+				"type": 0,
+				"position": 0,
+				"permission_overwrites": []
+			}
+		],
+		"roles": [
+			{
+				"id": "5000000000000000001",
+				"name": "@everyone",
+				"color": 0,
+				"position": 0,
+				"permissions": "1024",
+				"hoist": false,
+				"mentionable": false
+			},
+			{
+				"id": "2000000000000000001",
+				"name": "Red",
+				"color": 12597547,
+				"position": 2,
+				"permissions": "1099511627776",
+				"hoist": true,
+				"mentionable": true,
+				"unicode_emoji": "🔥"
+			},
+			{
+				"id": "2000000000000000002",
+				"name": "Blue",
+				"color": 3447003,
+				"position": 1,
+				"permissions": "0",
+				"hoist": false,
+				"mentionable": false,
+				"icon": "abc"
+			}
+		],
+		"emojis": [],
+		"stickers": [],
+		"members": [
+			{
+				"user": {
+					"id": "1000000000000000001",
+					"username": "alex",
+					"discriminator": "0001",
+					"global_name": "Alex",
+					"avatar": null,
+					"avatar_color": null,
+					"flags": 0
+				},
+				"nick": null,
+				"avatar": null,
+				"banner": null,
+				"accent_color": null,
+				"roles": [
+					"2000000000000000001"
+				],
+				"joined_at": "2026-02-17T22:13:20.000+00:00",
+				"mute": false,
+				"deaf": false
+			},
+			{
+				"user": {
+					"id": "1000000000000000002",
+					"username": "bea",
+					"discriminator": "0002",
+					"global_name": "Bea B.",
+					"avatar": null,
+					"avatar_color": null,
+					"flags": 0
+				},
+				"nick": null,
+				"avatar": null,
+				"banner": null,
+				"accent_color": null,
+				"roles": [
+					"2000000000000000001"
+				],
+				"joined_at": "2026-02-17T22:13:20.000+00:00",
+				"mute": false,
+				"deaf": false
+			},
+			{
+				"user": {
+					"id": "1000000000000000003",
+					"username": "carl",
+					"discriminator": "0003",
+					"global_name": null,
+					"avatar": null,
+					"avatar_color": null,
+					"flags": 0
+				},
+				"nick": "Carlos",
+				"avatar": null,
+				"banner": null,
+				"accent_color": null,
+				"roles": [
+					"2000000000000000002"
+				],
+				"joined_at": "2026-02-17T22:13:20.000+00:00",
+				"mute": false,
+				"deaf": false,
+				"communication_disabled_until": "2099-01-01T10:00:00.000+00:00"
+			},
+			{
+				"user": {
+					"id": "1000000000000000004",
+					"username": "helper",
+					"discriminator": "0004",
+					"global_name": "Helper",
+					"avatar": null,
+					"avatar_color": null,
+					"flags": 0,
+					"bot": true
+				},
+				"nick": null,
+				"avatar": null,
+				"banner": null,
+				"accent_color": null,
+				"roles": [],
+				"joined_at": "2026-02-17T22:13:20.000+00:00",
+				"mute": false,
+				"deaf": false
+			},
+			{
+				"user": {
+					"id": "1000000000000000005",
+					"username": "dora",
+					"discriminator": "0005",
+					"global_name": "Dora",
+					"avatar": null,
+					"avatar_color": null,
+					"flags": 0
+				},
+				"nick": null,
+				"avatar": null,
+				"banner": null,
+				"accent_color": null,
+				"roles": [],
+				"joined_at": "2026-02-17T22:13:20.000+00:00",
+				"mute": false,
+				"deaf": false
+			}
+		],
+		"member_count": 5,
+		"joined_at": "2026-02-17T22:13:20.000+00:00",
+		"presences": [],
+		"voice_states": []
+	},
+	"group": {
+		"id": "3000000000000000003",
+		"type": 3,
+		"name": "The group",
+		"recipients": [
+			{
+				"id": "1000000000000000003",
+				"username": "carl",
+				"discriminator": "0003",
+				"global_name": null,
+				"avatar": null,
+				"avatar_color": null,
+				"flags": 0
+			},
+			{
+				"id": "1000000000000000002",
+				"username": "bea",
+				"discriminator": "0002",
+				"global_name": "Bea B.",
+				"avatar": null,
+				"avatar_color": null,
+				"flags": 0
+			}
+		],
+		"owner_id": "1000000000000000001",
+		"icon": null
+	},
+	"relationships": [
+		{
+			"id": "1000000000000000005",
+			"type": 2,
+			"user": {
+				"id": "1000000000000000005",
+				"username": "dora",
+				"discriminator": "0005",
+				"global_name": "Dora",
+				"avatar": null,
+				"avatar_color": null,
+				"flags": 0
+			}
+		}
+	],
+	"messages": {
+		"user": [
+			{
+				"id": "1477636521984000001",
+				"channel_id": "3000000000000000001",
+				"author": {
+					"id": "1000000000000000002",
+					"username": "bea",
+					"discriminator": "0002",
+					"global_name": "Bea B.",
+					"avatar": null,
+					"avatar_color": null,
+					"flags": 0
+				},
+				"type": 0,
+				"flags": 0,
+				"pinned": false,
+				"mention_everyone": false,
+				"tts": false,
+				"content": "Hello **everybody**, see `code` and https://example.com",
+				"timestamp": "2026-03-01T12:00:00.000+00:00",
+				"edited_timestamp": null,
+				"mentions": [],
+				"mention_roles": [],
+				"embeds": [],
+				"attachments": [],
+				"stickers": [],
+				"reactions": [],
+				"guild_id": "5000000000000000001"
+			},
+			{
+				"id": "1477636773642240002",
+				"channel_id": "3000000000000000001",
+				"author": {
+					"id": "1000000000000000002",
+					"username": "bea",
+					"discriminator": "0002",
+					"global_name": "Bea B.",
+					"avatar": null,
+					"avatar_color": null,
+					"flags": 0
+				},
+				"type": 0,
+				"flags": 0,
+				"pinned": false,
+				"mention_everyone": false,
+				"tts": false,
+				"content": "second line of the group",
+				"timestamp": "2026-03-01T12:01:00.000+00:00",
+				"edited_timestamp": null,
+				"mentions": [],
+				"mention_roles": [],
+				"embeds": [],
+				"attachments": [],
+				"stickers": [],
+				"reactions": [],
+				"guild_id": "5000000000000000001"
+			},
+			{
+				"id": "1477637025300480003",
+				"channel_id": "3000000000000000001",
+				"author": {
+					"id": "1000000000000000002",
+					"username": "bea",
+					"discriminator": "0002",
+					"global_name": "Bea B.",
+					"avatar": null,
+					"avatar_color": null,
+					"flags": 0
+				},
+				"type": 0,
+				"flags": 0,
+				"pinned": false,
+				"mention_everyone": false,
+				"tts": false,
+				"content": "an edited one",
+				"timestamp": "2026-03-01T12:02:00.000+00:00",
+				"edited_timestamp": "2026-03-01T12:03:20.000+00:00",
+				"mentions": [],
+				"mention_roles": [],
+				"embeds": [],
+				"attachments": [],
+				"stickers": [],
+				"reactions": [],
+				"guild_id": "5000000000000000001"
+			},
+			{
+				"id": "1477637276958720004",
+				"channel_id": "3000000000000000001",
+				"author": {
+					"id": "1000000000000000003",
+					"username": "carl",
+					"discriminator": "0003",
+					"global_name": null,
+					"avatar": null,
+					"avatar_color": null,
+					"flags": 0
+				},
+				"type": 0,
+				"flags": 0,
+				"pinned": false,
+				"mention_everyone": false,
+				"tts": false,
+				"content": "from *Carl* <@1000000000000000001>",
+				"timestamp": "2026-03-01T12:03:00.000+00:00",
+				"edited_timestamp": null,
+				"mentions": [
+					{
+						"id": "1000000000000000001",
+						"username": "alex",
+						"discriminator": "0001",
+						"global_name": "Alex",
+						"avatar": null,
+						"avatar_color": null,
+						"flags": 0
+					}
+				],
+				"mention_roles": [],
+				"embeds": [],
+				"attachments": [],
+				"stickers": [],
+				"reactions": [],
+				"guild_id": "5000000000000000001"
+			},
+			{
+				"id": "1477637528616960005",
+				"channel_id": "3000000000000000001",
+				"author": {
+					"id": "1000000000000000001",
+					"username": "alex",
+					"discriminator": "0001",
+					"global_name": "Alex",
+					"avatar": null,
+					"avatar_color": null,
+					"flags": 0
+				},
+				"type": 0,
+				"flags": 0,
+				"pinned": true,
+				"mention_everyone": false,
+				"tts": false,
+				"content": "my own words",
+				"timestamp": "2026-03-01T12:04:00.000+00:00",
+				"edited_timestamp": null,
+				"mentions": [],
+				"mention_roles": [],
+				"embeds": [],
+				"attachments": [],
+				"stickers": [],
+				"reactions": [],
+				"guild_id": "5000000000000000001"
+			},
+			{
+				"id": "1477637780275200006",
+				"channel_id": "3000000000000000001",
+				"author": {
+					"id": "1000000000000000001",
+					"username": "alex",
+					"discriminator": "0001",
+					"global_name": "Alex",
+					"avatar": null,
+					"avatar_color": null,
+					"flags": 0
+				},
+				"type": 19,
+				"flags": 0,
+				"pinned": false,
+				"mention_everyone": false,
+				"tts": false,
+				"content": "a reply to Bea",
+				"timestamp": "2026-03-01T12:05:00.000+00:00",
+				"edited_timestamp": null,
+				"mentions": [
+					{
+						"id": "1000000000000000002",
+						"username": "bea",
+						"discriminator": "0002",
+						"global_name": "Bea B.",
+						"avatar": null,
+						"avatar_color": null,
+						"flags": 0
+					}
+				],
+				"mention_roles": [],
+				"embeds": [],
+				"attachments": [],
+				"stickers": [],
+				"reactions": [],
+				"guild_id": "5000000000000000001",
+				"message_reference": {
+					"channel_id": "3000000000000000001",
+					"message_id": "1477636521984000001",
+					"type": 0
+				}
+			},
+			{
+				"id": "1477638031933440007",
+				"channel_id": "3000000000000000001",
+				"author": {
+					"id": "1000000000000000004",
+					"username": "helper",
+					"discriminator": "0004",
+					"global_name": "Helper",
+					"avatar": null,
+					"avatar_color": null,
+					"flags": 0,
+					"bot": true
+				},
+				"type": 0,
+				"flags": 0,
+				"pinned": false,
+				"mention_everyone": false,
+				"tts": false,
+				"content": "I am a bot",
+				"timestamp": "2026-03-01T12:06:00.000+00:00",
+				"edited_timestamp": null,
+				"mentions": [],
+				"mention_roles": [],
+				"embeds": [],
+				"attachments": [],
+				"stickers": [],
+				"reactions": [],
+				"guild_id": "5000000000000000001"
+			},
+			{
+				"id": "1477638283591680008",
+				"channel_id": "3000000000000000001",
+				"author": {
+					"id": "1000000000000000003",
+					"username": "carl",
+					"discriminator": "0003",
+					"global_name": null,
+					"avatar": null,
+					"avatar_color": null,
+					"flags": 0
+				},
+				"type": 19,
+				"flags": 0,
+				"pinned": false,
+				"mention_everyone": false,
+				"tts": false,
+				"content": "a reply to nothing",
+				"timestamp": "2026-03-01T12:07:00.000+00:00",
+				"edited_timestamp": null,
+				"mentions": [],
+				"mention_roles": [],
+				"embeds": [],
+				"attachments": [],
+				"stickers": [],
+				"reactions": [],
+				"guild_id": "5000000000000000001",
+				"message_reference": {
+					"channel_id": "3000000000000000001",
+					"message_id": "900000000000000000",
+					"type": 0
+				}
+			},
+			{
+				"id": "1477638535249920009",
+				"channel_id": "3000000000000000001",
+				"author": {
+					"id": "1000000000000000002",
+					"username": "bea",
+					"discriminator": "0002",
+					"global_name": "Bea B.",
+					"avatar": null,
+					"avatar_color": null,
+					"flags": 0
+				},
+				"type": 0,
+				"flags": 4096,
+				"pinned": false,
+				"mention_everyone": false,
+				"tts": false,
+				"content": "quiet",
+				"timestamp": "2026-03-01T12:08:00.000+00:00",
+				"edited_timestamp": null,
+				"mentions": [],
+				"mention_roles": [],
+				"embeds": [],
+				"attachments": [],
+				"stickers": [],
+				"reactions": [],
+				"guild_id": "5000000000000000001"
+			},
+			{
+				"id": "1477638786908160010",
+				"channel_id": "3000000000000000001",
+				"author": {
+					"id": "7000000000000000001",
+					"username": "Hook",
+					"discriminator": "0000",
+					"global_name": null,
+					"avatar": null,
+					"avatar_color": null,
+					"flags": 0,
+					"bot": true
+				},
+				"type": 0,
+				"flags": 0,
+				"pinned": false,
+				"mention_everyone": false,
+				"tts": false,
+				"content": "from a webhook",
+				"timestamp": "2026-03-01T12:09:00.000+00:00",
+				"edited_timestamp": null,
+				"mentions": [],
+				"mention_roles": [],
+				"embeds": [],
+				"attachments": [],
+				"stickers": [],
+				"reactions": [],
+				"guild_id": "5000000000000000001",
+				"webhook_id": "7000000000000000001"
+			},
+			{
+				"id": "1477639038566400011",
+				"channel_id": "3000000000000000001",
+				"author": {
+					"id": "1000000000000000003",
+					"username": "carl",
+					"discriminator": "0003",
+					"global_name": null,
+					"avatar": null,
+					"avatar_color": null,
+					"flags": 0
+				},
+				"type": 0,
+				"flags": 0,
+				"pinned": false,
+				"mention_everyone": false,
+				"tts": false,
+				"content": "> quoted\n\n- one\n- two\n\n```\nlet a = 1;\n```",
+				"timestamp": "2026-03-01T12:10:00.000+00:00",
+				"edited_timestamp": null,
+				"mentions": [],
+				"mention_roles": [],
+				"embeds": [],
+				"attachments": [],
+				"stickers": [],
+				"reactions": [],
+				"guild_id": "5000000000000000001"
+			},
+			{
+				"id": "1477639290224640012",
+				"channel_id": "3000000000000000001",
+				"author": {
+					"id": "1000000000000000002",
+					"username": "bea",
+					"discriminator": "0002",
+					"global_name": "Bea B.",
+					"avatar": null,
+					"avatar_color": null,
+					"flags": 0
+				},
+				"type": 0,
+				"flags": 0,
+				"pinned": false,
+				"mention_everyone": false,
+				"tts": false,
+				"content": "",
+				"timestamp": "2026-03-01T12:11:00.000+00:00",
+				"edited_timestamp": null,
+				"mentions": [],
+				"mention_roles": [],
+				"embeds": [],
+				"attachments": [
+					{
+						"id": "8000000000000000001",
+						"filename": "a  b.png",
+						"size": 10,
+						"flags": 0
+					},
+					{
+						"id": "8000000000000000002",
+						"filename": "c.txt",
+						"description": "A text",
+						"size": 10,
+						"flags": 0
+					}
+				],
+				"stickers": [],
+				"reactions": [],
+				"guild_id": "5000000000000000001"
+			},
+			{
+				"id": "1477639416053760013",
+				"channel_id": "3000000000000000001",
+				"author": {
+					"id": "1000000000000000002",
+					"username": "bea",
+					"discriminator": "0002",
+					"global_name": "Bea B.",
+					"avatar": null,
+					"avatar_color": null,
+					"flags": 0
+				},
+				"type": 0,
+				"flags": 0,
+				"pinned": false,
+				"mention_everyone": false,
+				"tts": false,
+				"content": "",
+				"timestamp": "2026-03-01T12:11:30.000+00:00",
+				"edited_timestamp": "2026-03-01T12:13:20.000+00:00",
+				"mentions": [],
+				"mention_roles": [],
+				"embeds": [],
+				"attachments": [
+					{
+						"id": "8000000000000000003",
+						"filename": "d.txt",
+						"size": 10,
+						"flags": 0
+					}
+				],
+				"stickers": [],
+				"reactions": [],
+				"guild_id": "5000000000000000001"
+			},
+			{
+				"id": "1477639541882880014",
+				"channel_id": "3000000000000000001",
+				"author": {
+					"id": "1000000000000000003",
+					"username": "carl",
+					"discriminator": "0003",
+					"global_name": null,
+					"avatar": null,
+					"avatar_color": null,
+					"flags": 0
+				},
+				"type": 0,
+				"flags": 0,
+				"pinned": false,
+				"mention_everyone": false,
+				"tts": false,
+				"content": "https://example.com/a.png",
+				"timestamp": "2026-03-01T12:12:00.000+00:00",
+				"edited_timestamp": null,
+				"mentions": [],
+				"mention_roles": [],
+				"embeds": [
+					{
+						"type": "image",
+						"url": "https://example.com/a.png",
+						"thumbnail": {
+							"url": "https://example.com/a.png",
+							"flags": 0
+						},
+						"flags": 0
+					}
+				],
+				"attachments": [],
+				"stickers": [],
+				"reactions": [],
+				"guild_id": "5000000000000000001"
+			},
+			{
+				"id": "1477639667712000015",
+				"channel_id": "3000000000000000001",
+				"author": {
+					"id": "1000000000000000003",
+					"username": "carl",
+					"discriminator": "0003",
+					"global_name": null,
+					"avatar": null,
+					"avatar_color": null,
+					"flags": 0
+				},
+				"type": 0,
+				"flags": 0,
+				"pinned": false,
+				"mention_everyone": false,
+				"tts": false,
+				"content": "https://example.com/a.png",
+				"timestamp": "2026-03-01T12:12:30.000+00:00",
+				"edited_timestamp": "2026-03-01T12:15:00.000+00:00",
+				"mentions": [],
+				"mention_roles": [],
+				"embeds": [
+					{
+						"type": "image",
+						"url": "https://example.com/a.png",
+						"thumbnail": {
+							"url": "https://example.com/a.png",
+							"flags": 0
+						},
+						"flags": 0
+					}
+				],
+				"attachments": [],
+				"stickers": [],
+				"reactions": [],
+				"guild_id": "5000000000000000001"
+			},
+			{
+				"id": "1477639793541120016",
+				"channel_id": "3000000000000000001",
+				"author": {
+					"id": "1000000000000000002",
+					"username": "bea",
+					"discriminator": "0002",
+					"global_name": "Bea B.",
+					"avatar": null,
+					"avatar_color": null,
+					"flags": 0
+				},
+				"type": 0,
+				"flags": 0,
+				"pinned": false,
+				"mention_everyone": false,
+				"tts": false,
+				"content": "two embeds",
+				"timestamp": "2026-03-01T12:13:00.000+00:00",
+				"edited_timestamp": null,
+				"mentions": [],
+				"mention_roles": [],
+				"embeds": [
+					{
+						"type": "rich",
+						"title": "A  title",
+						"flags": 0
+					},
+					{
+						"type": "link",
+						"url": "https://x.example",
+						"flags": 0
+					}
+				],
+				"attachments": [],
+				"stickers": [],
+				"reactions": [],
+				"guild_id": "5000000000000000001"
+			},
+			{
+				"id": "1477640045199360017",
+				"channel_id": "3000000000000000001",
+				"author": {
+					"id": "1000000000000000001",
+					"username": "alex",
+					"discriminator": "0001",
+					"global_name": "Alex",
+					"avatar": null,
+					"avatar_color": null,
+					"flags": 0
+				},
+				"type": 19,
+				"flags": 0,
+				"pinned": false,
+				"mention_everyone": false,
+				"tts": false,
+				"content": "answers the picture",
+				"timestamp": "2026-03-01T12:14:00.000+00:00",
+				"edited_timestamp": null,
+				"mentions": [],
+				"mention_roles": [],
+				"embeds": [],
+				"attachments": [],
+				"stickers": [],
+				"reactions": [],
+				"guild_id": "5000000000000000001",
+				"message_reference": {
+					"channel_id": "3000000000000000001",
+					"message_id": "1477639290224640012",
+					"type": 0
+				}
+			},
+			{
+				"id": "1477640296857600018",
+				"channel_id": "3000000000000000001",
+				"author": {
+					"id": "1000000000000000003",
+					"username": "carl",
+					"discriminator": "0003",
+					"global_name": null,
+					"avatar": null,
+					"avatar_color": null,
+					"flags": 0
+				},
+				"type": 19,
+				"flags": 0,
+				"pinned": false,
+				"mention_everyone": false,
+				"tts": false,
+				"content": "answers somebody blocked",
+				"timestamp": "2026-03-01T12:15:00.000+00:00",
+				"edited_timestamp": null,
+				"mentions": [],
+				"mention_roles": [],
+				"embeds": [],
+				"attachments": [],
+				"stickers": [],
+				"reactions": [],
+				"guild_id": "5000000000000000001",
+				"message_reference": {
+					"channel_id": "3000000000000000001",
+					"message_id": "1477640548515840020",
+					"type": 0
+				}
+			},
+			{
+				"id": "1478014009344000019",
+				"channel_id": "3000000000000000001",
+				"author": {
+					"id": "1000000000000000003",
+					"username": "carl",
+					"discriminator": "0003",
+					"global_name": null,
+					"avatar": null,
+					"avatar_color": null,
+					"flags": 0
+				},
+				"type": 0,
+				"flags": 0,
+				"pinned": false,
+				"mention_everyone": false,
+				"tts": false,
+				"content": "😀🎉",
+				"timestamp": "2026-03-02T13:00:00.000+00:00",
+				"edited_timestamp": null,
+				"mentions": [],
+				"mention_roles": [],
+				"embeds": [],
+				"attachments": [],
+				"stickers": [],
+				"reactions": [],
+				"guild_id": "5000000000000000001"
+			}
+		],
+		"blocked": [
+			{
+				"id": "1477640548515840020",
+				"channel_id": "3000000000000000001",
+				"author": {
+					"id": "1000000000000000005",
+					"username": "dora",
+					"discriminator": "0005",
+					"global_name": "Dora",
+					"avatar": null,
+					"avatar_color": null,
+					"flags": 0
+				},
+				"type": 0,
+				"flags": 0,
+				"pinned": false,
+				"mention_everyone": false,
+				"tts": false,
+				"content": "hidden one",
+				"timestamp": "2026-03-01T12:16:00.000+00:00",
+				"edited_timestamp": null,
+				"mentions": [],
+				"mention_roles": [],
+				"embeds": [],
+				"attachments": [],
+				"stickers": [],
+				"reactions": [],
+				"guild_id": "5000000000000000001"
+			},
+			{
+				"id": "1477640800174080021",
+				"channel_id": "3000000000000000001",
+				"author": {
+					"id": "1000000000000000005",
+					"username": "dora",
+					"discriminator": "0005",
+					"global_name": "Dora",
+					"avatar": null,
+					"avatar_color": null,
+					"flags": 0
+				},
+				"type": 0,
+				"flags": 0,
+				"pinned": false,
+				"mention_everyone": false,
+				"tts": false,
+				"content": "hidden two",
+				"timestamp": "2026-03-01T12:17:00.000+00:00",
+				"edited_timestamp": null,
+				"mentions": [],
+				"mention_roles": [],
+				"embeds": [],
+				"attachments": [],
+				"stickers": [],
+				"reactions": [],
+				"guild_id": "5000000000000000001"
+			}
+		],
+		"system": [
+			{
+				"id": "1477641555148800022",
+				"channel_id": "3000000000000000001",
+				"author": {
+					"id": "1000000000000000002",
+					"username": "bea",
+					"discriminator": "0002",
+					"global_name": "Bea B.",
+					"avatar": null,
+					"avatar_color": null,
+					"flags": 0
+				},
+				"type": 7,
+				"flags": 0,
+				"pinned": false,
+				"mention_everyone": false,
+				"tts": false,
+				"content": "",
+				"timestamp": "2026-03-01T12:20:00.000+00:00",
+				"edited_timestamp": null,
+				"mentions": [],
+				"mention_roles": [],
+				"embeds": [],
+				"attachments": [],
+				"stickers": [],
+				"reactions": [],
+				"guild_id": "5000000000000000001"
+			},
+			{
+				"id": "1477641560181964823",
+				"channel_id": "3000000000000000001",
+				"author": {
+					"id": "1000000000000000003",
+					"username": "carl",
+					"discriminator": "0003",
+					"global_name": null,
+					"avatar": null,
+					"avatar_color": null,
+					"flags": 0
+				},
+				"type": 7,
+				"flags": 0,
+				"pinned": false,
+				"mention_everyone": false,
+				"tts": false,
+				"content": "",
+				"timestamp": "2026-03-01T12:20:01.200+00:00",
+				"edited_timestamp": null,
+				"mentions": [],
+				"mention_roles": [],
+				"embeds": [],
+				"attachments": [],
+				"stickers": [],
+				"reactions": [],
+				"guild_id": "5000000000000000001"
+			},
+			{
+				"id": "1477641567731712024",
+				"channel_id": "3000000000000000001",
+				"author": {
+					"id": "1000000000000000004",
+					"username": "helper",
+					"discriminator": "0004",
+					"global_name": "Helper",
+					"avatar": null,
+					"avatar_color": null,
+					"flags": 0,
+					"bot": true
+				},
+				"type": 7,
+				"flags": 0,
+				"pinned": false,
+				"mention_everyone": false,
+				"tts": false,
+				"content": "",
+				"timestamp": "2026-03-01T12:20:03.000+00:00",
+				"edited_timestamp": null,
+				"mentions": [],
+				"mention_roles": [],
+				"embeds": [],
+				"attachments": [],
+				"stickers": [],
+				"reactions": [],
+				"guild_id": "5000000000000000001"
+			},
+			{
+				"id": "1477641806807040025",
+				"channel_id": "3000000000000000001",
+				"author": {
+					"id": "1000000000000000002",
+					"username": "bea",
+					"discriminator": "0002",
+					"global_name": "Bea B.",
+					"avatar": null,
+					"avatar_color": null,
+					"flags": 0
+				},
+				"type": 6,
+				"flags": 0,
+				"pinned": false,
+				"mention_everyone": false,
+				"tts": false,
+				"content": "",
+				"timestamp": "2026-03-01T12:21:00.000+00:00",
+				"edited_timestamp": null,
+				"mentions": [],
+				"mention_roles": [],
+				"embeds": [],
+				"attachments": [],
+				"stickers": [],
+				"reactions": [],
+				"guild_id": "5000000000000000001",
+				"message_reference": {
+					"channel_id": "3000000000000000001",
+					"message_id": "1477636521984000001",
+					"type": 0
+				}
+			}
+		],
+		"group": [
+			{
+				"id": "1477642058465280026",
+				"channel_id": "3000000000000000003",
+				"author": {
+					"id": "1000000000000000001",
+					"username": "alex",
+					"discriminator": "0001",
+					"global_name": "Alex",
+					"avatar": null,
+					"avatar_color": null,
+					"flags": 0
+				},
+				"type": 1,
+				"flags": 0,
+				"pinned": false,
+				"mention_everyone": false,
+				"tts": false,
+				"content": "",
+				"timestamp": "2026-03-01T12:22:00.000+00:00",
+				"edited_timestamp": null,
+				"mentions": [
+					{
+						"id": "1000000000000000003",
+						"username": "carl",
+						"discriminator": "0003",
+						"global_name": null,
+						"avatar": null,
+						"avatar_color": null,
+						"flags": 0
+					}
+				],
+				"mention_roles": [],
+				"embeds": [],
+				"attachments": [],
+				"stickers": [],
+				"reactions": []
+			},
+			{
+				"id": "1477642310123520027",
+				"channel_id": "3000000000000000003",
+				"author": {
+					"id": "1000000000000000001",
+					"username": "alex",
+					"discriminator": "0001",
+					"global_name": "Alex",
+					"avatar": null,
+					"avatar_color": null,
+					"flags": 0
+				},
+				"type": 1,
+				"flags": 0,
+				"pinned": false,
+				"mention_everyone": false,
+				"tts": false,
+				"content": "",
+				"timestamp": "2026-03-01T12:23:00.000+00:00",
+				"edited_timestamp": null,
+				"mentions": [
+					{
+						"id": "1000000000000000099",
+						"username": "nobody",
+						"discriminator": "0099",
+						"global_name": null,
+						"avatar": null,
+						"avatar_color": null,
+						"flags": 0
+					}
+				],
+				"mention_roles": [],
+				"embeds": [],
+				"attachments": [],
+				"stickers": [],
+				"reactions": []
+			},
+			{
+				"id": "1477642561781760028",
+				"channel_id": "3000000000000000003",
+				"author": {
+					"id": "1000000000000000001",
+					"username": "alex",
+					"discriminator": "0001",
+					"global_name": "Alex",
+					"avatar": null,
+					"avatar_color": null,
+					"flags": 0
+				},
+				"type": 2,
+				"flags": 0,
+				"pinned": false,
+				"mention_everyone": false,
+				"tts": false,
+				"content": "",
+				"timestamp": "2026-03-01T12:24:00.000+00:00",
+				"edited_timestamp": null,
+				"mentions": [
+					{
+						"id": "1000000000000000003",
+						"username": "carl",
+						"discriminator": "0003",
+						"global_name": null,
+						"avatar": null,
+						"avatar_color": null,
+						"flags": 0
+					}
+				],
+				"mention_roles": [],
+				"embeds": [],
+				"attachments": [],
+				"stickers": [],
+				"reactions": []
+			},
+			{
+				"id": "1477642813440000029",
+				"channel_id": "3000000000000000003",
+				"author": {
+					"id": "1000000000000000003",
+					"username": "carl",
+					"discriminator": "0003",
+					"global_name": null,
+					"avatar": null,
+					"avatar_color": null,
+					"flags": 0
+				},
+				"type": 2,
+				"flags": 0,
+				"pinned": false,
+				"mention_everyone": false,
+				"tts": false,
+				"content": "",
+				"timestamp": "2026-03-01T12:25:00.000+00:00",
+				"edited_timestamp": null,
+				"mentions": [
+					{
+						"id": "1000000000000000003",
+						"username": "carl",
+						"discriminator": "0003",
+						"global_name": null,
+						"avatar": null,
+						"avatar_color": null,
+						"flags": 0
+					}
+				],
+				"mention_roles": [],
+				"embeds": [],
+				"attachments": [],
+				"stickers": [],
+				"reactions": []
+			},
+			{
+				"id": "1477643065098240030",
+				"channel_id": "3000000000000000003",
+				"author": {
+					"id": "1000000000000000001",
+					"username": "alex",
+					"discriminator": "0001",
+					"global_name": "Alex",
+					"avatar": null,
+					"avatar_color": null,
+					"flags": 0
+				},
+				"type": 2,
+				"flags": 0,
+				"pinned": false,
+				"mention_everyone": false,
+				"tts": false,
+				"content": "",
+				"timestamp": "2026-03-01T12:26:00.000+00:00",
+				"edited_timestamp": null,
+				"mentions": [
+					{
+						"id": "1000000000000000099",
+						"username": "nobody",
+						"discriminator": "0099",
+						"global_name": null,
+						"avatar": null,
+						"avatar_color": null,
+						"flags": 0
+					}
+				],
+				"mention_roles": [],
+				"embeds": [],
+				"attachments": [],
+				"stickers": [],
+				"reactions": []
+			},
+			{
+				"id": "1477643316756480031",
+				"channel_id": "3000000000000000003",
+				"author": {
+					"id": "1000000000000000001",
+					"username": "alex",
+					"discriminator": "0001",
+					"global_name": "Alex",
+					"avatar": null,
+					"avatar_color": null,
+					"flags": 0
+				},
+				"type": 4,
+				"flags": 0,
+				"pinned": false,
+				"mention_everyone": false,
+				"tts": false,
+				"content": "New name",
+				"timestamp": "2026-03-01T12:27:00.000+00:00",
+				"edited_timestamp": null,
+				"mentions": [],
+				"mention_roles": [],
+				"embeds": [],
+				"attachments": [],
+				"stickers": [],
+				"reactions": []
+			},
+			{
+				"id": "1477643568414720032",
+				"channel_id": "3000000000000000003",
+				"author": {
+					"id": "1000000000000000001",
+					"username": "alex",
+					"discriminator": "0001",
+					"global_name": "Alex",
+					"avatar": null,
+					"avatar_color": null,
+					"flags": 0
+				},
+				"type": 4,
+				"flags": 0,
+				"pinned": false,
+				"mention_everyone": false,
+				"tts": false,
+				"content": "",
+				"timestamp": "2026-03-01T12:28:00.000+00:00",
+				"edited_timestamp": null,
+				"mentions": [],
+				"mention_roles": [],
+				"embeds": [],
+				"attachments": [],
+				"stickers": [],
+				"reactions": []
+			},
+			{
+				"id": "1477643820072960033",
+				"channel_id": "3000000000000000003",
+				"author": {
+					"id": "1000000000000000001",
+					"username": "alex",
+					"discriminator": "0001",
+					"global_name": "Alex",
+					"avatar": null,
+					"avatar_color": null,
+					"flags": 0
+				},
+				"type": 5,
+				"flags": 0,
+				"pinned": false,
+				"mention_everyone": false,
+				"tts": false,
+				"content": "",
+				"timestamp": "2026-03-01T12:29:00.000+00:00",
+				"edited_timestamp": null,
+				"mentions": [],
+				"mention_roles": [],
+				"embeds": [],
+				"attachments": [],
+				"stickers": [],
+				"reactions": []
+			},
+			{
+				"id": "1477644071731200034",
+				"channel_id": "3000000000000000003",
+				"author": {
+					"id": "1000000000000000003",
+					"username": "carl",
+					"discriminator": "0003",
+					"global_name": null,
+					"avatar": null,
+					"avatar_color": null,
+					"flags": 0
+				},
+				"type": 3,
+				"flags": 0,
+				"pinned": false,
+				"mention_everyone": false,
+				"tts": false,
+				"content": "",
+				"timestamp": "2026-03-01T12:30:00.000+00:00",
+				"edited_timestamp": null,
+				"mentions": [],
+				"mention_roles": [],
+				"embeds": [],
+				"attachments": [],
+				"stickers": [],
+				"reactions": [],
+				"call": {
+					"participants": [
+						"1000000000000000003"
+					],
+					"ended_timestamp": "2026-03-01T12:30:20.000+00:00"
+				}
+			},
+			{
+				"id": "1477644323389440035",
+				"channel_id": "3000000000000000003",
+				"author": {
+					"id": "1000000000000000003",
+					"username": "carl",
+					"discriminator": "0003",
+					"global_name": null,
+					"avatar": null,
+					"avatar_color": null,
+					"flags": 0
+				},
+				"type": 3,
+				"flags": 0,
+				"pinned": false,
+				"mention_everyone": false,
+				"tts": false,
+				"content": "",
+				"timestamp": "2026-03-01T12:31:00.000+00:00",
+				"edited_timestamp": null,
+				"mentions": [],
+				"mention_roles": [],
+				"embeds": [],
+				"attachments": [],
+				"stickers": [],
+				"reactions": [],
+				"call": {
+					"participants": [
+						"1000000000000000003",
+						"1000000000000000001"
+					],
+					"ended_timestamp": "2026-03-01T15:01:00.000+00:00"
+				}
+			},
+			{
+				"id": "1477644575047680036",
+				"channel_id": "3000000000000000003",
+				"author": {
+					"id": "1000000000000000003",
+					"username": "carl",
+					"discriminator": "0003",
+					"global_name": null,
+					"avatar": null,
+					"avatar_color": null,
+					"flags": 0
+				},
+				"type": 3,
+				"flags": 0,
+				"pinned": false,
+				"mention_everyone": false,
+				"tts": false,
+				"content": "",
+				"timestamp": "2026-03-01T12:32:00.000+00:00",
+				"edited_timestamp": null,
+				"mentions": [],
+				"mention_roles": [],
+				"embeds": [],
+				"attachments": [],
+				"stickers": [],
+				"reactions": [],
+				"call": {
+					"participants": [
+						"1000000000000000003",
+						"1000000000000000001"
+					],
+					"ended_timestamp": null
+				}
+			},
+			{
+				"id": "1477644826705920037",
+				"channel_id": "3000000000000000003",
+				"author": {
+					"id": "1000000000000000001",
+					"username": "alex",
+					"discriminator": "0001",
+					"global_name": "Alex",
+					"avatar": null,
+					"avatar_color": null,
+					"flags": 0
+				},
+				"type": 3,
+				"flags": 0,
+				"pinned": false,
+				"mention_everyone": false,
+				"tts": false,
+				"content": "",
+				"timestamp": "2026-03-01T12:33:00.000+00:00",
+				"edited_timestamp": null,
+				"mentions": [],
+				"mention_roles": [],
+				"embeds": [],
+				"attachments": [],
+				"stickers": [],
+				"reactions": [],
+				"call": {
+					"participants": [
+						"1000000000000000001"
+					],
+					"ended_timestamp": "2026-03-02T16:19:40.000+00:00"
+				}
+			},
+			{
+				"id": "1477645078364160038",
+				"channel_id": "3000000000000000003",
+				"author": {
+					"id": "1000000000000000003",
+					"username": "carl",
+					"discriminator": "0003",
+					"global_name": null,
+					"avatar": null,
+					"avatar_color": null,
+					"flags": 0
+				},
+				"type": 77,
+				"flags": 0,
+				"pinned": false,
+				"mention_everyone": false,
+				"tts": false,
+				"content": "strange",
+				"timestamp": "2026-03-01T12:34:00.000+00:00",
+				"edited_timestamp": null,
+				"mentions": [],
+				"mention_roles": [],
+				"embeds": [],
+				"attachments": [],
+				"stickers": [],
+				"reactions": []
+			}
+		],
+		"unknown": [
+			{
+				"id": "1477646588313600039",
+				"channel_id": "3000000000000000001",
+				"author": {
+					"id": "1000000000000000002",
+					"username": "bea",
+					"discriminator": "0002",
+					"global_name": "Bea B.",
+					"avatar": null,
+					"avatar_color": null,
+					"flags": 0
+				},
+				"type": 77,
+				"flags": 0,
+				"pinned": false,
+				"mention_everyone": false,
+				"tts": false,
+				"content": "what",
+				"timestamp": "2026-03-01T12:40:00.000+00:00",
+				"edited_timestamp": null,
+				"mentions": [],
+				"mention_roles": [],
+				"embeds": [],
+				"attachments": [],
+				"stickers": [],
+				"reactions": [],
+				"guild_id": "5000000000000000001"
+			},
+			{
+				"id": "1477646839971840040",
+				"channel_id": "3000000000000000001",
+				"author": {
+					"id": "1000000000000000004",
+					"username": "helper",
+					"discriminator": "0004",
+					"global_name": "Helper",
+					"avatar": null,
+					"avatar_color": null,
+					"flags": 0,
+					"bot": true
+				},
+				"type": 78,
+				"flags": 0,
+				"pinned": false,
+				"mention_everyone": false,
+				"tts": false,
+				"content": "what",
+				"timestamp": "2026-03-01T12:41:00.000+00:00",
+				"edited_timestamp": null,
+				"mentions": [],
+				"mention_roles": [],
+				"embeds": [],
+				"attachments": [],
+				"stickers": [],
+				"reactions": [],
+				"guild_id": "5000000000000000001"
+			},
+			{
+				"id": "1477646965800960041",
+				"channel_id": "3000000000000000001",
+				"author": {
+					"id": "1000000000000000004",
+					"username": "helper",
+					"discriminator": "0004",
+					"global_name": "Helper",
+					"avatar": null,
+					"avatar_color": null,
+					"flags": 0,
+					"bot": true
+				},
+				"type": 78,
+				"flags": 0,
+				"pinned": false,
+				"mention_everyone": false,
+				"tts": false,
+				"content": "what",
+				"timestamp": "2026-03-01T12:41:30.000+00:00",
+				"edited_timestamp": null,
+				"mentions": [],
+				"mention_roles": [],
+				"embeds": [],
+				"attachments": [],
+				"stickers": [],
+				"reactions": [],
+				"guild_id": "5000000000000000001"
+			}
+		],
+		"client": [
+			{
+				"id": "1477647846604800042",
+				"channel_id": "3000000000000000001",
+				"author": {
+					"id": "0",
+					"username": "Fluxerbot",
+					"discriminator": "0000",
+					"global_name": null,
+					"avatar": null,
+					"avatar_color": null,
+					"flags": 0,
+					"bot": true,
+					"system": true
+				},
+				"type": 99,
+				"flags": 0,
+				"pinned": false,
+				"mention_everyone": false,
+				"tts": false,
+				"content": "Only for **you**.",
+				"timestamp": "2026-03-01T12:45:00.000+00:00",
+				"edited_timestamp": null,
+				"mentions": [],
+				"mention_roles": [],
+				"embeds": [],
+				"attachments": [],
+				"stickers": [],
+				"reactions": [],
+				"guild_id": "5000000000000000001",
+				"state": "SENT"
+			}
+		],
+		"states": [
+			{
+				"id": "1477648098263040043",
+				"channel_id": "3000000000000000001",
+				"author": {
+					"id": "1000000000000000001",
+					"username": "alex",
+					"discriminator": "0001",
+					"global_name": "Alex",
+					"avatar": null,
+					"avatar_color": null,
+					"flags": 0
+				},
+				"type": 0,
+				"flags": 0,
+				"pinned": false,
+				"mention_everyone": false,
+				"tts": false,
+				"content": "on its way",
+				"timestamp": "2026-03-01T12:46:00.000+00:00",
+				"edited_timestamp": null,
+				"mentions": [],
+				"mention_roles": [],
+				"embeds": [],
+				"attachments": [],
+				"stickers": [],
+				"reactions": [],
+				"guild_id": "5000000000000000001",
+				"state": "SENDING",
+				"nonce": "111"
+			},
+			{
+				"id": "1477648349921280044",
+				"channel_id": "3000000000000000001",
+				"author": {
+					"id": "1000000000000000001",
+					"username": "alex",
+					"discriminator": "0001",
+					"global_name": "Alex",
+					"avatar": null,
+					"avatar_color": null,
+					"flags": 0
+				},
+				"type": 0,
+				"flags": 0,
+				"pinned": false,
+				"mention_everyone": false,
+				"tts": false,
+				"content": "did not arrive",
+				"timestamp": "2026-03-01T12:47:00.000+00:00",
+				"edited_timestamp": null,
+				"mentions": [],
+				"mention_roles": [],
+				"embeds": [],
+				"attachments": [],
+				"stickers": [],
+				"reactions": [],
+				"guild_id": "5000000000000000001",
+				"state": "FAILED",
+				"nonce": "112"
+			},
+			{
+				"id": "1477648601579520045",
+				"channel_id": "3000000000000000001",
+				"author": {
+					"id": "1000000000000000001",
+					"username": "alex",
+					"discriminator": "0001",
+					"global_name": "Alex",
+					"avatar": null,
+					"avatar_color": null,
+					"flags": 0
+				},
+				"type": 0,
+				"flags": 0,
+				"pinned": false,
+				"mention_everyone": false,
+				"tts": false,
+				"content": "<:cat:123456789012345678>",
+				"timestamp": "2026-03-01T12:48:00.000+00:00",
+				"edited_timestamp": null,
+				"mentions": [],
+				"mention_roles": [],
+				"embeds": [],
+				"attachments": [],
+				"stickers": [],
+				"reactions": [],
+				"guild_id": "5000000000000000001",
+				"state": "FAILED",
+				"nonce": "113"
+			},
+			{
+				"id": "1477648853237760046",
+				"channel_id": "3000000000000000001",
+				"author": {
+					"id": "1000000000000000001",
+					"username": "alex",
+					"discriminator": "0001",
+					"global_name": "Alex",
+					"avatar": null,
+					"avatar_color": null,
+					"flags": 0
+				},
+				"type": 0,
+				"flags": 0,
+				"pinned": false,
+				"mention_everyone": false,
+				"tts": false,
+				"content": "being changed",
+				"timestamp": "2026-03-01T12:49:00.000+00:00",
+				"edited_timestamp": null,
+				"mentions": [],
+				"mention_roles": [],
+				"embeds": [],
+				"attachments": [],
+				"stickers": [],
+				"reactions": [],
+				"guild_id": "5000000000000000001",
+				"state": "EDITING"
+			}
+		]
+	}
+}

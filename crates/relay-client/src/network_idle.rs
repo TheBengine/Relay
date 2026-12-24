@@ -64,7 +64,12 @@ impl super::Worker {
     pub(super) fn refresh_interval(&self) -> Duration {
         // The call has one short admission window. Keep normal idle polling
         // cheap, but retry promptly while that specific call is recoverable.
-        if self.connection.as_ref().is_some_and(|c| c.voice_recovery.is_some()) {
+        // The same for someone who waits for the keys of a call.
+        if self
+            .connection
+            .as_ref()
+            .is_some_and(|c| c.voice_recovery.is_some() || c.crypto_pending_join.is_some())
+        {
             Duration::from_secs(1)
         } else {
             Duration::from_secs(5)

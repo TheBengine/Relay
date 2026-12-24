@@ -37,6 +37,9 @@ pub(super) async fn resume(
             // A resumed seat announces nothing: the app joins again with its
             // features at the next key change.
             features: Vec::new(),
+            // The lease keeps what the seat said last.
+            muted: false,
+            deafened: false,
         },
         Some(&input.resume_token),
         None,
@@ -120,7 +123,11 @@ fn admit(
         .map(|(id, _)| private_calls::prepare_switch(state, &tx, &auth, id, &input.channel_id))
         .transpose()?;
     let mut sessions = lock(&state.0.voice);
-    let mut saved_state = VoiceState::default();
+    let mut saved_state = VoiceState {
+        muted: input.muted,
+        deafened: input.deafened,
+        ..Default::default()
+    };
     if let Some((call_id, request)) = switch {
         let at = now();
         let own: Vec<_> = sessions
