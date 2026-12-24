@@ -66,9 +66,11 @@ S['message/edited-last'] = async w => { await editor(w.noor).click(); await w.no
 S['message/replied'] = async w => { await menuOn(w.mira, 'Seven o clock', 'Reply'); await w.mira.keyboard.type('Fine'); await w.mira.keyboard.press('Enter'); await sees(w.noor, 'Fine'); };
 S['message/deleted'] = async w => { await say(w.noor, 'Oh no'); await sees(w.mira, 'Oh no'); await menuOn(w.noor, 'Oh no', /^Delete message/); await confirm(w.noor, /^Delete/); };
 S['message/answered-deleted'] = async w => { await right(w.noor, w.noor.locator('[data-message-id]:visible').filter({hasText: 'Seven o clock sharp'}).first()); await pick(w.noor, /^Delete message/); await confirm(w.noor, /^Delete/); };
+// A hand rests on the reaction before it presses: the present window makes the button anew when its tooltip opens.
+const press = async (p, at) => { await at.hover(); await wait(p, 700); await at.click(); };
 S['message/reacted'] = async w => { await say(w.noor, 'Cake?'); await sees(w.mira, 'Cake?'); await say(w.mira, '+:thumbsup:'); };
-S['message/reacted-too'] = async w => { await flx(w.noor, 'channel.message-reactions.message-reaction-item.reaction-button.click').last().click(); await wait(w.noor, 900); };
-S['message/reaction-gone'] = async w => { await flx(w.mira, 'channel.message-reactions.message-reaction-item.reaction-button.click').last().click(); await wait(w.mira, 900); };
+S['message/reacted-too'] = async w => { await press(w.noor, flx(w.noor, 'channel.message-reactions.message-reaction-item.reaction-button.click').last()); await wait(w.noor, 900); };
+S['message/reaction-gone'] = async w => { await press(w.mira, flx(w.mira, 'channel.message-reactions.message-reaction-item.reaction-button.click').last()); await wait(w.mira, 900); };
 S['message/pinned'] = async w => { await menuOn(w.noor, 'Cake?', /^Pin/); await confirm(w.noor, /pin/i); };
 S['message/pins-list'] = async w => { await w.mira.getByRole('button', {name: 'Pinned messages'}).first().click(); await wait(w.mira, 900); };
 S['message/unpinned'] = async w => { await menuOn(w.noor, 'Cake?', /^Unpin/); await confirm(w.noor, /(unpin|remove)/i); };
@@ -159,7 +161,7 @@ S['two/read-on-one'] = async w => { await openDm(w.noor2, 'mira'); await wait(w.
 S['two/draft-stays-here'] = async w => { await type(w.noor2, 'Not sent yet', 900); await openDm(w.noor, 'mira'); };
 S['two/edited-on-other'] = async w => { await menuOn(w.noor2, 'From my first PC', /^Edit message/); await w.noor2.keyboard.press('Control+A'); await w.noor2.keyboard.type('From my second PC'); await w.noor2.keyboard.press('Enter'); await wait(w.noor2, 1500); };
 S['two/status'] = async w => { await tab(w.mira, 'Online'); await status(w.noor, 'Idle'); };
-S['two/setting'] = async w => { await h.settings(w.noor); await w.noor.locator('[id^=settings-tab-]').filter({hasText: /Appearance/}).first().click(); await wait(w.noor, 700); await w.noor.getByRole('radio', {name: /Light/i}).first().click(); await wait(w.noor, 1200); await clean(w.noor); await status(w.noor, 'Online'); };
+S['two/setting'] = async w => { await h.settings(w.noor, 'themes'); await w.noor.getByRole('radio', {name: 'Light theme'}).click(); await wait(w.noor, 1200); await clean(w.noor); await status(w.noor, 'Online'); };
 S['two/rung'] = async w => { await tab(w.noor, 'Online'); await tab(w.noor2, 'Online'); await ring(w.mira, 'noor'); };
 S['two/taken-on-one'] = async w => { await answer(w.noor2, 1).click(); await wait(w.noor2, 900); await skipSetup(w.noor2); await wait(w.noor2, 3000); };
 S['two/ended'] = async w => { await hangUp(w.mira).catch(() => {}); await hangUp(w.noor2).catch(() => {}); };

@@ -6,7 +6,7 @@ cd "$(dirname "$0")/.."
 export N="$1" A="$2" M="$3" J="$4"
 part() {
 	i=$1; p=$2; export PEOPLE_PORT=$((${BASE_PORT:-53300} + 30 * i)); who=(noor=$A mira=$M jonas=$J)
-	case $p in dm) only=dm/,message/,block/ ;; group) only=group/,status/ ;; two) only=two/; who=(noor=$A noor2=$M mira=$M) ;; *) only=$p/ ;; esac
+	case $p in dm) only=dm/,message/,block/ ;; block) only=block/ ;; group) only=group/,status/ ;; two) only=two/; who=(noor=$A noor2=$M mira=$M) ;; *) only=$p/ ;; esac
 	timeout 900 scripts/between.sh "$N-$p" "${who[@]}" -- --only $only > "compare/out/between/$N-$p.txt" 2>&1
 }
 export -f part; mkdir -p compare/out/between

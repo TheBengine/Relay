@@ -37,7 +37,7 @@ const mask = t => t.replace(/\[\d\d:\d\d:\d\d\]/g, '[TIME]').replace(/\n\s+at [\
 		const t = Date.now(); let err = '', timer;
 		try { await Promise.race([steps[n](w), new Promise((_, j) => { timer = setTimeout(() => j(new Error('over 60 s')), 60000); })]); }
 		catch (e) { err = e.message.replace(/\x1b\[\d+m/g, '').split('\n').filter(Boolean).slice(0, 4).join(' | ').slice(0, 320); } clearTimeout(timer);
-		await w[pcs[0]].waitForTimeout(700); log[n] = {err};
+		await w[pcs[0]].waitForTimeout(1500); log[n] = {err};
 		await Promise.all(pcs.map(async pc => {
 			const p = w[pc], f = path.join(out, pc, n); fs.mkdirSync(path.dirname(f), {recursive: true});
 			fs.writeFileSync(f + '.html', await p.evaluate(() => document.documentElement.outerHTML)); await p.screenshot({path: f + '.png'}).catch(() => {});

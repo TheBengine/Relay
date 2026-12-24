@@ -13,7 +13,7 @@ use view::prelude::*;
 /// A Relay poll needs two answers, and no two alike.
 const INITIAL_ANSWER_COUNT: usize = 2;
 
-#[derive(Clone, Copy, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct PollDraftErrors {
     pub question: bool,
     pub answers: bool,
@@ -119,7 +119,7 @@ mod tests {
     use super::*;
 
     fn asked(question: &str, answers: &[&str]) -> (Option<PollRequest>, PollDraftErrors) {
-        let answers: Vec<_> = answers.iter().enumerate().map(|(key, text)| PollDraftAnswer { key: key as u32, text: (*text).into() }).collect();
+        let answers: Vec<_> = answers.iter().enumerate().map(|(key, text)| PollDraftAnswer { key: key as u32, text: text.to_string().into() }).collect();
         build_request(question, &answers, true)
     }
 
