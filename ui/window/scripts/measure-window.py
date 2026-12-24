@@ -43,6 +43,7 @@ SWITCH = """(name => new Promise(done => {
   for (const kind of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click'])
     hit.dispatchEvent(new (kind[0] === 'p' ? PointerEvent : MouseEvent)(kind, at));
   const look = () => {
+  if (at.frames.length < 60) at.frames.push(Math.round(performance.now()));
     if (document.querySelector(`[role=list][aria-label="Messages in ${name}"] [role=article]`)) requestAnimationFrame(() => {
       const after = new MessageChannel(); after.port1.onmessage = () => done(performance.now() - begin); after.port2.postMessage(0);
     });
@@ -85,14 +86,21 @@ def page_memory():
 
 
 # Written into a copy of the window: the browser's own "first words or pictures" passes over the grey card, which has neither.
-MARKS = """<script nonce="{{CSP_NONCE_PLACEHOLDER}}">(() => { const at = window.__startMarks = {}; let asked = false;
+MARKS = """<script nonce="{{CSP_NONCE_PLACEHOLDER}}">(() => { const at = window.__startMarks = {frames: []}; let asked = false;
 const drawn = name => { const after = new MessageChannel(); after.port1.onmessage = () => { at[name] = performance.now(); }; after.port2.postMessage(0); };
 const look = () => {
+  if (at.frames.length < 60) at.frames.push(Math.round(performance.now()));
   if (!at.card && document.querySelector('#root')?.firstElementChild) { at.card = 1; drawn('card'); }
   if (!asked && window.__relayProgram) { asked = true;
     window.__relayProgram.then(() => { at.compiled = performance.now(); }, error => { at.failed = String(error); }); }
-  if (!at.card || (!asked && performance.now() < 20000)) requestAnimationFrame(look);
+  if (!at.card || performance.now() < 3000) requestAnimationFrame(look);
 }; requestAnimationFrame(look); })()</script>"""
+
+
+# What was asked for when: name, asked, sent, first answer, all there.
+TIMELINE = """[...performance.getEntriesByType('navigation'), ...performance.getEntriesByType('resource')].slice(0, 60).map(e =>
+  [e.name.split('/').pop().slice(-24), ...[e.startTime, e.requestStart, e.responseStart, e.responseEnd].map(Math.round), e.decodedBodySize])
+  .concat(performance.getEntriesByType('longtask').map(e => ['long', Math.round(e.startTime), Math.round(e.duration)]))"""
 
 
 def with_marks(client, folder):
@@ -119,6 +127,8 @@ def first_start(page, note):
     note("very first start, first words or pictures", load.get("first_words_or_pictures") or 0)
     marks = page.evaluate("window.__startMarks") or {}
     note("very first start, the grey card", marks.get("card") or 0)
+    if TIMELINE:
+        print("timeline", json.dumps({"frames": marks.get("frames"), "files": page.evaluate(TIMELINE)}), flush=True)
     if marks.get("failed"):
         raise trying.Failed("the program was not compiled while it was read: " + marks["failed"])
     if (load.get("wasm_bytes") or 0) > 3e6:  # The present window has small ones too.
@@ -289,7 +299,7 @@ def main():
     parser.add_argument("--out", help="is added to, under the name")
     parser.add_argument("--name")
     parser.add_argument("--first", type=int, default=6, help="starts with nothing kept, before the signed-in ones")
-    parser.add_argument("--starts", type=int, default=5, help="signed-in starts; 0 measures only the first ones")
+    parser.add_argument("--starts", type=int, default=int(os.environ.get("STARTS", "5")), help="signed-in starts; 0 measures only the first ones")
     parser.add_argument("--browser")
     options = parser.parse_args()
     if options.table:
