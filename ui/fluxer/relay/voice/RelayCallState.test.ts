@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {describe, expect, it, vi} from 'vitest';
+import {startCallNotices} from './RelayCallNotices';
 import {RelayCallState} from './RelayCallState';
 import {relayBeforeFirstJoin} from './RelayFirstJoin';
 import type {RelayHostLike} from './RelayHostLike';
@@ -26,6 +27,18 @@ function fakeHost(answers: Record<string, unknown> = {}) {
 }
 
 describe('RelayCallState', () => {
+	it('tells of an unanswered call before any call was joined, each time once', () => {
+		const {host, emit} = fakeHost();
+		const show = vi.fn();
+		const stop = startCallNotices(new RelayCallState(), host, show);
+		emit('call', {type: 'error', message: 'The call was not answered.'});
+		emit('call', {type: 'state', phase: 'idle'});
+		expect(show.mock.calls).toEqual([['The call was not answered.']]);
+		emit('call', {type: 'error', message: 'The call was not answered.'});
+		expect(show).toHaveBeenCalledTimes(2);
+		stop();
+	});
+
 	it('asks for the state once and follows state events', () => {
 		const {host, calls, emit} = fakeHost();
 		const state = new RelayCallState();
