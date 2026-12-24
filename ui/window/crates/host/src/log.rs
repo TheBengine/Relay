@@ -44,7 +44,7 @@ impl Logger {
         }
         let Self(name) = self;
         if cfg!(not(target_arch = "wasm32")) {
-            return eprintln!("[{name}] [{level:?}] {text}");
+            return; // Only unit tests run outside the browser, and there is no console.
         }
         let now = js_sys::Date::new_0();
         let prefix = format!("%c[{:02}:{:02}:{:02}] [{name}] [{level:?}]", now.get_hours(), now.get_minutes(), now.get_seconds());

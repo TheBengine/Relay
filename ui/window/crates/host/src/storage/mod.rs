@@ -21,10 +21,7 @@ pub use persist::{flush_pending, persist, Field, Persist};
 pub type Failure = view::Str;
 
 fn complain(text: &str) {
-    let text = format!("[Storage] {text}");
     if cfg!(target_arch = "wasm32") {
-        web_sys::console::error_1(&text.into());
-    } else {
-        eprintln!("{text}");
+        web_sys::console::error_1(&format!("[Storage] {text}").into());
     }
 }
