@@ -256,7 +256,8 @@ mod tests {
         let db = Connection::open_in_memory().unwrap();
         db.execute_batch("CREATE TABLE metadata(key TEXT PRIMARY KEY,value TEXT NOT NULL)").unwrap();
         let set = |ago: i64, bytes: u64| {
-            db.execute("INSERT OR REPLACE INTO metadata VALUES('turn_used',(unixepoch()/86400-?1)||' '||?2)", params![ago, bytes.to_string()]).unwrap()
+            db.execute("DELETE FROM metadata", []).unwrap();
+            db.execute("INSERT INTO metadata VALUES('turn_used',(unixepoch()/86400-?1)||' '||?2)", params![ago, bytes.to_string()]).unwrap();
         };
         set(31, 9 * GRANT);
         assert!(reserve(&db, 10 * GRANT).unwrap());
