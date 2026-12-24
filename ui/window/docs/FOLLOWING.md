@@ -1,6 +1,6 @@
 # Keeping level with the present window
 
-**Ours is level with `main` at `f09a9d5b` (24 December 2026).** Fluxer itself is still at the commit in
+**Ours is level with `main` at `05cc89c6` (24 December 2026).** Fluxer itself is still at the commit in
 `scripts/build-web-ui.sh` (`506ff4b1`); as long as that line does not change, only Relay's own changes have to be followed.
 
 ## Taking over what is new
@@ -9,9 +9,9 @@
 
    ```bash
    git fetch origin main
-   git log --oneline f09a9d5b..origin/main -- ui ':!ui/window' scripts/build-web-ui.sh
-   git diff f09a9d5b origin/main -- ui ':!ui/window' scripts/build-web-ui.sh
-   git log --oneline f09a9d5b..origin/main -- crates/relay-client/src/fluxer_bridge crates/relay-fluxer-bridge
+   git log --oneline 05cc89c6..origin/main -- ui ':!ui/window' scripts/build-web-ui.sh
+   git diff 05cc89c6 origin/main -- ui ':!ui/window' scripts/build-web-ui.sh
+   git log --oneline 05cc89c6..origin/main -- crates/relay-client/src/fluxer_bridge crates/relay-fluxer-bridge
    ```
 
    The last one is the program behind both windows. A new answer there can switch on something the window already

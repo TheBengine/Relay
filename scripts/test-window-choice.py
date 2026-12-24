@@ -12,11 +12,15 @@ several ways, each time as a member of an updated Relay would meet it: nobody
 can click anything, and the previous window must come by itself, signed in. The
 next start shows it at once, and the settings say what happened.
 
+On Windows --bin is a folder with relay.exe and relay-server.exe as they are
+shipped, and Relay's own window is driven (.github/workflows/test-copy.yml).
+
 Standard library, Chrome or Chromium. Everything runs on 127.0.0.1 in a
 temporary folder and is stopped at the end.
 """
 
 import argparse
+import contextlib
 import importlib.util
 import json
 import os
@@ -26,11 +30,20 @@ import shutil
 import sys
 import tempfile
 import time
+import urllib.request
 
 HERE = pathlib.Path(__file__).resolve().parent
-spec = importlib.util.spec_from_file_location("test_web_ui", HERE / "test-web-ui.py")
-ui = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(ui)
+WINDOWS = os.name == "nt"
+
+
+def load(path):
+    spec = importlib.util.spec_from_file_location(path.stem.replace("-", "_"), path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+ui = load(HERE / "test-web-ui.py")
 
 PAGE = "index-rust.html"
 DRAFT = "Not sent yet"
@@ -73,9 +86,36 @@ def damage(what, client):
         assert "</body>" in text
         fault = "<script nonce=\"{{CSP_NONCE_PLACEHOLDER}}\">setTimeout(() => window.__relayCrash(new Error('later'), true), 9000)</script>"
         replace(page, text.replace("</body>", fault + "</body>").encode())
+    elif what == "hangs":
+        # Nothing runs in the page any more, not even what tells Relay how it is.
+        text = page.read_text(encoding="utf-8")
+        assert "<body>" in text
+        replace(page, text.replace("<body>", '<body><script nonce="{{CSP_NONCE_PLACEHOLDER}}">for (;;);</script>').encode())
 
 
 DAMAGES = ("nothing-on-the-page", "program-cut-short", "files-missing", "script-stops", "gone-again")
+if WINDOWS:  # A browser tab that hangs cannot be told to load another page; Relay's window can.
+    DAMAGES += ("hangs",)
+
+
+class Page:
+    """The page in Relay's window. Another window means another page there."""
+
+    def __init__(self, find):
+        self.find, self.now = find, find()
+
+    def __getattr__(self, name):
+        def ask(*args, **named):
+            for last in (False, False, False, True):  # A page that hangs takes 30 seconds each time.
+                try:
+                    return getattr(self.now, name)(*args, **named)
+                except (RuntimeError, OSError) as error:
+                    if last or (isinstance(error, RuntimeError) and "closed the connection" not in str(error)):
+                        raise
+                    time.sleep(1)
+                    self.now = self.find()
+
+        return ask
 
 
 class Person:
@@ -86,6 +126,8 @@ class Person:
         self.web, self.count, self.steps = ui.free_port(), 0, None
 
     def start(self, programs, client):
+        if WINDOWS:
+            return self.start_relay(client)
         options = argparse.Namespace(client=str(client), browser=self.options.browser)
         env = {"RELAY_DEV_VAULT": f"{self.folder}/vault"}
         page, self.address = ui.window(programs, self.binaries, options, self.folder, env, self.web)
@@ -95,9 +137,40 @@ class Person:
         page.call("Page.enable")
         return self.steps
 
+    def start_relay(self, client):
+        trying = load(HERE.parent / "ui/window/scripts/try-window.py")
+        self.running = trying.Programs(self.out)
+        options = argparse.Namespace(client=client, programs=self.binaries, scale="")
+        self.relay = trying.on_windows(self.running, options, self.folder)
+        self.relay.__enter__()
+        program = self.running.started[-1]
+        if self.steps:
+            self.count = self.steps.count
+        self.steps = ui.Walk(Page(lambda: trying.find_page(9333, 90, program)), self.out, self.count)
+        self.address = self.steps.page.evaluate("location.href")
+        return self.steps
+
+    def stop(self, programs):
+        if WINDOWS:
+            self.running.stop()
+            self.relay.__exit__(None, None, None)
+            # The browser ends a little after Relay.
+            with contextlib.suppress(OSError):
+                while urllib.request.urlopen("http://127.0.0.1:9333/json", timeout=5):
+                    time.sleep(0.5)
+        else:
+            programs.stop("window", "browser")
+
+    def visit(self):
+        if not WINDOWS:  # Relay's own window goes there by itself.
+            self.steps.page.call("Page.navigate", url=self.address)
+
+    @property
+    def choice_file(self):
+        return pathlib.Path(self.folder, *(["profile"] if WINDOWS else []), "config", "window-choice.json")
+
     def choice(self):
-        path = pathlib.Path(self.folder, "config", "window-choice.json")
-        return json.loads(path.read_text(encoding="utf-8")) if path.exists() else None
+        return json.loads(self.choice_file.read_text(encoding="utf-8")) if self.choice_file.exists() else None
 
 
 def inside(steps, new, seconds=60):
@@ -154,14 +227,14 @@ def by_choice(person, programs, server, client):
     # The choice is kept over a restart.
     change(steps, "Use the previous window")
     inside(steps, False)
-    programs.stop("window", "browser")
+    person.stop(programs)
     steps = person.start(programs, client)
-    steps.page.call("Page.navigate", url=person.address)
+    person.visit()
     inside(steps, False)
     steps.done("previous-window-kept")
     change(steps, "Use the new window")
     inside(steps, True)
-    programs.stop("window", "browser")
+    person.stop(programs)
 
 
 def by_itself(person, programs, client, what):
@@ -170,25 +243,24 @@ def by_itself(person, programs, client, what):
     damage(what, broken)
     steps = person.start(programs, broken)
     began = time.time()
-    steps.page.call("Page.navigate", url=person.address)
+    person.visit()
     inside(steps, False, 90)
     seconds = time.time() - began
     if not (person.choice() or {}).get("failed"):
         steps.stop("Relay did not write down that the new window failed")
     steps.done(f"{what}-went-back")
-    programs.stop("window", "browser")
+    person.stop(programs)
     steps = person.start(programs, broken)
     began = time.time()
-    steps.page.call("Page.navigate", url=person.address)
+    person.visit()
     inside(steps, False, 20)
     steps.click("User settings")
     steps.click("Advanced")
     steps.see("went back to the previous one by itself")
     steps.done(f"{what}-next-start")
-    programs.stop("window", "browser")
+    person.stop(programs)
     # The next version tries again.
-    path = pathlib.Path(person.folder, "config", "window-choice.json")
-    path.write_text(json.dumps({**person.choice(), "failed": "0.0.1"}), encoding="utf-8")
+    person.choice_file.write_text(json.dumps({**person.choice(), "failed": "0.0.1"}), encoding="utf-8")
     print(f"   {what}: the previous window after {seconds:.0f} seconds", flush=True)
 
 

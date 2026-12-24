@@ -56,7 +56,7 @@ Written, but switched off in the present window too: forwarding (`relayOffers('f
 ## In the real Relay on Windows
 
 `scripts/try-window.py` gives the published, unchanged Relay this window with its own option `--client`, on GitHub's standard Windows machine
-(`.github/workflows/rust-window-windows.yml`: change `scripts/windows-run.txt` and push to a branch named there; about 20 minutes; never on main).
+(`.github/workflows/test-copy.yml`, "Both windows on Windows").
 
 - Start, sign-in, channels, sending and typing, 16 channel changes, seven settings pages, loading again, and calls without a sound card (join, mute, other room, deafen, leave) pass;
   no panic and nothing uncaught. The first of these also at 125 and 150 % (`--force-device-scale-factor`, a stand-in for Windows' own setting).

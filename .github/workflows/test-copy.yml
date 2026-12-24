@@ -190,6 +190,45 @@ jobs:
       - if: env.COPY_NAME == 'main' || github.event_name == 'pull_request'
         run: python3 scripts/test-copy.py index "$COPY_NAME"
 
+  # Relay's own window with the new interface and the previous one. The other
+  # checks use a browser on Linux; here is WebView2 with the program around it.
+  window:
+    name: Both windows on Windows
+    needs: [plan, ready]
+    if: ${{ !cancelled() && needs.ready.result == 'success' && (contains(needs.plan.outputs.missing, 'relay.exe') || contains(needs.plan.outputs.missing, 'web.zip')) }}
+    runs-on: windows-latest
+    timeout-minutes: 45
+    permissions:
+      # To see the draft that holds the programs.
+      contents: write
+    env:
+      COPY_NAME: ${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.number) || github.ref_name }}
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/windows-like-a-pc
+      - name: Fetch the test copy
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          python scripts/test-copy.py fetch $env:COPY_NAME --to "$env:RUNNER_TEMP\got"
+          python -c "import json,lzma,pathlib,sys; got,to=map(pathlib.Path,sys.argv[1:]); to.mkdir(); [(to/name).write_bytes(lzma.open(got/entry['asset']).read()) for name,entry in json.loads((got/'index.json').read_text())['files'].items() if name.endswith('.exe')]" "$env:RUNNER_TEMP\got" "$env:RUNNER_TEMP\relay"
+          7z x (Get-Item "$env:RUNNER_TEMP\got\web-*.zip") "-o$env:RUNNER_TEMP\web" | Out-Null
+      - name: From one window to the other
+        shell: pwsh
+        run: python scripts/test-window-choice.py --client "$env:RUNNER_TEMP\web" --bin "$env:RUNNER_TEMP\relay" --out "$env:RUNNER_TEMP\shots\choice"
+      - name: Sign in, write, call, settings, keys and files
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: python ui/window/scripts/try-window.py --client "$env:RUNNER_TEMP\web" --programs "$env:RUNNER_TEMP\relay" --out "$env:RUNNER_TEMP\shots\steps"
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: windows-pictures
+          path: ${{ runner.temp }}/shots
+          retention-days: 7
+
   # The published older Relay hosts a server and is updated to this one with a
   # real installer, as on a member's PC. Relay 2.1.0's could not do that.
   real-update:
@@ -208,33 +247,7 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
-      # Every Windows 10 and 11 has qwave.dll and Media Foundation; a server has qwave.dll as an extra.
-      - name: What Windows 11 has and this machine may lack
-        shell: pwsh
-        run: |
-          Install-WindowsFeature qWave | Format-List Success, RestartNeeded, FeatureResult
-          foreach ($file in 'qwave.dll', 'mf.dll', 'mfplat.dll', 'mfreadwrite.dll', 'webauthn.dll') {
-            if (-not (Test-Path "$env:SystemRoot\System32\$file")) { throw "$file is missing" }
-          }
-      # Relay's window needs OpenGL 2 and the machine has no graphics card. Mesa draws
-      # without one, put in as https://docs.mesa3d.org/llvmpipe.html says.
-      - name: OpenGL without a graphics card
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $package = Join-Path $env:RUNNER_TEMP 'mesa.7z'
-          Invoke-WebRequest https://github.com/pal1000/mesa-dist-win/releases/download/26.2.4/mesa3d-26.2.4-release-msvc.7z -OutFile $package
-          if ((Get-FileHash $package).Hash -ne '351fc8c8b695878ffb3eaa044b3ead08672a48b1a045e3c3e3975811df0f6695') { throw 'Another file than expected.' }
-          7z x $package "-o$env:RUNNER_TEMP\mesa" x64/libgallium_wgl.dll | Out-Null
-          Copy-Item "$env:RUNNER_TEMP\mesa\x64\libgallium_wgl.dll" "$env:SystemRoot\System32\mesadrv.dll"
-          $key = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\OpenGLDrivers\MSOGL'
-          New-Item $key -Force | Out-Null
-          Set-ItemProperty $key DLL 'mesadrv.dll'
-          foreach ($value in @{DriverVersion = 1; Flags = 1; Version = 2}.GetEnumerator()) {
-            Set-ItemProperty $key $value.Key $value.Value -Type DWord
-          }
-          # Not the driver that needs Direct3D 12: Relay ends at once with it here.
-          'GALLIUM_DRIVER=llvmpipe' >> $env:GITHUB_ENV
+      - uses: ./.github/actions/windows-like-a-pc
       # Relay.iss needs version 7; the machine has 6.
       - name: Inno Setup
         shell: pwsh

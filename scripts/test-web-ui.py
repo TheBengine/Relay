@@ -486,7 +486,10 @@ class Programs:
         self.started = [entry for entry in self.started if entry[1] not in ending]
         for process in ending:
             try:
-                os.killpg(process.pid, signal.SIGTERM)
+                if os.name == "nt":  # There are no such groups.
+                    process.terminate()
+                else:
+                    os.killpg(process.pid, signal.SIGTERM)
             except ProcessLookupError:
                 pass
         for process in ending:

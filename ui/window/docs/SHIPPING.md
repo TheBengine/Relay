@@ -1,36 +1,35 @@
-# What it takes to ship this window
+# How this window is shipped
 
-Nothing here is decided or built. It says what is missing between this folder and a Relay that people install, and how a person gets back to the
-present window. State of 24 December 2026.
+Decided on 24 December 2026: from the version after 2.1.4 this window is the one Relay opens. The present window stays in the package as the way back.
 
 ## Both windows in one Relay
 
-- `web.zip` keeps the present window and gets ours beside it: `index-rust.html` and `assets/own-<hash>/`. 104 of the 109 grammar files for coloured
-  code are byte for byte the present window's, so ours should point at those. Then it adds about 10 MB to the download, else about 60 MB.
-- Relay's program (`crates/relay-client/src/web_shell.rs`, `Client::index`) chooses which page it gives out, from one key in `preferences.json`. The rest of
-  the program stays as it is: address, core, storage and the browser profile are the same for both, and `tests-host/run.mjs` shows that the present window goes
-  on with what ours stored (account, settings, drafts). That was tried on Linux; going to and fro is to be tried once with an installed Relay.
+- `scripts/build-web-ui.sh` builds both; `ui/window/scripts/ship.sh` does this one (its tool versions stand there). `web.zip` holds the present window as before and
+  beside it `index-rust.html` and `assets/own-<hash>/`. Pictures, sounds, fonts and the grammar files for coloured code are the present window's own.
+  It adds about 8 MB to the download (23 MB unpacked). `--previous-only` leaves it out.
+- `NOTICE-libraries.txt` in the package holds the licences of the Rust libraries (`scripts/licences.py`).
+- Relay's program chooses the page (`crates/relay-client/src/window_choice.rs`, `web_shell.rs`). The choice is a file of its own in the settings folder,
+  `window-choice.json`: `previous` (the person's wish) and `failed` (the version whose new window did not work). Address, core, storage and browser profile are the
+  same for both, so sign-in, settings and unsent drafts stay.
 
 ## The way back
 
-1. **By itself.** The program already watches whether the page comes up (`watch`), loads it again once and then shows its recovery screen. With ours it would
-   instead turn to the present window, write that down for this version, and say so in one line. The same after two panics (`crash.js` tells) within ten minutes.
-2. **By hand.** A switch in the settings of both windows, "Use the new window". It takes effect at once by loading the page again; a call would end, so it asks first.
-3. **When the settings cannot be reached.** The recovery screen gets a button, "Use the previous window".
-4. A new version of Relay tries ours again only if the person had chosen it.
+By itself, with nothing to click (`page_watch.rs`), written down for this version; the next version tries the new window again:
 
-## Missing before that
+- the page is empty for 30 seconds, or says after its start that it failed (4 seconds);
+- it was up and is gone: loaded once more, and back at the second time within ten minutes;
+- the browser says twice within 30 seconds that the page does not answer;
+- Relay is closed while the window has been empty for five seconds, or two starts in a row did not come up.
 
-- The program's part above, with tests, and a switch in the present window too. About one pull request.
-- Building in CI: `scripts/window.sh` with a release build in `test-copy.yml` and the release recipe; the version goes into the page (`page.py` does it).
-- Relay's own checks for both windows on every change: `test-web-ui.py`, `test-stay-signed-in.py`, `test-iroh-join.py` and `test-accounts-and-servers.py` pass
-  with ours on Linux. The last needs one line: `host` must wait for "Continue as guest" or "Create server" before it looks at the address, which is
-  `/channels/@me` for a moment in both windows.
-- Licences: `NOTICE.md` names Fluxer; the Rust crates' own licences must be collected (none is, so far).
-- As long as both exist, every change of the window is made twice (`FOLLOWING.md`).
-- The workflows `rust-window-*.yml` and `compare/` must not come to main as they are.
+By hand: Settings, Advanced, "Relay's window" in both windows (asks first, because a call ends); the menu of the icon by the clock, "Use the previous window";
+and a button on the recovery screen.
 
-## Not known until real people use it
+## Checks
 
-A real microphone, camera and shared screen on Windows, a real graphics card, the tray, screen readers, and days of use. A sensible order is: off by default
-in one release with the switch, on for whoever tries it, and on for everybody when a week has brought nothing.
+- `scripts/test-window-choice.py`: both ways with sign-in and draft kept, over a restart, and the way back from five kinds of damage. On every change on Linux
+  (`ci.yml`), and in Relay's own window on Windows with one kind more (`test-copy.yml`, "Both windows on Windows", which also runs `scripts/try-window.py`).
+- Relay's own four window checks run with this window and with the previous one (`ci.yml`). This folder's unit tests: the job "New window's own tests".
+
+## As long as both exist
+
+Every change of the window is made twice (`FOLLOWING.md`). Before the present window can go, its pictures, sounds, fonts and grammar files need a home here.
