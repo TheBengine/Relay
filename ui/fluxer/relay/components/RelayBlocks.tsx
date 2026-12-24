@@ -7,6 +7,7 @@ import {Button} from '@app/features/ui/button/Button';
 import * as TextCopyCommands from '@app/features/ui/commands/TextCopyCommands';
 import {Input} from '@app/features/ui/components/form/FormInput';
 import {Switch} from '@app/features/ui/components/form/FormSwitch';
+import {QRCodeCanvas} from '@app/features/ui/components/QRCodeCanvas';
 import {RadioGroup} from '@app/features/ui/radio_group/RadioGroup';
 import {WarningAlert} from '@app/features/ui/warning_alert/WarningAlert';
 import {useLingui} from '@lingui/react';
@@ -45,6 +46,12 @@ export function Block({block}: {block: FlowBlock}) {
 							</Button>
 						</div>
 					)}
+				</div>
+			);
+		case 'qr':
+			return (
+				<div role="img" aria-label={block.label}>
+					<QRCodeCanvas data={block.data} size={180} />
 				</div>
 			);
 		case 'progress':

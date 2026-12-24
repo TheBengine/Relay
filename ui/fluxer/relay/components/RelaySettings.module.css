@@ -121,6 +121,7 @@
 }
 
 .mono {
+	white-space: pre-wrap;
 	font-family: var(--font-mono);
 	letter-spacing: 0.05em;
 	word-break: break-all;

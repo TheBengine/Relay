@@ -350,10 +350,7 @@ impl Core {
             }
             HostEvent::Invoke { json } => self.invoke(&json),
             HostEvent::Invitation { link } => {
-                // A few are plenty; more than that is not a person clicking.
-                if self.invitations.len() < 8 {
-                    self.invitations.push(link);
-                }
+                self.open_invitation(link);
             }
             HostEvent::Update { install } => relay_only::updates::from_recovery(self, install),
             HostEvent::Wake | HostEvent::Quit => {}
@@ -647,6 +644,14 @@ impl Core {
     /// in Windows, or the one Relay was started with), oldest first. The
     /// area that owns the join screen takes them in its `tick` hook; they
     /// wait here until it does, so none is lost before the page is ready.
+    /// Opens Relay's join screen for an invitation link.
+    pub(crate) fn open_invitation(&mut self, link: String) {
+        // A few are plenty; more than that is not a person clicking.
+        if self.invitations.len() < 8 {
+            self.invitations.push(link);
+        }
+    }
+
     pub(crate) fn take_invitations(&mut self) -> Vec<String> {
         std::mem::take(&mut self.invitations)
     }

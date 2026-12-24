@@ -1,0 +1,89 @@
+diff --git a/fluxer_app/src/features/channel/components/ChannelMembers.tsx b/fluxer_app/src/features/channel/components/ChannelMembers.tsx
+index ea0fafa..dbffe7a 100644
+--- a/fluxer_app/src/features/channel/components/ChannelMembers.tsx
++++ b/fluxer_app/src/features/channel/components/ChannelMembers.tsx
+@@ -645,7 +645,7 @@ const LazyMemberList = observer(function LazyMemberList({guild, channel}: LazyMe
+ 							channelId={channel.id}
+ 							guildId={guild.id}
+ 							guildMember={member}
+-							isOwner={guild.isOwner(user.id)}
++							isOwner={guild.ownerId === user.id /* relay-patch */}
+ 							roleColor={roleColor}
+ 							displayName={displayName}
+ 							disableBackdrop={true}
+diff --git a/fluxer_app/src/features/channel/components/bottomsheets/ChannelDetailsBottomSheetMemberList.tsx b/fluxer_app/src/features/channel/components/bottomsheets/ChannelDetailsBottomSheetMemberList.tsx
+index 34c7066..ca49bd2 100644
+--- a/fluxer_app/src/features/channel/components/bottomsheets/ChannelDetailsBottomSheetMemberList.tsx
++++ b/fluxer_app/src/features/channel/components/bottomsheets/ChannelDetailsBottomSheetMemberList.tsx
+@@ -200,7 +200,7 @@ const MobileMemberListItem = observer(
+ 							>
+ 								{displayName}
+ 							</span>
+-							{guild.isOwner(member.user.id) && !guild.features.has(GuildFeatures.HIDE_OWNER_CROWN) && (
++							{guild.ownerId === member.user.id /* relay-patch */ && !guild.features.has(GuildFeatures.HIDE_OWNER_CROWN) && (
+ 								<div
+ 									className={styles.crownContainer}
+ 									data-flx="channel.channel-details-bottom-sheet-member-list.mobile-member-list-item.crown-container"
+diff --git a/fluxer_app/src/features/guild/components/modals/TransferOwnershipModal.tsx b/fluxer_app/src/features/guild/components/modals/TransferOwnershipModal.tsx
+index 6e0b838..a856c2b 100644
+--- a/fluxer_app/src/features/guild/components/modals/TransferOwnershipModal.tsx
++++ b/fluxer_app/src/features/guild/components/modals/TransferOwnershipModal.tsx
+@@ -35,7 +35,6 @@ export const TransferOwnershipModal: React.FC<{
+ 	targetUser: User;
+ }> = observer(({guildId, targetUser}) => {
+ 	const {i18n} = useLingui();
+-	const targetUserId = targetUser.id;
+ 	const [isTransferring, setIsTransferring] = useState(false);
+ 	const [secondsRemaining, setSecondsRemaining] = useState(TRANSFER_CONFIRMATION_SECONDS);
+ 	useEffect(() => {
+@@ -87,16 +86,14 @@ export const TransferOwnershipModal: React.FC<{
+ 							data-flx="guild.transfer-ownership-modal.warning-icon"
+ 						/>
+ 						<Modal.Description className={styles.warningText} data-flx="guild.transfer-ownership-modal.warning-text">
+-							<Trans comment="Warning in the ownership transfer confirmation. {0} is the new owner's display name and targetUserId is their numeric user ID, shown in brackets after the name.">
+-								You are about to transfer ownership of this community to{' '}
++							{/* relay-patch: what it means in Relay, where owning and hosting are two things */}
++							<Trans>
++								You are about to make{' '}
+ 								<strong data-flx="guild.transfer-ownership-modal.strong">
+ 									{NicknameUtils.getNickname(targetUser, guildId)}
+ 								</strong>{' '}
+-								({targetUserId}). This action is{' '}
+-								<strong className={styles.dangerText} data-flx="guild.transfer-ownership-modal.danger-text">
+-									irreversible
+-								</strong>{' '}
+-								and you will lose all owner privileges.
++								the owner of this community. Only they can give it back. You stay an administrator, and the community
++								keeps running on the computer that hosts it now.
+ 							</Trans>
+ 						</Modal.Description>
+ 					</div>
+diff --git a/fluxer_app/src/features/guild/models/Guild.ts b/fluxer_app/src/features/guild/models/Guild.ts
+index c3e1d58..0dc4f89 100644
+--- a/fluxer_app/src/features/guild/models/Guild.ts
++++ b/fluxer_app/src/features/guild/models/Guild.ts
+@@ -399,6 +399,9 @@ export class Guild {
+ 	}
+ 
+ 	isOwner(userId?: string | null): boolean {
++		// relay-patch: Fluxer's owner may delete, may not leave, and passes every
++		// check. Relay's is an administrator whose place is safe (see `ownerId`).
++		if (this.features.has('RELAY_ENCRYPTED') || this.features.has('RELAY_OPEN')) return false;
+ 		return userId != null && this.ownerId === userId;
+ 	}
+ 
+diff --git a/fluxer_app/src/features/permissions/utils/PermissionUtils.ts b/fluxer_app/src/features/permissions/utils/PermissionUtils.ts
+index 7423f83..4ebf540 100644
+--- a/fluxer_app/src/features/permissions/utils/PermissionUtils.ts
++++ b/fluxer_app/src/features/permissions/utils/PermissionUtils.ts
+@@ -164,7 +164,9 @@ export function computePermissions(
+ 		return visitorPermissions & GUILD_VISITOR_PERMISSIONS_MASK;
+ 	}
+ 	if (guild.owner_id === userId) {
+-		return calculateElevatedPermissions(THREAD_AWARE_ALL_PERMISSIONS, guild, userId, checkElevated);
++		// relay-patch: the owner is an administrator, with Relay's admin set
++		const all = relayAdministratorPermissions(guild.id, THREAD_AWARE_ALL_PERMISSIONS);
++		return calculateElevatedPermissions(all, guild, userId, checkElevated);
+ 	}
+ 	const member = GuildMembers.getMember(guild.id, userId);
+ 	const roleEveryone = roles?.[guild.id as keyof typeof roles];

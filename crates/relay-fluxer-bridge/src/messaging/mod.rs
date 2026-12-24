@@ -9,6 +9,7 @@ pub mod clips;
 pub mod embeds;
 pub mod events;
 pub mod expressions;
+pub mod forwards;
 pub mod inbox;
 pub mod local;
 pub mod media;

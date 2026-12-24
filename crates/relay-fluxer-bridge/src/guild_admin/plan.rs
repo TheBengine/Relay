@@ -101,6 +101,9 @@ pub enum Plan {
         /// use for 24 hours (`network::Command::Invite`).
         limits: Option<(u32, u64)>,
     },
+    /// Make an invitation for one person and send it to them in the direct
+    /// conversation `to` (a Fluxer channel id).
+    SendInvite { server_id: String, to: String },
     /// `network::Command::ForgetCommunity`: leave on this PC only.
     Leave { server_id: String },
     /// Start Relay's join flow for a registered invitation handle.

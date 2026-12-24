@@ -444,3 +444,21 @@ fn mentions_match_usernames_case_insensitively() {
         format!("hey <@{ninja_flake}> and <@{ninja_flake}>")
     );
 }
+
+#[test]
+fn a_forwarded_message_shows_its_words_and_link_as_a_copy_inside_it() {
+    let (_dir, mut ids) = map();
+    let bob = person("u-bob", "bob");
+    let content = forwards::wrap("see https://example.org/a");
+    let sent = text("m1", &bob, &content, "2026-12-11T12:00:00Z");
+    let value = to_fluxer(&SCOPE, &mut ids, &community(), &sent, None, None).unwrap();
+    assert_eq!(value["content"], "");
+    assert_eq!(value["embeds"], json!([]));
+    let snapshot = &value["message_snapshots"][0];
+    assert_eq!(snapshot["content"], "see https://example.org/a");
+    assert_eq!(snapshot["embeds"].as_array().unwrap().len(), 1);
+
+    let plain = text("m2", &bob, "hello", "2026-12-11T12:00:00Z");
+    let value = to_fluxer(&SCOPE, &mut ids, &community(), &plain, None, None).unwrap();
+    assert!(value.get("message_snapshots").is_none());
+}

@@ -24,8 +24,10 @@ export function watchRestart(): void {
 		}
 		button.textContent = restart.label;
 		button.disabled = pending || !restart.enabled;
-		const details = section.blocks.filter((b) => b.kind === 'error' || b.kind === 'note' || b.kind === 'text');
-		button.title = details.map((b) => b.text).join('\n');
+		const details = section.blocks.flatMap((b) =>
+			b.kind === 'error' || b.kind === 'note' || b.kind === 'text' ? [b.text] : [],
+		);
+		button.title = details.join('\n');
 		button.onclick = async () => {
 			if (pending || !restart.enabled) return;
 			if (restart.confirm && !window.confirm(restart.confirm.body)) return;

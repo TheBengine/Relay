@@ -16,6 +16,8 @@ pub(crate) enum Block {
     Warning { title: String, text: String },
     Status { text: String, busy: bool },
     Code { text: String, copy: Option<String> },
+    /// A QR code. `label` says what it is to someone who cannot see it.
+    Qr { data: String, label: String },
     Progress { value: f32, text: String },
     Link { text: String, url: String },
 }

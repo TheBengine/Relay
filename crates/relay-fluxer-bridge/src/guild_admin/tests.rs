@@ -278,7 +278,7 @@ fn settings_kept_while_encrypted_do_not_switch_features_on() {
 // ---- model ----
 
 #[test]
-fn guild_names_relay_and_gives_nobody_owner_powers() {
+fn an_older_server_gives_nobody_owner_powers() {
     let f = Fixture::new(bootstrap());
     let (_d, mut ids) = ids();
     let view = f.view();
@@ -508,6 +508,41 @@ fn other_areas_paths_are_left_alone_and_unknown_guilds_are_404() {
 }
 
 #[test]
+fn the_owner_is_named_and_can_hand_the_community_over() {
+    let mut b = bootstrap();
+    let (ana, other) = (b.members[0].id.clone(), b.members[1].id.clone());
+    b.owner_id = Some(ana.clone());
+    let f = Fixture::new(b);
+    let (_d, mut ids) = ids();
+    let g = guild(&f, &mut ids);
+    let view = f.view();
+    let props = model::properties(&mut ids, &view, &Capabilities::of(&f.bootstrap));
+    assert_eq!(props["owner_id"], json!(view.user_id(&mut ids, &ana)));
+    let to = view.user_id(&mut ids, &other);
+    let path = format!("/guilds/{g}/transfer-ownership");
+    let calls = relay_calls(run(&f, &mut ids, "POST", &path, json!({"new_owner_id": to})));
+    assert_eq!(calls.len(), 1);
+    assert_eq!(calls[0].path, "/api/community/owner");
+    assert_eq!(calls[0].body, json!({"user_id": other}));
+    assert_eq!(answered(run(&f, &mut ids, "POST", &path, json!({"new_owner_id": "1"}))).status, 400);
+}
+
+#[test]
+fn an_invitation_goes_only_to_a_direct_conversation() {
+    let f = Fixture::new(bootstrap());
+    let (_d, mut ids) = ids();
+    let g = guild(&f, &mut ids);
+    let path = format!("/guilds/{g}/relay-invite");
+    let channel = f.view().channel_id(&mut ids, "general");
+    assert_eq!(answered(run(&f, &mut ids, "POST", &path, json!({"channel_id": channel}))).status, 400);
+    let dm = Ids::snowflake(&mut ids, Kind::DmChannel, "bob", 0).to_string();
+    assert!(matches!(
+        run(&f, &mut ids, "POST", &path, json!({"channel_id": dm.clone()})),
+        Some(Plan::SendInvite { to, .. }) if to == dm
+    ));
+}
+
+#[test]
 fn creating_a_server_goes_to_relays_host_flow() {
     let f = Fixture::new(bootstrap());
     let (_d, mut ids) = ids();
@@ -522,7 +557,6 @@ fn features_relay_lacks_answer_in_fluxers_error_shape() {
     let g = guild(&f, &mut ids);
     for (method, path) in [
         ("GET", format!("/guilds/{g}/vanity-url")),
-        ("POST", format!("/guilds/{g}/transfer-ownership")),
         ("PUT", format!("/guilds/{g}/self-assignable-roles")),
         ("POST", format!("/guilds/{g}/emojis/clone")),
         ("GET", "/discovery/guilds".to_owned()),

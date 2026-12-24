@@ -4,7 +4,7 @@
 //! The text is what Relay's core has already decrypted. Relay-only facts that
 //! Fluxer has no field for travel in a `relay` object, which Fluxer's
 //! schemas ignore and Relay's own components read.
-use super::{embeds, expressions, media, mentions, polls::RelayPoll, voice};
+use super::{embeds, expressions, forwards, media, mentions, polls::RelayPoll, voice};
 use crate::ids::Kind;
 use crate::world::{self, Scope};
 use crate::Ids;
@@ -175,7 +175,10 @@ fn base(
 ) -> Value {
     let id = snowflake(scope, ids, message);
     let created = created_ms(scope, message);
-    let poll = RelayPoll::parse(&message.content);
+    // A forwarded message shows its words and files as a copy inside it.
+    let forwarded = forwards::parse(&message.content);
+    let text = forwarded.unwrap_or(&message.content);
+    let poll = RelayPoll::parse(text).filter(|_| forwarded.is_none());
     let unreadable = matches!(protection, Some(Protection::Unavailable(_)));
     let mentioned: Vec<User> = message
         .mentions
@@ -196,7 +199,7 @@ fn base(
                 Some((user.username.clone(), json.get("id")?.as_str()?.to_owned()))
             })
             .collect();
-        let channels: Vec<(String, String)> = channel_names(&message.content)
+        let channels: Vec<(String, String)> = channel_names(text)
             .into_iter()
             .filter_map(|name| {
                 let relay = lookup.channel_by_name(&name)?;
@@ -204,7 +207,7 @@ fn base(
             })
             .collect();
         mentions::to_fluxer(
-            &message.content,
+            text,
             |name| {
                 users
                     .iter()
@@ -262,9 +265,9 @@ fn base(
     object.insert("tts".into(), json!(false));
     object.insert("mentions".into(), json!(mention_users));
     object.insert("mention_roles".into(), json!([]));
-    let embeds: Vec<Value> = embeds::gif_embed(lookup.media_origin(), &message.content)
+    let embeds: Vec<Value> = embeds::gif_embed(lookup.media_origin(), text)
         .or_else(|| {
-            let (link, preview, picture) = lookup.link_preview(&message.content)?;
+            let (link, preview, picture) = lookup.link_preview(text)?;
             Some(embeds::link_embed(
                 lookup.media_origin(),
                 &link,
@@ -293,6 +296,28 @@ fn base(
     }
     if let Some(protection) = protection {
         object.insert("relay".into(), protection.json());
+    }
+    if forwarded.is_some() && !unreadable {
+        let mut snapshot = Map::new();
+        for (key, empty) in [
+            ("content", json!("")),
+            ("embeds", json!([])),
+            ("attachments", json!([])),
+            ("stickers", json!([])),
+            ("flags", json!(0)),
+        ] {
+            let moved = object.insert(key.into(), empty.clone()).unwrap_or(empty);
+            snapshot.insert(key.into(), moved);
+        }
+        let mentioned: Vec<&Value> = mention_users.iter().filter_map(|u| u.get("id")).collect();
+        snapshot.insert("mentions".into(), json!(mentioned));
+        snapshot.insert("timestamp".into(), json!(world::iso_from_ms(created)));
+        snapshot.insert("edited_timestamp".into(), Value::Null);
+        snapshot.insert("type".into(), json!(TYPE_DEFAULT));
+        object.insert(
+            "message_snapshots".into(),
+            Value::Array(vec![Value::Object(snapshot)]),
+        );
     }
     Value::Object(object)
 }

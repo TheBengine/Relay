@@ -34,6 +34,8 @@ use std::collections::{HashMap, HashSet, VecDeque};
 
 #[path = "messaging_files.rs"]
 mod files;
+#[path = "messaging_forward.rs"]
+mod forward;
 #[path = "messaging_protection.rs"]
 mod protection;
 #[path = "messaging_outbox.rs"]
@@ -889,6 +891,20 @@ fn run(core: &mut Core, plan: Plan) -> Outcome {
                 ticket,
             );
             Outcome::Later(ticket)
+        }
+        Plan::Forward {
+            conversation,
+            source,
+            message_id,
+            part,
+            nonce,
+        } => {
+            let client_id = if nonce.is_empty() {
+                uuid::Uuid::new_v4().to_string()
+            } else {
+                nonce
+            };
+            forward::start(core, conversation, source, message_id, part, client_id)
         }
         Plan::Edit {
             conversation,
@@ -2160,6 +2176,10 @@ fn read_previews(core: &mut Core, server_id: &str, server: &Bootstrap, messages:
             let Some(link) = first_link(&m.content) else {
                 continue;
             };
+            // An invitation's secret is not for the server that makes previews.
+            if link.starts_with(crate::invitation::BROWSER_INVITATION_URL) {
+                continue;
+            }
             if relay_fluxer_bridge::messaging::inbox::gif_id(&link).is_some() {
                 continue;
             }
@@ -3884,7 +3904,9 @@ fn on_update(core: &mut Core, update: &Update) {
                 .as_ref()
                 .map(|b| b.as_slice())
                 .map_err(String::as_str);
-            if !saved::bytes_arrived(core, *request_id, bytes) {
+            if !saved::bytes_arrived(core, *request_id, bytes)
+                && !forward::bytes_arrived(core, *request_id, bytes)
+            {
                 media_arrived(core, *request_id, result)
             }
         }
@@ -4013,7 +4035,9 @@ fn on_update(core: &mut Core, update: &Update) {
             state(|s| {
                 if s.warm.as_ref().is_some_and(|w| w.request == *request_id) { s.warm = None; }
             });
-            if saved::bytes_arrived(core, *request_id, Err(error)) {
+            if saved::bytes_arrived(core, *request_id, Err(error))
+                || forward::bytes_arrived(core, *request_id, Err(error))
+            {
                 return;
             }
             let Some(waiting) = take_waiting(*request_id) else {
@@ -4107,6 +4131,9 @@ fn history_arrived(core: &mut Core, request_id: u64, messages: &[Message]) {
         }
         true
     }) { return; }
+    if forward::history_arrived(core, request_id, messages) {
+        return;
+    }
     let Some(waiting) = take_waiting(request_id) else {
         return;
     };
@@ -4351,6 +4378,43 @@ fn send_failed(
 
 /// Sends a message as soon as its server can take it. The page's request is
 /// answered when the server has it.
+/// Whether nobody but the people in this conversation can read it.
+pub(super) fn is_private(core: &mut Core, channel: &str) -> bool {
+    let view = View::of(core);
+    let Some(here) = routes::conversation(core.ids(), &view, channel) else {
+        return false;
+    };
+    view.bootstrap(&here.server_id).is_some_and(|server| {
+        server.protection.level == relay_protocol::ProtectionLevel::Protected
+            && server.capabilities.iter().any(|c| c == "e2ee_mls_v1")
+    })
+}
+
+/// Sends a text another part of the window wrote; `ticket` is answered like
+/// any sent message.
+pub(super) fn send_text(core: &mut Core, ticket: Ticket, channel: &str, content: String) {
+    let view = View::of(core);
+    let Some(here) = routes::conversation(core.ids(), &view, channel) else {
+        return core.complete(ticket, unknown_message());
+    };
+    let Some(origin) = origin(core, &here.server_id) else {
+        return core.complete(ticket, not_connected());
+    };
+    queue_send(
+        core,
+        outbox::Draft {
+            origin,
+            target: target_of(&here),
+            content,
+            attachment_ids: Vec::new(),
+            client_id: uuid::Uuid::new_v4().to_string(),
+            reply_to_id: None,
+            mentions: Vec::new(),
+        },
+        ticket,
+    );
+}
+
 fn queue_send(core: &mut Core, draft: outbox::Draft, ticket: Ticket) {
     let now = core.now_ms();
     // It may wait for the server; the page's request waits with it.
