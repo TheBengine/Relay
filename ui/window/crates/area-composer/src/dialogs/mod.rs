@@ -2,7 +2,10 @@
 
 //! What the composer and the sending queue have to say in a window of its own.
 
+pub mod create_poll_modal;
+pub mod poll_form;
 pub mod sending_alerts;
+pub mod use_poll_draft;
 pub mod upload_alerts;
 
 /// Fills the slots through which the stores show these.

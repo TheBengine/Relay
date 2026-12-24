@@ -478,6 +478,8 @@ pub struct OutgoingMessage {
     pub attachments: Vec<wire::Attachment>,
     /// `sendOptimisticMessage`: from a picker. The text and the files in the field stay there.
     pub beside_the_draft: bool,
+    /// `sendPoll`: alone in its message, beside the draft too.
+    pub poll: Option<wire::PollRequest>,
 }
 
 /// What another part does with a composer inside it.
