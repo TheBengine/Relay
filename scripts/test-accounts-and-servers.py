@@ -698,6 +698,16 @@ def make_a_server(bench, start):
         owner.steps.click("Network")
         owner.steps.click("Host a server on this PC")
 
+    def leave_settings(owner):
+        # An Escape while a dialog is still closing is spent on the dialog.
+        def left():
+            if owner.steps.has("Interface language"):
+                owner.steps.key("Escape", 27)
+                return False
+            return True
+
+        owner.steps.until("leaving the settings", left)
+
     def power_cut():
         for running in data.rglob("test-supervisor"):
             try:
@@ -735,7 +745,7 @@ def make_a_server(bench, start):
             another(owner)
             host(owner)
             owner.steps.click("Later")
-            owner.steps.key("Escape", 27)
+            leave_settings(owner)
             owner.enter(OWN_SERVER)
             owner.steps.until("the second server's own empty channel", lambda: not owner.steps.has(WELCOME))
             owner.say(THANKS)
@@ -747,7 +757,7 @@ def make_a_server(bench, start):
                 owner.steps.click("Open local server")
                 owner.steps.see("Your server is ready.", 60)
                 owner.steps.click("Done")
-                owner.steps.key("Escape", 27)
+                leave_settings(owner)
 
                 def reads():
                     owner.enter(OWN_SERVER)
