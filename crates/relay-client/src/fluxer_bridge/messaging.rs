@@ -36,6 +36,8 @@ use std::collections::{HashMap, HashSet, VecDeque};
 mod files;
 #[path = "messaging_forward.rs"]
 mod forward;
+#[path = "messaging_kept.rs"]
+mod kept;
 #[path = "messaging_protection.rs"]
 mod protection;
 #[path = "messaging_outbox.rs"]
@@ -81,6 +83,8 @@ const PREVIEWS_KEPT: usize = 300;
 /// What a request id of ours is waiting for.
 enum Waiting {
     History {
+        /// The conversation, when this is a page of its own messages.
+        kept_as: Option<Target>,
         ticket: Ticket,
         warm_scope: Option<(CommandOrigin, Target)>,
         server_id: String,
@@ -198,6 +202,8 @@ struct State {
     warm: Option<WarmHistory>,
     last_opened: Option<(CommandOrigin, Target)>,
     waiting: HashMap<u64, Waiting>,
+    /// Chats that open without waiting for their server.
+    kept: kept::Kept,
     outbox: outbox::Outbox,
     edits: HashMap<String, (Ticket, String)>,
     groups: HashMap<u64, Group>,
@@ -351,6 +357,7 @@ fn clear_history(s: &mut State, server: &str) -> Vec<(Ticket, bool)> {
     }
     let prefix = format!("{server}/");
     let search_prefix = format!("{server}|");
+    s.kept.forget(server);
     s.cache.retain(|key, _| !key.starts_with(&prefix));
     s.untold.retain(|key| !key.starts_with(&prefix));
     s.searches.retain(|key, _| !key.starts_with(&search_prefix));
@@ -409,7 +416,7 @@ fn account_switch_discards_cached_and_inflight_history_for_only_that_community()
             server_id: server.into(), user_id: "alice".into(), channel_id: "chat".into(),
         });
         s.waiting.insert(id + 10, Waiting::History {
-            ticket: Ticket(id), warm_scope: None, server_id: server.into(), page: Page::Newest, limit: 50,
+            kept_as: None, ticket: Ticket(id), warm_scope: None, server_id: server.into(), page: Page::Newest, limit: 50,
         });
     }
     assert_eq!(clear_history(&mut s, "home"), vec![(Ticket(1), false)]);
@@ -705,6 +712,12 @@ fn remember(server_id: &str, own_user_id: &str, messages: &[Message]) -> Vec<Opt
             })
             .collect()
     })
+}
+
+/// Like `remember`, for the newest messages of a conversation.
+fn remember_newest(server_id: &str, own: &str, target: &Target, messages: &[Message], whole: bool) {
+    let known = remember(server_id, own, messages).iter().any(Option::is_some);
+    state(|s| kept::keep(s, server_id, target, messages, whole, known));
 }
 
 /// The page was given this message. True when it had not been before.
@@ -1035,7 +1048,7 @@ fn run(core: &mut Core, plan: Plan) -> Outcome {
             let request_id = core.request_id();
             let ticket = core.defer();
             send_waiting(core, request_id, Command::DirectThread {origin, peer, root, before, request_id},
-                Waiting::History {ticket, warm_scope: None, server_id, page: Page::Newest, limit: 51})
+                Waiting::History {kept_as: None, ticket, warm_scope: None, server_id, page: Page::Newest, limit: 51})
         }
         Plan::Pins { conversation } => {
             let Some(origin) = origin(core, &conversation.server_id) else {
@@ -1379,6 +1392,8 @@ struct WarmHistory {
     request: u64,
     started: std::time::Instant,
     messages: Option<Vec<Message>>,
+    /// Nothing comes before `messages`.
+    whole: bool,
 }
 
 impl WarmHistory {
@@ -1417,7 +1432,7 @@ fn prefetch(core: &mut Core, server: &Bootstrap) {
     let request = core.request_id();
     if core.send(Command::History { target: target.clone(), before: None, request_id: request }).is_ok() {
         state(|s| s.warm = Some(WarmHistory {
-            owner, target, request, started: std::time::Instant::now(), messages: None,
+            owner, target, request, started: std::time::Instant::now(), messages: None, whole: false,
         }));
     }
 }
@@ -1431,7 +1446,7 @@ fn warm_history_is_bound_to_login_server_target_access_and_time() {
     let owner = CommandOrigin { url: "https://example.test".into(), server_id: "room".into(), user_id: "one".into() };
     let target = Target::Channel("a".into());
     let mut warm = WarmHistory { owner: owner.clone(), target: target.clone(),
-        request: 5, started: std::time::Instant::now(), messages: None };
+        request: 5, started: std::time::Instant::now(), messages: None, whole: false };
     assert!(warm.matches(&owner, &target) && allowed_chat(&server, &owner, &target));
     assert!(!warm.matches(&owner, &Target::Direct("a".into())));
     assert!(!warm.matches(&CommandOrigin { user_id: "two".into(), ..owner.clone() }, &target));
@@ -1451,20 +1466,21 @@ fn history(core: &mut Core, conversation: Conversation, page: Page, limit: u32) 
         // also turns on typing for it.
         let _ = core.on_server(&server_id, Command::SelectConversation(target.clone()));
         if let Some(owner) = origin(core, &server_id) {
-            let warm = state(|s| {
-                s.last_opened = Some((owner.clone(), target.clone()));
-                s.warm.take()
-            });
+            state(|s| s.last_opened = Some((owner.clone(), target.clone())));
+            if let Some(answer) = kept::open(core, &server_id, &target, limit) {
+                return Outcome::Now(answer);
+            }
+            let warm = state(|s| s.warm.take());
             if let Some(warm) = warm.filter(|w| w.matches(&owner, &target)
                 && core.active_server() == Some(server_id.as_str())
                 && core.server(&server_id).is_some_and(|b| allowed_chat(b, &owner, &target))) {
                 let ticket = core.defer();
                 state(|s| s.waiting.insert(warm.request, Waiting::History {
-                    server_id: server_id.clone(), ticket, warm_scope: Some((owner, target.clone())),
+                    kept_as: Some(target.clone()), server_id: server_id.clone(), ticket, warm_scope: Some((owner, target.clone())),
                     page: Page::Newest, limit,
                 }));
                 if let Some(messages) = warm.messages {
-                    history_arrived(core, warm.request, &messages);
+                    history_arrived(core, warm.request, &messages, warm.whole);
                 }
                 return Outcome::Later(ticket);
             }
@@ -1519,6 +1535,7 @@ fn history(core: &mut Core, conversation: Conversation, page: Page, limit: u32) 
         request_id,
         command,
         Waiting::History {
+            kept_as: Some(target),
             ticket,
             warm_scope: None,
             server_id,
@@ -3027,6 +3044,7 @@ fn tick(core: &mut Core) {
     });
     send_outbox(core);
     load_next_unread(core);
+    kept::tick(core);
     files::tick(core);
     // The level meter of the voice message window, about 20 times a second.
     let level = state(|state| match &mut state.clip {
@@ -3842,7 +3860,7 @@ fn on_update(core: &mut Core, update: &Update) {
         }
         | Update::UnreadHistory {
             page, request_id, ..
-        } => history_arrived(core, *request_id, &page.messages),
+        } => history_arrived(core, *request_id, &page.messages, page.next_before.is_none()),
         Update::SentRich {
             origin,
             target,
@@ -3999,15 +4017,27 @@ fn on_update(core: &mut Core, update: &Update) {
             }
         }
         Update::AdminResult { request_id, data } => admin_result(core, *request_id, data),
+        Update::Preloaded { origin, target, page } => {
+            kept::arrived(core, origin, target, page.as_ref())
+        }
         Update::Bootstrap(bootstrap) | Update::CommunityBootstrap { bootstrap, .. } => {
+            kept::seen(core, bootstrap);
             protection::sync(core, &bootstrap.server_id);
             send_pending_firsts(core, &bootstrap.server_id)
         }
         Update::Messages { target, messages } => {
-            messages_refreshed(core, target, messages);
+            if let Some(server_id) = core.active_server().map(str::to_owned) {
+                let had_cache = state(|s| {
+                    s.cache
+                        .get(&target_key(&server_id, target))
+                        .is_some_and(|list| !list.is_empty())
+                });
+                messages_refreshed(core, &server_id, target, messages, had_cache);
+            }
         }
         Update::Connected { bootstrap, .. } => {
             prefetch(core, bootstrap);
+            kept::connected(core, &bootstrap.server_id);
             send_pending_firsts(core, &bootstrap.server_id);
             // READY asked only for the community that was open then.
             state(|s| {
@@ -4121,11 +4151,30 @@ fn around(list: Vec<Message>, id: &str, limit: usize) -> Vec<Message> {
     list.into_iter().skip(middle.saturating_sub(older)).take(limit).collect()
 }
 
-fn history_arrived(core: &mut Core, request_id: u64, messages: &[Message]) {
+/// The page's answer for `list`, which is in sequence order.
+fn page_answer(core: &mut Core, server_id: &str, own: &str, list: &[Message]) -> Response {
+    for message in list {
+        told(server_id, &message.id);
+    }
+    let guild = list
+        .first()
+        .and_then(|m| guild_of(core, server_id, &message_target(m, own)));
+    // The client wants the newest message first.
+    let values: Vec<Value> = to_json(core, server_id, list)
+        .into_iter()
+        .rev()
+        .map(|v| with_guild(v, guild.as_deref()))
+        .collect();
+    Response::ok(Value::Array(values))
+}
+
+/// `whole`: nothing comes before `messages`.
+fn history_arrived(core: &mut Core, request_id: u64, messages: &[Message], whole: bool) {
     if state(|s| {
         let Some(warm) = s.warm.as_mut().filter(|w| w.request == request_id) else { return false };
         if messages.iter().all(|m| message_target(m, &warm.owner.user_id) == warm.target) {
             warm.messages = Some(messages.to_vec());
+            warm.whole = whole;
         } else {
             s.warm = None;
         }
@@ -4149,7 +4198,7 @@ fn history_arrived(core: &mut Core, request_id: u64, messages: &[Message]) {
             }) {
                 return;
             }
-            remember(&server_id, &user_id, messages);
+            remember_newest(&server_id, &user_id, &Target::Channel(channel_id.clone()), messages, whole);
             channel_newest_changed(core, &server_id, &channel_id);
         }
         Waiting::PostFirst {
@@ -4178,6 +4227,7 @@ fn history_arrived(core: &mut Core, request_id: u64, messages: &[Message]) {
             warm_scope,
             server_id,
             page,
+            kept_as,
             limit,
         } => {
             if let Some((owner, target)) = warm_scope {
@@ -4190,7 +4240,12 @@ fn history_arrived(core: &mut Core, request_id: u64, messages: &[Message]) {
                 }
             }
             let own = own_user_id(core, &server_id);
-            remember(&server_id, &own, messages);
+            match kept_as.filter(|_| page == Page::Newest) {
+                Some(target) => remember_newest(&server_id, &own, &target, messages, whole),
+                None => {
+                    remember(&server_id, &own, messages);
+                }
+            }
             let mut list: Vec<Message> = messages.to_vec();
             list.sort_by_key(|m| m.sequence);
             let limit = limit as usize;
@@ -4202,19 +4257,8 @@ fn history_arrived(core: &mut Core, request_id: u64, messages: &[Message]) {
                 Page::After(_) | Page::Oldest => list.into_iter().take(limit).collect(),
                 Page::Around(id) => around(list, id, limit),
             };
-            for message in &list {
-                told(&server_id, &message.id);
-            }
-            let guild = list
-                .first()
-                .and_then(|m| guild_of(core, &server_id, &message_target(m, &own)));
-            // The client wants the newest message first.
-            let values: Vec<Value> = to_json(core, &server_id, &list)
-                .into_iter()
-                .rev()
-                .map(|v| with_guild(v, guild.as_deref()))
-                .collect();
-            core.complete(ticket, Response::ok(Value::Array(values)));
+            let answer = page_answer(core, &server_id, &own, &list);
+            core.complete(ticket, answer);
         }
         Waiting::GetMessage {
             ticket,
@@ -4482,18 +4526,17 @@ fn edited(core: &mut Core, message_id: &str) {
     core.complete(ticket, response);
 }
 
-fn messages_refreshed(core: &mut Core, target: &Target, messages: &[Message]) {
-    let Some(server_id) = core.active_server().map(str::to_owned) else {
-        return;
-    };
-    let own = own_user_id(core, &server_id);
-    let had_cache = state(|s| {
-        s.cache
-            .get(&target_key(&server_id, target))
-            .is_some_and(|list| !list.is_empty())
-    });
-    let previous = remember(&server_id, &own, messages);
-    let guild = guild_of(core, &server_id, target);
+/// `had_cache`: the page may have this conversation open already.
+fn messages_refreshed(
+    core: &mut Core,
+    server_id: &str,
+    target: &Target,
+    messages: &[Message],
+    had_cache: bool,
+) {
+    let own = own_user_id(core, server_id);
+    let previous = remember(server_id, &own, messages);
+    let guild = guild_of(core, server_id, target);
     for (message, before) in messages.iter().zip(previous) {
         match before {
             Some(before) => {
@@ -4503,7 +4546,7 @@ fn messages_refreshed(core: &mut Core, target: &Target, messages: &[Message]) {
                     || before.attachments.len() != message.attachments.len();
                 if body_changed {
                     if let Some(value) =
-                        to_json(core, &server_id, std::slice::from_ref(message)).pop()
+                        to_json(core, server_id, std::slice::from_ref(message)).pop()
                     {
                         core.dispatch(events::message_event(
                             "MESSAGE_UPDATE",
@@ -4514,7 +4557,7 @@ fn messages_refreshed(core: &mut Core, target: &Target, messages: &[Message]) {
                 } else if !same_reactions(&before.reactions, &message.reactions) {
                     reaction_events(
                         core,
-                        &server_id,
+                        server_id,
                         target,
                         &message.id,
                         &before.reactions,
@@ -4523,9 +4566,9 @@ fn messages_refreshed(core: &mut Core, target: &Target, messages: &[Message]) {
                 }
             }
             None if had_cache => {
-                told(&server_id, &message.id);
+                told(server_id, &message.id);
                 if let Some(value) =
-                    to_json(core, &server_id, std::slice::from_ref(message)).pop()
+                    to_json(core, server_id, std::slice::from_ref(message)).pop()
                 {
                     core.dispatch(events::message_event(
                         "MESSAGE_CREATE",
@@ -4539,6 +4582,32 @@ fn messages_refreshed(core: &mut Core, target: &Target, messages: &[Message]) {
     }
 }
 
+/// Takes a message out of the cache and off the page.
+fn deleted(core: &mut Core, server_id: &str, target: &Target, message_id: &str) {
+    forget(server_id, target, message_id);
+    let own = own_user_id(core, server_id);
+    let scope = Scope {
+        server_id,
+        own_user_id: &own,
+        now_ms: core.now_ms(),
+    };
+    let Some(flake) = core.ids().existing(
+        relay_fluxer_bridge::ids::Kind::Message,
+        &scope.key(message_id),
+    ) else {
+        return;
+    };
+    let Some(channel) = conversation_channel(core, server_id, target) else {
+        return;
+    };
+    let guild = guild_of(core, server_id, target);
+    core.dispatch(events::deleted(
+        &channel,
+        guild.as_deref(),
+        &flake.to_string(),
+    ));
+}
+
 fn changed(core: &mut Core, server_id: &str, change: &relay_protocol::MessageChange) {
     let own = own_user_id(core, server_id);
     if change.deleted {
@@ -4549,33 +4618,15 @@ fn changed(core: &mut Core, server_id: &str, change: &relay_protocol::MessageCha
             }
             None => Target::Direct(change.user_id.clone()),
         };
-        forget(server_id, &target, &change.message_id);
-        let scope = Scope {
-            server_id,
-            own_user_id: &own,
-            now_ms: core.now_ms(),
-        };
-        let Some(flake) = core.ids().existing(
-            relay_fluxer_bridge::ids::Kind::Message,
-            &scope.key(&change.message_id),
-        ) else {
-            return;
-        };
-        let Some(channel) = conversation_channel(core, server_id, &target) else {
-            return;
-        };
-        let guild = guild_of(core, server_id, &target);
-        core.dispatch(events::deleted(
-            &channel,
-            guild.as_deref(),
-            &flake.to_string(),
-        ));
+        state(|s| s.kept.changed(server_id, &target));
+        deleted(core, server_id, &target, &change.message_id);
         return;
     }
     let Some(message) = &change.message else {
         return;
     };
     let target = message_target(message, &own);
+    state(|s| s.kept.changed(server_id, &target));
     let before = remember(server_id, &own, std::slice::from_ref(message))
         .pop()
         .flatten();
@@ -4642,6 +4693,7 @@ fn reactions_changed(
     rows: &[Reaction],
 ) {
     let before = state(|state| {
+        state.kept.changed(server_id, target);
         let list = state.cache.get_mut(&target_key(server_id, target))?;
         let message = list.iter_mut().find(|m| m.id == message_id)?;
         Some(std::mem::replace(&mut message.reactions, rows.to_vec()))
@@ -4956,6 +5008,7 @@ mod live_tests {
             s.waiting.insert(
                 1,
                 Waiting::History {
+                    kept_as: Some(room()),
                     ticket,
                     warm_scope: None,
                     server_id: SERVER.into(),
@@ -4964,7 +5017,7 @@ mod live_tests {
                 },
             )
         });
-        history_arrived(core, 1, messages);
+        history_arrived(core, 1, messages, true);
         core.events_for_test();
     }
 
@@ -5064,6 +5117,7 @@ mod live_tests {
             &mut core,
             2,
             &[row(9, "friend"), row(10, "me"), row(11, "friend"), row(12, "me")],
+            true,
         );
         assert!(shown(&mut core).is_empty());
         change(&mut core, "created", row(11, "friend"));
@@ -5081,9 +5135,111 @@ mod live_tests {
         let dir = tempfile::tempdir().unwrap();
         let mut core = core(dir.path());
         page_opens_room(&mut core, &[]);
-        messages_refreshed(&mut core, &room(), &[row(1, "friend")]);
+        messages_refreshed(&mut core, SERVER, &room(), &[row(1, "friend")], false);
         change(&mut core, "created", row(1, "friend"));
         assert_eq!(shown(&mut core), [event("MESSAGE_CREATE", "line 1")]);
+    }
+
+    fn preloaded(core: &mut Core, messages: Vec<Message>, more: bool) {
+        let origin = origin(core, SERVER).unwrap();
+        let page = relay_protocol::HistoryPage {
+            next_before: more.then(|| messages[0].sequence),
+            messages,
+            latest_sequence: 0,
+        };
+        on_update(core, &Update::Preloaded { origin, target: room(), page: Some(page) });
+    }
+
+    fn reading(core: &mut Core) {
+        kept::connected(core, SERVER);
+        let later = std::time::Instant::now() + std::time::Duration::from_secs(2);
+        assert_eq!(state(|s| s.kept.next(later)).unwrap().1, room());
+    }
+
+    fn opened(core: &mut Core) -> Option<Vec<String>> {
+        let answer = kept::open(core, SERVER, &room(), 50)?;
+        let list = answer.body.as_array().unwrap();
+        Some(list.iter().map(|m| m["content"].as_str().unwrap().to_owned()).collect())
+    }
+
+    #[test]
+    fn a_chat_read_ahead_opens_from_memory_with_what_changed_since() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut core = core(dir.path());
+        assert!(opened(&mut core).is_none());
+        reading(&mut core);
+        preloaded(&mut core, vec![row(1, "friend"), row(2, "friend")], false);
+        assert_eq!(opened(&mut core).unwrap(), ["line 2", "line 1"]);
+        change(&mut core, "created", row(3, "friend"));
+        let gone = Update::Changes {
+            origin: origin(&core, SERVER).unwrap(),
+            changes: vec![relay_protocol::MessageChange {
+                sequence: 4,
+                kind: "deleted".into(),
+                deleted: true,
+                message_id: "m1".into(),
+                channel_id: Some("room".into()),
+                user_id: "friend".into(),
+                ..Default::default()
+            }],
+        };
+        on_update(&mut core, &gone);
+        assert_eq!(opened(&mut core).unwrap(), ["line 3", "line 2"]);
+        state(|s| clear_history(s, SERVER));
+        assert!(opened(&mut core).is_none());
+    }
+
+    #[test]
+    fn an_empty_chat_opens_from_memory() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut core = core(dir.path());
+        page_opens_room(&mut core, &[]);
+        assert_eq!(opened(&mut core).unwrap(), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_page_read_while_the_chat_changed_is_not_kept() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut core = core(dir.path());
+        reading(&mut core);
+        change(&mut core, "created", row(3, "friend"));
+        preloaded(&mut core, vec![row(1, "friend"), row(2, "friend")], false);
+        assert!(opened(&mut core).is_none());
+    }
+
+    #[test]
+    fn older_messages_that_are_missing_are_asked_for() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut core = core(dir.path());
+        reading(&mut core);
+        preloaded(&mut core, vec![row(8, "friend"), row(9, "friend")], true);
+        assert!(opened(&mut core).is_none());
+        // A single old message from elsewhere does not close the gap.
+        remember(SERVER, "me", &[row(1, "friend")]);
+        preloaded_again(&mut core, (10..=70).map(|n| row(n, "friend")).collect());
+        let list = opened(&mut core).unwrap();
+        assert_eq!((list.len(), list[0].as_str(), list[49].as_str()), (50, "line 70", "line 21"));
+    }
+
+    fn preloaded_again(core: &mut Core, messages: Vec<Message>) {
+        state(|s| s.kept.expect_for_test(SERVER, &room()));
+        preloaded(core, messages, true);
+    }
+
+    #[test]
+    fn a_kept_chat_is_corrected_by_the_server() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut core = core(dir.path());
+        page_opens_room(&mut core, &[row(1, "friend"), row(2, "friend"), row(3, "friend")]);
+        state(|s| s.kept.expect_for_test(SERVER, &room()));
+        let mut edited = row(3, "friend");
+        edited.content = "new text".into();
+        preloaded(&mut core, vec![row(1, "friend"), edited, row(4, "friend")], false);
+        assert_eq!(
+            shown(&mut core),
+            [event("MESSAGE_DELETE", ""), event("MESSAGE_UPDATE", "new text"), event("MESSAGE_CREATE", "line 4")]
+        );
+        assert_eq!(opened(&mut core).unwrap(), ["line 4", "new text", "line 1"]);
     }
 
     #[test]
@@ -5093,7 +5249,7 @@ mod live_tests {
         page_opens_room(&mut core, &[row(1, "friend")]);
         change(&mut core, "created", row(1, "friend"));
         assert_eq!(shown(&mut core), [event("MESSAGE_UPDATE", "line 1")]);
-        messages_refreshed(&mut core, &room(), &[row(1, "friend"), row(2, "friend")]);
+        messages_refreshed(&mut core, SERVER, &room(), &[row(1, "friend"), row(2, "friend")], true);
         assert_eq!(shown(&mut core), [event("MESSAGE_CREATE", "line 2")]);
         change(&mut core, "created", row(2, "friend"));
         assert_eq!(shown(&mut core), [event("MESSAGE_UPDATE", "line 2")]);

@@ -127,12 +127,24 @@ impl Worker {
         if let Ok(mut context) = self.live.context.lock() {
             *context = None;
         }
+        // What was written there since its last refresh is still to come: the
+        // window keeps its chats and learns of changes only from the cursor.
+        let seen = self
+            .saved_connections
+            .get(&url)
+            .map(|saved| &saved.connection)
+            .or(self.connection.as_ref().filter(|c| c.url == url))
+            .filter(|c| c.server_id == bootstrap.server_id && c.session.user.id == session.user.id)
+            .map_or(bootstrap.latest_change_sequence, |c| {
+                c.change_cursor.min(bootstrap.latest_change_sequence)
+            });
         self.park_connection(&url);
         self.chat_media_epoch.fetch_add(1, Ordering::SeqCst);
         self.chat_media_workers = None;
         self.legacy_reactions.clear();
         self.socket_stop = Arc::new(AtomicBool::new(false));
-        self.refresh_pending = Arc::new(AtomicBool::new(false));
+        self.refresh_pending =
+            Arc::new(AtomicBool::new(seen < bootstrap.latest_change_sequence));
         self.connection = Some(Connection::signed_in(
             &url,
             &session,
@@ -141,6 +153,7 @@ impl Worker {
             host_key,
             aliases(&remembered),
         ));
+        self.connection.as_mut().unwrap().change_cursor = seen;
         self.sync_live_transport()?;
         spawn_events_with_alerts(
             url.clone(),
