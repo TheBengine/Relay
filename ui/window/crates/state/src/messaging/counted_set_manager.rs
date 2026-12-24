@@ -72,11 +72,6 @@ impl<K: CountedItem> CountedSetManager<K> {
         self.message_states.borrow().get(&message_id).map(|state| state.items.clone()).unwrap_or_default()
     }
 
-    pub fn get_version(&self, message_id: Id) -> u32 {
-        self.message_notices.get(&message_id);
-        self.message_states.borrow().get(&message_id).map_or(0, |state| state.version)
-    }
-
     pub fn hydrate(&self, message_id: Id, entries: &[CountedEntry<K>]) {
         self.commit_event(message_id, CountedSetEvent::Hydrate { entries, current_user_id: users().current_user_id() });
     }
@@ -167,9 +162,6 @@ impl<K: CountedItem> CountedSetManager<K> {
     pub fn get_initial_fetch_limit(&self, message_id: Id, item: &K) -> u32 {
         self.read_users_entry(message_id, item).map_or(0, |entry| entry.initial_fetch_limit)
     }
-    pub fn get_users_version(&self, message_id: Id, item: &K) -> u32 {
-        self.read_users_entry(message_id, item).map_or(0, |entry| entry.version)
-    }
 
     /// The number to hand back with the answer.
     pub fn handle_fetch_pending(&self, message_id: Id, item: &K) -> u32 {
@@ -212,11 +204,6 @@ impl<K: CountedItem> CountedSetManager<K> {
 
     pub fn subscribe_message(&'static self, message_id: Id, listener: impl Fn() + 'static) -> Disposer {
         rx::reaction(move || self.message_notices.get(&message_id), move |_, _| listener())
-    }
-
-    pub fn subscribe_item(&'static self, message_id: Id, item: &K, listener: impl Fn() + 'static) -> Disposer {
-        let key = (message_id, item.key_of());
-        rx::reaction(move || self.item_notices.get(&key), move |_, _| listener())
     }
 
     fn users_entry(&self, key: &EntryKey) -> Option<Rc<ReactionUsersSnapshot>> {

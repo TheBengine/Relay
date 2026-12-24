@@ -97,14 +97,6 @@ pub struct VoiceSignal {
     pub data: serde_json::Value,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum SignalSent {
-    Sent,
-    /// Above 16,000 bytes; the server would refuse it.
-    Oversized,
-    Unsent,
-}
-
 /// `guild_ids` wins when both are given.
 #[derive(Clone, Default, Debug, PartialEq, Serialize)]
 pub struct MemberRequest {

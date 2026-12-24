@@ -158,23 +158,12 @@ impl SoundStore {
         self.incoming_call_active.get()
     }
 
-    pub fn get_sound_enabled(&self) -> bool {
-        self.settings.with(|settings| !settings.all_sounds_disabled)
-    }
-
     pub fn is_sound_type_enabled(&self, sound: SoundType) -> bool {
         !streamer_mode().should_disable_sounds()
             && self.settings.with(|settings| {
                 let configured = settings.disabled_sounds.get(sound.as_str()).copied();
                 !settings.all_sounds_disabled && !configured.unwrap_or(is_default_disabled_sound(sound))
             })
-    }
-
-    pub fn set_all_sounds_disabled(&self, disabled: bool) {
-        self.settings.update(|settings| settings.all_sounds_disabled = disabled);
-        if disabled {
-            self.stop_all_sounds();
-        }
     }
 
     pub fn set_sound_type_enabled(&self, sound: SoundType, enabled: bool) {
@@ -188,10 +177,6 @@ impl SoundStore {
         });
     }
 
-    pub fn get_master_volume(&self) -> f64 {
-        self.settings.with(|settings| settings.master_volume)
-    }
-
     pub fn set_master_volume(&self, value: f64) {
         self.settings.update(|settings| settings.master_volume = clamp_volume(value));
     }
@@ -200,16 +185,6 @@ impl SoundStore {
         self.settings.update(|settings| {
             settings.sound_overrides.insert(sound.as_str().into(), clamp_volume(value));
         });
-    }
-
-    pub fn clear_sound_override(&self, sound: SoundType) {
-        self.settings.update(|settings| {
-            settings.sound_overrides.shift_remove(sound.as_str());
-        });
-    }
-
-    pub fn clear_all_sound_overrides(&self) {
-        self.settings.update(|settings| settings.sound_overrides.clear());
     }
 
     fn to_message(&self) -> preferences::SoundSettings {

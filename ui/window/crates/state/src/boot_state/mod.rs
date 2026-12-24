@@ -14,7 +14,7 @@ mod tests;
 mod viewport;
 
 pub use restore::boot_state_restore;
-pub use reveal::{after_boot_reveal, frame_composer, is_boot_reveal_held, register_frame_composer, release_boot_reveal, FrameComposer};
+pub use reveal::{after_boot_reveal, frame_composer, register_frame_composer, release_boot_reveal, FrameComposer};
 pub use viewport::{channel_viewport, take_restored_scroll, ChannelViewport, RestoredScroll};
 
 use crate::member::member_sidebar::{BootStateMemberList, MemberListRow};

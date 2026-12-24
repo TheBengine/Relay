@@ -1,20 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/messaging/state/MessageQueueStateMachine.ts
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum MessageQueueSendExecutionDecision {
-    SimulateFailure,
-    RequestNetwork,
-}
-
-pub fn resolve_message_queue_send_execution_decision(force_failure: bool) -> MessageQueueSendExecutionDecision {
-    if force_failure {
-        MessageQueueSendExecutionDecision::SimulateFailure
-    } else {
-        MessageQueueSendExecutionDecision::RequestNetwork
-    }
-}
-
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct MessageLocalSendRateLimitState {
     pub window_started_at: Option<f64>,

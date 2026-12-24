@@ -2,9 +2,9 @@
 
 //! P8: emoji, sticker, GIF and media pickers.
 
-pub mod channel;
+mod channel;
 pub mod expressions;
-pub mod menus;
+mod menus;
 mod slots;
 
 pub use slots::register;

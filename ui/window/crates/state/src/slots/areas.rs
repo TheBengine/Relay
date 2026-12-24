@@ -3,7 +3,6 @@
 
 use crate::emoji::emoji_types::FlatEmoji;
 use crate::expressions::guild_sticker::GuildSticker;
-use crate::guild::guild_commands::GuildBan;
 use crate::messaging::composer_key::ComposerKey;
 use crate::user::account_gates::AccountGateResult;
 use crate::{Channel, Guild, GuildMember, Message, User};
@@ -76,8 +75,6 @@ crate::slots! {
     pub CHANGE_GROUP_NICKNAME((Id, Id));
     /// `MuteDMMenuItem`
     pub MUTE_DM_MENU_ITEM(MenuFor<Rc<Channel>>) -> Node;
-    /// Asks first.
-    pub LEAVE_GROUP(Id);
     /// Asks whether to close this direct conversation, with the name it is called by.
     pub CLOSE_DM((Id, Str));
     /// Above the first message with a person, in a group, and in the notes to oneself.
@@ -282,8 +279,6 @@ crate::slots! {
     pub UNBLOCK_USER(Id);
     /// `openReportUserProfileModal` and `openReportGuildModal`; of a message: `REPORT_MESSAGE`.
     pub OPEN_REPORT(ReportAbout);
-    /// `BanDetailsModal`, with what lifts the ban if this person may.
-    pub BAN_DETAILS((Rc<GuildBan>, Option<Callback<()>>));
 
     /// What others see of me, beside the fields that change it.
     pub PROFILE_PREVIEW(ProfilePreview) -> Node;
@@ -432,8 +427,6 @@ crate::slots! {
     pub RELAY_GUILD_SETTINGS_TAB((&'static str, Id)) -> Node;
     /// A dialog that the core drives, by kind: `join`, `invite`, `host_setup`, `handover`, `relay_account`, `sign_in`...
     pub OPEN_RELAY_FLOW((&'static str, serde_json::Map<String, serde_json::Value>));
-    /// Compare security codes with one person.
-    pub OPEN_RELAY_VERIFY(RelayVerify);
     /// Named whisper groups, with this person's choices first.
     pub OPEN_RELAY_SQUADS(Option<Id>);
     /// "Set up your sound", before the first call; told when it is over, also when it was skipped.
@@ -635,7 +628,6 @@ pub struct ProfilePreview {
     pub badges: Option<Vec<ProfileBadgeResponse>>,
 }
 
-
 /// A context menu about something; `on_close` closes it.
 #[derive(Clone)]
 pub struct MenuFor<T> {
@@ -827,12 +819,6 @@ pub struct RelayGuildNotice {
 #[derive(Clone)]
 pub struct RelayRow {
     pub item: view::Callback<(view::Callback<()>, Node), Node>,
-}
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub struct RelayVerify {
-    pub user: Id,
-    /// Which community, when the person is in several.
-    pub guild: Option<Id>,
 }
 /// Where a link or a mention in a message leads.
 #[derive(Clone, PartialEq)]

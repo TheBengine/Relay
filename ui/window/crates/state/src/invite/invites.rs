@@ -131,9 +131,6 @@ impl InvitesStore {
         slot.filter(|slot| !slot.data.as_ref().is_some_and(|invite| expired(invite, now)))
     }
 
-    pub fn is_preview_only(&self, code: &str) -> bool {
-        !self.invite_slots.contains(&Str::from(code.to_owned())) && self.has_preview(code)
-    }
     fn has_preview(&self, code: &str) -> bool {
         self.previews.with(|previews| previews.contains_key(code))
     }
@@ -206,14 +203,6 @@ impl InvitesStore {
             self.guild_invite_cache.clear();
             self.guild_fetch_status.clear();
         });
-    }
-
-    /// When the account is there again, what failed in between may be asked for once more.
-    pub fn drop_failed_invite_slots(&self) {
-        let failed: Vec<Str> = self
-            .invite_slots
-            .with_all(|slots| slots.iter().filter(|(_, slot)| slot.error.is_some()).map(|(code, _)| code.clone()).collect());
-        rx::batch(|| failed.iter().for_each(|code| drop(self.invite_slots.remove(code))));
     }
 
     pub async fn fetch_invite(&'static self, code: &str) -> Result<Rc<Invite>, Error> {

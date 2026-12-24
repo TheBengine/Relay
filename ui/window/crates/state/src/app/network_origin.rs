@@ -137,7 +137,6 @@ pub fn absolute_http_url(value: &str) -> Option<Str> {
 }
 
 pub const OFFICIAL_INSTANCE_DISPLAY_HOST: &str = "fluxer.com";
-pub const OFFICIAL_HOSTED_MEDIA_BASE_URL: &str = "https://fluxer.app/static/img";
 pub const OFFICIAL_WEB_APP_HOSTS: &[&str] = &["web.fluxer.app", "web.canary.fluxer.app", "fluxer.com", "canary.fluxer.com"];
 pub const OFFICIAL_TRUSTED_DOMAINS: &[&str] = &[
     "fluxer.app",

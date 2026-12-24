@@ -40,13 +40,9 @@ use view::prelude::*;
 pub use blocked_message_groups::{BlockedMessageGroups, CollapsedVariant};
 pub use channel_divider::ChannelDivider;
 pub use channel_message::{ChannelMessage, MessageBehaviorOverrides};
-pub use message_group::{MessageGroup, MessageGroupRenderWrapper};
+pub use message_group::MessageGroup;
 pub use message_grouping_utils::*;
 pub use message_view_context::*;
-pub use role_icon::RoleIcon;
-pub use system_message::{SystemMessage, SystemMessageUsername};
-pub use timestamp_with_tooltip::TimestampWithTooltip;
-pub use unread_divider_slot::UnreadDividerSlot;
 
 pub fn register() {
     state::slots::MESSAGE_PREVIEW.fill(message_preview);

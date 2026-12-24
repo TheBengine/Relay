@@ -148,10 +148,6 @@ pub fn get_self_assignable_role_ids(guild: &Guild) -> HashSet<Id> {
     guild.self_assignable_role_sections.iter().flat_map(|section| section.roles.iter().map(|role| role.id)).collect()
 }
 
-pub fn is_role_self_assignable(guild: &Guild, role_id: Id) -> bool {
-    self_assignable_roles_offered(guild) && get_self_assignable_role_ids(guild).contains(&role_id)
-}
-
 pub fn get_visible_self_assignable_role_sections(guild: &Guild, member_role_ids: &[Id]) -> Vec<AvailableSelfAssignableRoleSection> {
     let context = get_self_assignable_role_context(guild);
     let mut sections = get_available_self_assignable_role_sections(guild);

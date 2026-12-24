@@ -6,18 +6,6 @@
 pub struct NativePermissionStore {}
 
 impl NativePermissionStore {
-    pub fn is_desktop(&self) -> bool {
-        false
-    }
-
-    pub fn is_mac_os(&self) -> bool {
-        let agent = view::dom::window().navigator().user_agent().unwrap_or_default();
-        agent.contains("Mac OS X") && !agent.contains("like Mac OS X")
-    }
-
-    pub fn is_linux_wayland_desktop(&self) -> bool {
-        false
-    }
 }
 
 rx::store!(pub fn native_permission() -> NativePermissionStore = NativePermissionStore::default(););

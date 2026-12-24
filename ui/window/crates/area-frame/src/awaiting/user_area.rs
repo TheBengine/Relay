@@ -9,7 +9,7 @@ use state::slots::{VoiceCommand, VOICE_COMMAND, VOICE_CONNECTION};
 use state::voice::voice_session_restore::voice_session_restore;
 use state::User;
 use std::rc::Rc;
-use ui::commands::{context_menu_commands, modal_commands};
+use ui::commands::context_menu_commands;
 use ui::keybind_hint::KeyCombo;
 use ui::state::context_menu::ContextMenuConfig;
 use ui_base::theme::windows_font;
@@ -131,10 +131,6 @@ pub fn open_person_context_menu(event: &web::MouseEvent, user: Id, guild: Option
     ui::commands::context_menu_commands::open_for_element(&target, menu, point, Default::default());
     true
 }
-/// features/ui/state/Modal.ts `hasModalOpen`
-pub fn has_modal_open() -> bool {
-    ui::commands::modal_commands::has_modal_open()
-}
 /// features/ui/state/Popout.ts `getPopouts().length > 0`
 pub fn has_popouts_open() -> bool {
     !ui_base::state::popouts().in_document(&dom::document()).is_empty()
@@ -159,15 +155,6 @@ pub fn focus_composer(enter_keyboard_mode: bool) {
 }
 
 // ---- dialogs ----
-
-/// features/ui/commands/ModalCommands.ts `push(modal(...))`
-pub fn push_modal(render: impl Fn() -> Node + 'static) {
-    modal_commands::push(modal_commands::modal(render));
-}
-/// features/ui/commands/ModalCommands.ts `pushToPortalHost`
-pub fn push_modal_to_portal_host(render: impl Fn() -> Node + 'static, portal_host: &HtmlElement) {
-    modal_commands::push_to_portal_host(modal_commands::modal(render), portal_host.clone());
-}
 
 // ---- the bars ----
 
@@ -287,14 +274,3 @@ pub fn dm_display_name(channel: &state::Channel) -> Str {
 
 // ---- forms ----
 
-/// What `useFormSubmit` needs of react-hook-form's `UseFormReturn` (features/app/hooks/useForm.ts).
-pub trait SubmittedForm<T>: Copy + 'static {
-    /// `clearErrors` for each field whose error has the type `server`.
-    fn clear_server_errors(self);
-    /// `handleSubmit` up to the call: the values when they are valid; counts as submitting from here on.
-    fn begin(self) -> Option<T>;
-    fn end(self);
-    fn is_submitting(self) -> bool;
-    /// lib/forms `handleError`: shows the server's errors at their fields; `path_map` renames them.
-    fn handle_error(self, error: &host::http::Error, default_error_field: &'static str, path_map: &[(&'static str, &'static str)]);
-}

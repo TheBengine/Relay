@@ -3,7 +3,7 @@
 
 use crate::user::custom_status::{from_gateway_custom_status, CustomStatus};
 use crate::user::user_settings::normalize_status;
-use crate::{channels, guild_members, guilds, relationships, transient_presence, users};
+use crate::{channels, guilds, relationships, transient_presence, users};
 use base::constants::status_constants::status_types;
 use base::constants::user_constants::relationship_types;
 use base::wire;
@@ -80,13 +80,6 @@ fn current_user_id() -> Option<Id> {
     rx::untracked(|| users().current_user_id())
 }
 
-fn emit_presence_change_soon(user_id: Id) {
-    #[cfg(target_arch = "wasm32")]
-    view::queue_microtask(move || crate::user::custom_status_emitter::custom_status_emitter().emit_presence_change(user_id));
-    #[cfg(not(target_arch = "wasm32"))]
-    let _ = user_id;
-}
-
 impl PresenceStore {
     /// Changes with every change of anybody's presence.
     pub fn presence_version(&self) -> u32 {
@@ -142,13 +135,6 @@ impl PresenceStore {
 
     pub fn get_custom_status(&self, user_id: Id) -> Option<CustomStatus> {
         self.custom_statuses.get(&user_id).flatten()
-    }
-
-    /// How many of a community are online, the own account among them.
-    pub fn get_presence_count(&self, guild_id: Id) -> usize {
-        let own = users().current_user_id().is_some_and(|own| guild_members().get_member(guild_id, own).is_some());
-        let own = own && !is_offline_status(&local::status());
-        usize::from(own) + self.remote_presence_counts_by_guild.get(&guild_id).unwrap_or(0)
     }
 
     /// Calls `listener` at once and with every news of this person.
@@ -268,7 +254,6 @@ impl PresenceStore {
         self.clear_all_presence_state();
         for user_id in previous {
             self.notify_status_listeners(user_id, &OFFLINE, false);
-            emit_presence_change_soon(user_id);
         }
     }
 
@@ -314,7 +299,6 @@ impl PresenceStore {
         }
         self.custom_statuses.insert(user_id, custom_status);
         self.update_status_from_presence(user_id, &presence);
-        emit_presence_change_soon(user_id);
     }
 
     pub fn handle_guild_create(&self, guild: &wire::GuildReady) {
@@ -395,7 +379,6 @@ impl PresenceStore {
             }
             self.update_status_from_presence(user_id, &updated);
             self.bump_presence_version();
-            emit_presence_change_soon(user_id);
         });
     }
 
@@ -425,7 +408,6 @@ impl PresenceStore {
             self.custom_statuses.insert(user_id, custom_status);
             self.bump_presence_version();
         });
-        emit_presence_change_soon(user_id);
     }
 
     /// Whom the server tells about without a community: friends, who asked to be one, and people of group conversations.

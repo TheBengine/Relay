@@ -268,11 +268,6 @@ impl ReadStatesStore {
         self.unread_state(channel_id).is_some()
     }
 
-    pub fn get_private_channel_unread_count(&self, channel_id: Id) -> u32 {
-        self.private_channel_version.get();
-        self.unread_state(channel_id).map_or(0, |state| state.unread_count())
-    }
-
     pub fn get_private_channel_mention_count(&self, channel_id: Id) -> u32 {
         self.private_channel_version.get();
         self.mentioned_state(channel_id).map_or(0, |state| state.mention_count())
@@ -310,11 +305,6 @@ impl ReadStatesStore {
 
     pub fn get_channel_ids(&self) -> Vec<Id> {
         self.states.borrow().keys().copied().collect()
-    }
-
-    pub fn capture_mention_counts(&self) -> IndexMap<Id, u32> {
-        let states = self.states.borrow();
-        states.iter().filter(|(_, state)| state.mention_count() > 0).map(|(id, state)| (*id, state.mention_count())).collect()
     }
 
     pub fn clear_sticky_unread(&self, channel_id: Id) {

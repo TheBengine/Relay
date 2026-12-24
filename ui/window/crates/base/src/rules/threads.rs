@@ -199,12 +199,3 @@ pub fn can_list_archived(actor: &Actor, private: bool) -> Allowed {
     needs(actor.is_owner || may.has(Permissions::READ_MESSAGE_HISTORY), MISSING_PERMISSIONS)?;
     needs(!private || is_moderator(actor), MISSING_PERMISSIONS)
 }
-
-/// `publicThreadTypeFor`
-pub fn public_kind(parent: u32) -> u32 {
-    if parent == GUILD_ANNOUNCEMENT {
-        ANNOUNCEMENT_THREAD
-    } else {
-        PUBLIC_THREAD
-    }
-}

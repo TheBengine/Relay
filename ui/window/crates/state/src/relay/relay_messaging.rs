@@ -178,11 +178,6 @@ impl RelayMessaging {
         self.choose("messaging.allowPlain", guild);
     }
 
-    /// Takes the acceptance back.
-    pub fn keep_encrypted(&'static self, guild: Id) {
-        self.choose("messaging.keepEncrypted", guild);
-    }
-
     pub fn busy(&self) -> bool {
         self.busy.get()
     }

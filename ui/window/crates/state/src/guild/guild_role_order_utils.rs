@@ -11,12 +11,6 @@ pub struct RolePositionPayloadItem {
     pub position: usize,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize)]
-pub struct RoleHoistPositionPayloadItem {
-    pub id: Id,
-    pub hoist_position: usize,
-}
-
 fn normalised(guild_id: Id, ordered_role_ids: &[Id]) -> IndexSet<Id> {
     ordered_role_ids.iter().copied().filter(|id| *id != guild_id).collect()
 }
@@ -33,12 +27,6 @@ pub fn create_role_order_payload(guild_id: Id, ordered_role_ids: &[Id]) -> Vec<R
     let ids = normalised(guild_id, ordered_role_ids);
     let count = ids.len();
     ids.into_iter().enumerate().map(|(index, id)| RolePositionPayloadItem { id, position: count - index }).collect()
-}
-
-pub fn create_role_hoist_order_payload(guild_id: Id, ordered_role_ids: &[Id]) -> Vec<RoleHoistPositionPayloadItem> {
-    let ids = normalised(guild_id, ordered_role_ids);
-    let count = ids.len();
-    ids.into_iter().enumerate().map(|(index, id)| RoleHoistPositionPayloadItem { id, hoist_position: count - index }).collect()
 }
 
 #[cfg(test)]

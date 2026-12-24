@@ -184,18 +184,9 @@ pub fn find_invites(links: &[LinkRef]) -> Vec<Str> {
 pub fn find_invite(content: &str) -> Option<Str> {
     find_code(content, &invite_link_bases())
 }
-pub fn find_invite_url(url: &str) -> Option<Str> {
-    code_at_start(url, &invite_link_bases()).map(|code| code.to_string().into())
-}
-pub fn find_spoilered_invites(links: &[LinkRef]) -> Vec<CodeLinkMatch> {
-    find_spoilered_code_matches(links, &invite_link_bases())
-}
 
 pub fn find_themes(links: &[LinkRef]) -> Vec<Str> {
     find_codes(links, &theme_link_bases())
-}
-pub fn find_theme_url(url: &str) -> Option<Str> {
-    code_at_start(url, &theme_link_bases()).map(|code| code.to_string().into())
 }
 pub fn find_spoilered_themes(links: &[LinkRef]) -> Vec<CodeLinkMatch> {
     find_spoilered_code_matches(links, &theme_link_bases())

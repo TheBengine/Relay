@@ -38,11 +38,6 @@ impl SettingsSidebar {
         self.dismissed_owner_id.set(None);
         self.use_override.set(default_on);
     }
-    pub fn update_override(&self, owner: &str, content: Node) {
-        if !self.is_of_another(Some(owner)) {
-            self.override_content.set(content);
-        }
-    }
     pub fn clear_override(&self, owner: Option<&str>) {
         if self.is_of_another(owner) {
             return;

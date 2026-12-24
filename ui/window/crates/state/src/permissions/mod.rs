@@ -2,7 +2,6 @@
 
 pub mod media_permission;
 pub mod native_permission;
-pub mod native_permissions;
 pub mod permission;
 pub mod permission_label_descriptors;
 pub mod permission_layout;

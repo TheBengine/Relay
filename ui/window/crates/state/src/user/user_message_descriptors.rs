@@ -160,19 +160,3 @@ texts! {
     stream_preview_descriptor "Stream preview"
     operators_members_see_you_descriptor "People in #operators can see that you're in it."
 }
-
-pub fn launch_at_login_descriptor(product_name: &str) -> Str {
-    tr!("Launch {productName} at login", productName = product_name)
-}
-
-pub fn restart_descriptor(product_name: &str) -> Str {
-    tr!("Restart {productName}?", productName = product_name)
-}
-
-pub fn more_badges_descriptor(count: usize) -> Str {
-    tr!("+{count}", count = count)
-}
-
-pub fn show_all_badges_count_descriptor(count: usize) -> Str {
-    tr!("{count, plural, one {+# more badge, show all} other {+# more badges, show all}}", count = count)
-}

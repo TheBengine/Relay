@@ -13,7 +13,7 @@ use super::modals::{FlowModal, GroupInvitationsModal, SoundSetupModal, SquadsMod
 use super::state::account_entry::AccountIntent;
 use super::state::flow_types::{FlowKind, Params};
 use base::Id;
-use state::slots::{self, RelayVerify};
+use state::slots::self;
 use std::future::Future;
 use std::pin::Pin;
 use std::rc::Rc;
@@ -68,11 +68,7 @@ pub fn open_encryption() {
     slots::OPEN_USER_SETTINGS.call(Some("relay_encryption"));
 }
 
-/// Compare security codes with one person.
-pub fn open_verify(asked: RelayVerify) {
-    modal_commands::push(move || jsx! { <VerifySecurityCodeModal userId={asked.user} guildId={asked.guild} /> });
-}
-/// The same for one device of theirs.
+/// Compare security codes with one device of a person.
 pub fn open_verify_device(user: Id, device: Str) {
     modal_commands::push(move || jsx! { <VerifySecurityCodeModal userId={user} deviceId={device.clone()} /> });
 }

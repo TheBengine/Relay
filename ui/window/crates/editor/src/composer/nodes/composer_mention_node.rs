@@ -92,6 +92,3 @@ pub fn create_composer_mention_node(
     let presentation = presentation::NONE;
     Key::create(ComposerMentionNode { token, mention_type, mention_id, wire, presentation }, crate::core::node::Body::Leaf)
 }
-pub fn is_composer_mention_node(node: Key) -> bool {
-    node.is::<ComposerMentionNode>()
-}

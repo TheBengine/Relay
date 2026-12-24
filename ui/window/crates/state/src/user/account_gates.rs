@@ -6,7 +6,7 @@ mod account_tier_rules;
 use crate::{runtime_config, User};
 pub use account_tier_rules::{evaluate_tier_gate, resolve_verification_need, TierGateInput};
 use base::constants::account_config_constants::guild_join_gates;
-use base::constants::account_tier_constants::{account_tiers, account_verification_needs};
+use base::constants::account_tier_constants::account_tiers;
 use base::Str;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -45,9 +45,4 @@ pub fn can_perform(user: Option<&User>, action: &'static str, is_guild_owner: bo
         None => resolve_verification_need(&tier, &identity_mode, has_email).map(Str::Static),
     };
     AccountGateResult { allowed: true, action, tier, need, error_code: None }
-}
-
-pub fn needs_email_confirmation(user: Option<&User>) -> bool {
-    let need = user.and_then(User::verification_need);
-    runtime_config().emails_enabled() && need.is_some_and(|need| need == account_verification_needs::CONFIRM_EMAIL)
 }

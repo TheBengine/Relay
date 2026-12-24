@@ -12,7 +12,6 @@ const fn size(width: f64, height: f64) -> MediaDimensions {
 /// Also of a mosaic of several.
 pub const ATTACHMENT_DIMENSIONS: MediaDimensions = size(550.0, 350.0);
 pub const EMBED_DIMENSIONS: MediaDimensions = size(400.0, 300.0);
-pub const EMBED_TALL_DIMENSIONS: MediaDimensions = size(400.0, 450.0);
 const MIN_USEFUL_MEDIA_SIZE: f64 = 40.0;
 
 pub fn is_useful_visual_media_size(natural: MediaDimensions, bounds: MediaDimensions) -> bool {

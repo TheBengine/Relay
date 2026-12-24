@@ -3,10 +3,8 @@
 
 //! Whether this page may use the microphone and the camera, as the browser says. The part for macOS that asks
 //! Electron (`MacPermissions`) is left out.
-
-use crate::slots::{MediaDevices, REFRESH_MEDIA_DEVICES};
 use host::log::Logger;
-use rx::{Disposer, Obs};
+use rx::Obs;
 use wasm_bindgen::prelude::*;
 
 static LOGGER: Logger = Logger::new("MediaPermission");
@@ -61,12 +59,6 @@ impl Device {
             self.state.set(Some(state));
         });
     }
-    /// Allowed now; answers whether it was not before.
-    fn grant(&self) -> bool {
-        let new = self.explicitly_denied.get_untracked() || self.state.get_untracked() != Some(PermissionState::Granted);
-        self.set(PermissionState::Granted);
-        new
-    }
 }
 
 #[derive(Default)]
@@ -78,85 +70,8 @@ pub struct MediaPermissionStore {
 }
 
 impl MediaPermissionStore {
-    pub fn mark_microphone_explicitly_denied(&self) {
-        self.microphone.set(PermissionState::Denied);
-        LOGGER.debug("Marked microphone as explicitly denied");
-    }
-
-    pub fn mark_camera_explicitly_denied(&self) {
-        self.camera.set(PermissionState::Denied);
-        LOGGER.debug("Marked camera as explicitly denied");
-    }
-
-    pub fn mark_screen_recording_explicitly_denied(&self) {
-        self.screen_recording.set(PermissionState::Denied);
-        LOGGER.debug("Marked screen recording as explicitly denied");
-    }
-
-    /// `refresh_devices` is true in the source when not given.
-    pub fn update_microphone_permission_granted(&self, refresh_devices: bool) {
-        let new = self.microphone.grant();
-        LOGGER.debug("Updated microphone permission to granted");
-        if new && refresh_devices {
-            REFRESH_MEDIA_DEVICES.call(MediaDevices::Audio);
-        }
-    }
-
-    pub fn update_camera_permission_granted(&self, refresh_devices: bool) {
-        let new = self.camera.grant();
-        LOGGER.debug("Updated camera permission to granted");
-        if new && refresh_devices {
-            REFRESH_MEDIA_DEVICES.call(MediaDevices::Video);
-        }
-    }
-
-    pub fn update_screen_recording_permission_granted(&self) {
-        self.screen_recording.grant();
-        LOGGER.debug("Updated screen recording permission to granted");
-    }
-
     pub fn is_initialized(&self) -> bool {
         self.initialized.get()
-    }
-
-    pub fn is_microphone_explicitly_denied(&self) -> bool {
-        self.microphone.explicitly_denied.get()
-    }
-
-    /// `cameraExplicitlyDenied`
-    pub fn camera_explicitly_denied(&self) -> bool {
-        self.camera.explicitly_denied.get()
-    }
-
-    pub fn is_screen_recording_explicitly_denied(&self) -> bool {
-        self.screen_recording.explicitly_denied.get()
-    }
-
-    pub fn is_microphone_granted(&self) -> bool {
-        self.microphone.state.get() == Some(PermissionState::Granted)
-    }
-
-    pub fn is_camera_granted(&self) -> bool {
-        self.camera.state.get() == Some(PermissionState::Granted)
-    }
-
-    pub fn get_microphone_permission_state(&self) -> Option<PermissionState> {
-        self.microphone.state.get()
-    }
-
-    pub fn get_camera_permission_state(&self) -> Option<PermissionState> {
-        self.camera.state.get()
-    }
-
-    /// Calls at once and after every change, until the answer is dropped.
-    pub fn add_change_listener(&'static self, callback: impl Fn() + 'static) -> Disposer {
-        rx::autorun(move || {
-            self.initialized.get();
-            for device in [&self.microphone, &self.camera, &self.screen_recording] {
-                device.state.get();
-            }
-            rx::untracked(&callback);
-        })
     }
 
     async fn initialize(&'static self) {

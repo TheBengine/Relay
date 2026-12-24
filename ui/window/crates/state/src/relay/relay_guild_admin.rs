@@ -69,11 +69,6 @@ pub fn relay_is_builtin_role(position: i64, is_everyone: bool) -> bool {
     !is_everyone && matches!(position, 1001 | 1002)
 }
 
-/// Community settings with nothing behind them in Relay.
-pub fn relay_hides_guild_tab(tab: &str) -> bool {
-    tab == "moderation"
-}
-
 /// Copies an invitation made here. The page only knows its handle; the link never enters the page.
 pub async fn relay_copy_invite(handle: &str) -> bool {
     !handle.is_empty() && relay::invoke::<Value>("guild_admin.copyInvite", &json!({"handle": handle})).await.is_ok()

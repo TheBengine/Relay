@@ -7,7 +7,7 @@
 
 use super::account_identity_features as identity;
 use super::discovery_features::{discovery_enabled_of, is_discovery_available};
-use super::instance_snapshot_store::{instance_snapshot_store, snapshot_of_own_server, runtime_instance_key, InstanceSnapshotResolution};
+use super::instance_snapshot_store::{instance_snapshot_store, snapshot_of_own_server, runtime_instance_key};
 use super::network_origin::{is_official_instance_host, normalize_instance_endpoint, Address, InstanceEndpointKind, OFFICIAL_INSTANCE_DISPLAY_HOST};
 pub use super::runtime_config_snapshot::RuntimeConfigSnapshot;
 use super::runtime_config_snapshot::{
@@ -110,11 +110,6 @@ impl RuntimeConfigStore {
         self.active.get().unwrap_or_else(|| BEFORE_THE_ANSWER.with(Rc::clone))
     }
 
-    /// The API as it is really asked; only Fluxer's desktop app has another one than `api_endpoint`.
-    pub fn transport_api_endpoint(&self) -> Str {
-        self.api_endpoint()
-    }
-
     pub fn upload_relay_endpoint(&self) -> Option<Str> {
         self.read(|snapshot| snapshot.upload_relay_endpoint.clone())
     }
@@ -191,12 +186,6 @@ impl RuntimeConfigStore {
     pub async fn load(&self) -> Result<(), Str> {
         let document = host::instance::resolve().await?;
         self.apply_snapshot(snapshot_of_own_server(&document)?)
-    }
-
-    pub async fn resolve_endpoint(&self, input: &str) -> Result<InstanceSnapshotResolution, Str> {
-        let resolution = instance_snapshot_store().resolve(input).await?;
-        assert_code_version(resolution.snapshot.api_code_version)?;
-        Ok(resolution)
     }
 
     pub async fn refresh_discovery(&self) -> Result<(), Str> {
@@ -365,9 +354,6 @@ impl RuntimeConfigStore {
     /// `relay.example/invite`
     pub fn invite_url_base(&self) -> Str {
         url_base(&self.invite_endpoint())
-    }
-    pub fn gift_url_base(&self) -> Str {
-        url_base(&self.gift_endpoint())
     }
     /// Only Fluxer's own service has moved.
     pub fn moved_web_app_hosts(&self) -> Vec<Str> {

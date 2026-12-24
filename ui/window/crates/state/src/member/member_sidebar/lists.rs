@@ -8,9 +8,7 @@ use super::range_utils::{is_index_in_member_list_ranges, normalize_member_list_r
 use super::rows::{are_member_identities_equal, BootStateMemberList, MemberListMember, MemberListRow};
 use super::updates::SyncOp;
 use super::{MemberSidebarStore, LOGGER};
-use crate::member::guild_members::later::soon;
 use crate::user::custom_status::{from_gateway_custom_status, CustomStatus};
-use crate::user::custom_status_emitter::custom_status_emitter;
 use crate::{guild_members, guilds};
 use base::constants::status_constants::status_types;
 use base::{Id, Str};
@@ -135,7 +133,6 @@ struct Collected {
     mobile_user_ids: FxHashSet<Id>,
     custom_statuses: FxHashMap<Id, Option<CustomStatus>>,
     known_custom_statuses: Rc<FxHashMap<Id, Option<CustomStatus>>>,
-    changed_custom_statuses: Vec<Id>,
     duplicates: FxHashSet<Id>,
 }
 
@@ -143,9 +140,6 @@ impl Collected {
     fn record_custom_status(&mut self, user_id: Id, custom_status: Option<CustomStatus>) {
         self.custom_statuses.insert(user_id, custom_status.clone());
         if self.known_custom_statuses.get(&user_id) != Some(&custom_status) {
-            if !self.changed_custom_statuses.contains(&user_id) {
-                self.changed_custom_statuses.push(user_id);
-            }
             Rc::make_mut(&mut self.known_custom_statuses).insert(user_id, custom_status);
         }
     }
@@ -267,15 +261,6 @@ impl MemberSidebarStore {
                 "Duplicate member rows received in list update of {guild_id}, {storage_key}: {:?}",
                 collected.duplicates.iter().take(25).collect::<Vec<_>>()
             ));
-        }
-        let changed = collected.changed_custom_statuses;
-        if !changed.is_empty() {
-            let storage_key = storage_key.clone();
-            soon(move || {
-                for user_id in changed {
-                    custom_status_emitter().emit_member_list_change(guild_id, &storage_key, user_id);
-                }
-            });
         }
     }
 

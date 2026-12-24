@@ -31,25 +31,6 @@ pub fn use_inert_background(container: impl Into<ElementRef>, inert: bool) {
     });
 }
 
-fn is_root_fullscreen() -> bool {
-    let document = dom::document();
-    let fullscreen = document.fullscreen_element();
-    fullscreen.is_some() && fullscreen == document.document_element()
-}
-
-/// The whole window fills the screen, not just a picture in it.
-pub fn use_is_root_document_fullscreen() -> bool {
-    let is_fullscreen = use_state(is_root_fullscreen);
-    use_effect((), move || {
-        let changed = Listener::new(&dom::document(), "fullscreenchange", move |_: Event| {
-            is_fullscreen.set(is_root_fullscreen());
-        });
-        is_fullscreen.set(is_root_fullscreen());
-        changed
-    });
-    is_fullscreen.get()
-}
-
 pub fn read_hash_param(hash: &str, name: &str) -> Option<String> {
     hash.strip_prefix('#')?.strip_prefix(name)?.strip_prefix('=').map(str::to_owned)
 }
@@ -60,4 +41,17 @@ pub fn use_hash_param(name: &'static str) -> Option<String> {
     let value = use_state(read);
     use_effect(name, move || Listener::new(&dom::window(), "hashchange", move |_: Event| value.set(read())));
     value.get()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::read_hash_param;
+
+    #[test]
+    fn reads_only_its_own() {
+        assert_eq!(read_hash_param("#token=a=b", "token").as_deref(), Some("a=b"));
+        assert_eq!(read_hash_param("#token=", "token").as_deref(), Some(""));
+        assert_eq!(read_hash_param("#tokens=1", "token"), None);
+        assert_eq!(read_hash_param("", "token"), None);
+    }
 }

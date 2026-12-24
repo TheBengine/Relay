@@ -35,22 +35,6 @@ impl SelfAssignableRoleEditorStore {
     pub fn get_draft(&self, guild_id: Id) -> Option<Rc<SelfAssignableRoleDraft>> {
         self.drafts.borrow().get(&guild_id).cloned()
     }
-
-    pub fn keep_draft(&self, guild_id: Id, draft: Rc<SelfAssignableRoleDraft>) {
-        self.drafts.borrow_mut().insert(guild_id, draft);
-    }
-
-    pub fn discard_draft(&self, guild_id: Id) {
-        self.drafts.borrow_mut().remove(&guild_id);
-    }
-
-    pub fn request_open(&self, guild_id: Id) {
-        self.open_requests.insert(guild_id);
-    }
-
-    pub fn take_open_request(&self, guild_id: Id) -> bool {
-        self.open_requests.remove(&guild_id)
-    }
 }
 
 rx::store!(pub fn self_assignable_role_editor() -> SelfAssignableRoleEditorStore = SelfAssignableRoleEditorStore::default(););

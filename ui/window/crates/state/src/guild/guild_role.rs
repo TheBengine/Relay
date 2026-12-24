@@ -56,10 +56,6 @@ impl GuildRole {
         }
     }
 
-    pub fn effective_hoist_position(&self) -> i32 {
-        self.hoist_position.unwrap_or(self.position)
-    }
-
     pub fn is_everyone(&self) -> bool {
         self.id == self.guild_id
     }

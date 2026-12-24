@@ -5,7 +5,7 @@
 
 use super::frame;
 use super::mix::{with_unit, Mix};
-use super::transition::{Ease, Kind, Parts, Transition};
+use super::transition::{Ease, Parts, Transition};
 use super::{css, Target, Val};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -129,7 +129,7 @@ fn thousandth(value: f64) -> f64 {
 fn timing(how: &Transition) -> (Curve, f64, f64) {
     let parts = &how.0;
     let delay = parts.delay * 1000.0;
-    if parts.kind == Some(Kind::Spring) || parts.stiffness.is_some() || parts.damping.is_some() {
+    if parts.is_spring || parts.stiffness.is_some() || parts.damping.is_some() {
         let spring = Spring::new(parts);
         let duration = (spring.settles * 1000.0).round();
         return (Curve::Spring(spring), delay, duration);

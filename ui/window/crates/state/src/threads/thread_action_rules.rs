@@ -6,7 +6,7 @@ use crate::{channels, guild_members, guilds, permission, thread_guilds, thread_m
 use base::constants::api_error_codes::api_error_codes as codes;
 use base::constants::channel_constants::channel_types;
 use base::constants::thread_constants::TEXT_THREAD_PARENT_CHANNEL_TYPES;
-use base::perm::{thread_view, with_implicit_thread_bits};
+use base::perm::with_implicit_thread_bits;
 use base::{Id, Permissions};
 use host::session::session;
 use std::rc::Rc;
@@ -158,17 +158,6 @@ pub fn can_join_thread(ctx: ThreadActorContext) -> Verdict {
     need(!ctx.thread.locked || is_moderator(ctx.actor), codes::THREAD_LOCKED)
 }
 
-pub fn can_add_thread_member(ctx: ThreadActorContext, target_can_view_parent: bool, target_is_moderator: bool) -> Verdict {
-    may_talk(ctx.actor)?;
-    need(!ctx.thread.archived, codes::THREAD_ARCHIVED)?;
-    let moderator = is_moderator(ctx.actor);
-    need(!ctx.thread.locked || moderator, codes::THREAD_LOCKED)?;
-    need(thread_view(ctx.actor.permissions).has(Permissions::SEND_MESSAGES), codes::MISSING_PERMISSIONS)?;
-    let closed = ctx.thread.kind == channel_types::PRIVATE_THREAD && !ctx.thread.invitable;
-    need(!closed || moderator || target_is_moderator, codes::MISSING_PERMISSIONS)?;
-    need(target_can_view_parent, codes::MISSING_ACCESS)
-}
-
 pub fn can_remove_thread_member(ctx: ThreadActorContext) -> Verdict {
     may_talk(ctx.actor)?;
     need(!ctx.thread.archived, codes::THREAD_ARCHIVED)?;
@@ -179,11 +168,6 @@ pub fn can_remove_thread_member(ctx: ThreadActorContext) -> Verdict {
 pub fn can_leave(ctx: ThreadActorContext) -> Verdict {
     need(ctx.is_member, codes::UNKNOWN_THREAD_MEMBER)?;
     need(!ctx.thread.archived, codes::THREAD_ARCHIVED)
-}
-
-pub fn can_delete_thread(actor: ThreadActor) -> Verdict {
-    may_talk(actor)?;
-    need(is_moderator(actor), codes::MISSING_PERMISSIONS)
 }
 
 pub fn can_create_thread(actor: ThreadActor, kind: ThreadCreateKind) -> Verdict {
@@ -200,12 +184,6 @@ pub fn can_create_thread(actor: ThreadActor, kind: ThreadCreateKind) -> Verdict 
         ThreadCreateKind::Private => Permissions::CREATE_PRIVATE_THREADS,
     };
     need(may.has(asked), codes::MISSING_PERMISSIONS)
-}
-
-pub fn can_list_archived_threads(actor: ThreadActor, private_threads: bool) -> Verdict {
-    let may = with_implicit_thread_bits(actor.permissions);
-    need(actor.is_owner || may.has(Permissions::READ_MESSAGE_HISTORY), codes::MISSING_PERMISSIONS)?;
-    need(!private_threads || is_moderator(actor), codes::MISSING_PERMISSIONS)
 }
 
 // ---- the present user in a channel or thread ----
@@ -292,10 +270,6 @@ pub fn can_leave_thread_channel(thread: &Channel) -> bool {
 
 pub fn can_remove_thread_members(thread: &Channel) -> bool {
     allows(thread, can_remove_thread_member)
-}
-
-pub fn can_delete_thread_channel(thread: &Channel) -> bool {
-    allows(thread, |ctx| can_delete_thread(ctx.actor))
 }
 
 /// `SyncedPreferenceGuard.ts`: threads and forums are not told to clients that do not know them.

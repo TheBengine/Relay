@@ -48,9 +48,6 @@ macro_rules! settings {
             pub fn new(settings: AccessibilitySettings) -> Self {
                 Self { $($name: Obs::new(settings.$name),)* }
             }
-            pub fn snapshot(&self) -> AccessibilitySettings {
-                AccessibilitySettings { $($name: self.$name.get(),)* }
-            }
             /// Writes what the patch has.
             pub fn assign(&self, patch: AccessibilityPatch) {
                 $(if let Some(value) = patch.$name { self.$name.set(value); })*

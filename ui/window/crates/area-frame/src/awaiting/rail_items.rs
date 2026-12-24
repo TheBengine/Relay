@@ -53,10 +53,6 @@ pub fn guild_channels(guild: Id) -> Rc<[Rc<Channel>]> {
 pub fn is_viewable_channel(channel: &Channel) -> bool {
     GUILD_TEXT_BASED_CHANNEL_TYPES.contains(&channel.kind)
 }
-/// state: ThreadGuilds.isActive
-pub fn are_threads_active(guild: Option<Id>) -> bool {
-    state::thread_guilds().is_active(guild)
-}
 /// state: Permission.can(permission, channel)
 pub fn can_in_channel(asked: Permissions, channel: &Channel) -> bool {
     state::permission().can(asked, channel)
@@ -92,10 +88,6 @@ pub fn live_online_count(guild: Id) -> Option<u32> {
 pub fn is_folder_expanded(folder: i64) -> bool {
     guild_folder_expanded().is_expanded(folder)
 }
-/// state: GuildFolderExpanded.expandedFolderIds
-pub fn expanded_folder_ids() -> Vec<i64> {
-    guild_folder_expanded().expanded_folder_ids()
-}
 /// state: GuildFolderExpanded.toggleExpanded
 pub fn toggle_folder_expanded(folder: i64) {
     guild_folder_expanded().toggle_expanded(folder);
@@ -104,14 +96,6 @@ pub fn toggle_folder_expanded(folder: i64) {
 /// state: AvatarUtils.getGuildRailIconURL; empty without an icon.
 pub fn guild_rail_icon_url(guild: &Guild, animated: bool) -> Str {
     avatar_utils::get_guild_rail_icon_url(guild.id, guild.icon.as_deref(), animated)
-}
-/// state: AvatarUtils.getGuildBannerURL; empty without a banner.
-pub fn guild_banner_url(guild: &Guild, animated: bool) -> Str {
-    avatar_utils::get_guild_banner_url(guild.id, guild.banner.as_deref(), animated)
-}
-/// AssetImageGeometry.clampWideAssetAspectRatio: 16:9 to 32:9.
-pub fn clamp_wide_asset_aspect_ratio(aspect_ratio: f64) -> f64 {
-    aspect_ratio.clamp(16.0 / 9.0, 32.0 / 9.0)
 }
 
 // ---- unread ----
@@ -127,10 +111,6 @@ pub fn mention_count_for_guild(guild: Id) -> u32 {
 /// state: ReadStates.hasUnread
 pub fn has_unread(channel: Id) -> bool {
     state::read_states().has_unread(channel)
-}
-/// state: ReadStates.getUnreadCount
-pub fn unread_count(channel: Id) -> u32 {
-    state::read_states().get_unread_count(channel)
 }
 /// state: ReadStates.getMentionCount
 pub fn mention_count(channel: Id) -> u32 {
@@ -223,8 +203,6 @@ pub fn formatted_date_time(at: f64) -> Str {
 }
 // ---- messages ----
 
-pub use shared::use_channel_hover_preload::{ensure_members_for_cached_channel_messages, preload_latest_page};
-
 // ---- calls ----
 
 pub type VoiceStates = Rc<[Rc<VoiceState>]>;
@@ -257,10 +235,6 @@ pub fn sort_voice_participants(
 
 // ---- context menus ----
 
-/// ui: ContextMenu.contextMenu.target.target, followed while drawing
-pub fn context_menu_target() -> Option<web::HtmlElement> {
-    ui::state::context_menu::context_menu().current().and_then(|menu| menu.target)
-}
 /// ui: ContextMenuCommands.openFromEvent; `menu` gets what closes it
 pub fn open_context_menu_from_event(e: &MouseEvent, menu: impl Fn(Callback<()>) -> Node + 'static) {
     ui::commands::context_menu_commands::open_from_event(e, menu, Default::default());

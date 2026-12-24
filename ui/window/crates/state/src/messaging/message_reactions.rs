@@ -5,7 +5,6 @@ use super::counted_set_manager::{CountedEntry, CountedItem, CountedRecord, Count
 use crate::User;
 use base::wire::{Field, Reaction, ReactionEmoji};
 use base::{Id, Str};
-use rx::Disposer;
 use std::ops::Deref;
 use std::rc::Rc;
 
@@ -75,14 +74,6 @@ impl MessageReactionsStore {
 
     pub fn get_reactions(&self, message_id: Id, emoji: &ReactionEmoji) -> Rc<[Rc<User>]> {
         self.get_users(message_id, emoji)
-    }
-
-    pub fn get_reaction_version(&self, message_id: Id, emoji: &ReactionEmoji) -> u32 {
-        self.get_users_version(message_id, emoji)
-    }
-
-    pub fn subscribe_reaction(&'static self, message_id: Id, emoji: &ReactionEmoji, listener: impl Fn() + 'static) -> Disposer {
-        self.subscribe_item(message_id, emoji, listener)
     }
 }
 

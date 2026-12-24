@@ -67,12 +67,6 @@ impl<T> PickerRow<T> {
     pub fn is_header(&self) -> bool {
         matches!(self, Self::Header(_))
     }
-    pub fn items(&self) -> Option<&Same<[Rc<T>]>> {
-        match self {
-            Self::Header(_) => None,
-            Self::Items { items, .. } => Some(items),
-        }
-    }
 }
 
 pub struct PickerSection<T> {

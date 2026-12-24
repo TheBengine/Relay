@@ -92,13 +92,6 @@ fn range_in(node: &Node, first: Option<&(u32, u32)>, last: Option<&(u32, u32)>) 
     Some(range)
 }
 
-pub fn create_ranges_for_section(container: &Element, query: &str) -> Vec<Range> {
-    if !supported() || trim(query).is_empty() {
-        return Vec::new();
-    }
-    create_ranges_for_search_terms(&find_all_text_nodes(container), &[query])
-}
-
 pub fn set_highlight_ranges(ranges: Vec<Range>) {
     clear_highlights();
     if supported() && !ranges.is_empty() {

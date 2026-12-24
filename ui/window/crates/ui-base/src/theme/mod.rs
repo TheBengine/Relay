@@ -13,7 +13,6 @@ mod color_system_palette;
 mod css_tokenizer;
 mod holiday_class_utils;
 mod instance_brand_colors;
-mod message_layout_attributes;
 pub mod rem_from_px;
 mod script_font_loader;
 #[allow(clippy::module_inception)]
@@ -36,7 +35,6 @@ mod windows_font;
 pub use account_theme::{account_theme, AccountTheme, ThemeType};
 pub use holiday_class_utils::{active_holiday_slugs, milliseconds_until_next_local_midnight};
 pub use instance_brand_colors::{instance_brand_variables, INSTANCE_BRAND_VARIABLES};
-pub use message_layout_attributes::*;
 pub use rem_from_px::rem_from_px;
 pub use script_font_loader::{load_script_faces, note_locale, note_text};
 pub use theme::{theme, Theme};

@@ -29,14 +29,6 @@ impl GuildSettingsModalStore {
             self.active_handler.take();
         }
     }
-
-    /// Whether the settings of this community were open.
-    pub fn navigate_to_tab(&self, guild_id: Id, tab: Str) -> bool {
-        let handler = self.active_handler.borrow().clone().filter(|handler| handler.guild_id == guild_id);
-        let Some(handler) = handler else { return false };
-        (handler.navigate)(tab);
-        true
-    }
 }
 
 rx::store!(pub fn guild_settings_modal() -> GuildSettingsModalStore = GuildSettingsModalStore::default(););

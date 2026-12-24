@@ -6,7 +6,6 @@ use crate::user::avatar_utils::get_emoji_url;
 use base::{Id, Str};
 
 pub const CUSTOM_EMOJI_IMAGE_RUNG: u32 = 128;
-pub const CUSTOM_EMOJI_ENLARGED_IMAGE_RUNG: u32 = 240;
 
 /// `size`: 128 if nothing is said.
 pub fn build_custom_emoji_url(id: Id, animated: bool, size: Option<u32>) -> Str {

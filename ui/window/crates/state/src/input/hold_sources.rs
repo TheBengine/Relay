@@ -76,17 +76,6 @@ impl HoldSources {
         }
     }
 
-    pub fn reset_push_to_talk(&self) {
-        self.ptt.borrow_mut().clear();
-        self.priority.borrow_mut().clear();
-        self.clear_release_timer();
-    }
-
-    pub fn reset_push_to_mute(&self) {
-        self.ptm.borrow_mut().clear();
-        self.priority_vad.borrow_mut().clear();
-    }
-
     fn clear_release_timer(&self) {
         drop(self.release_timer.borrow_mut().take());
     }

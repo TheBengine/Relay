@@ -13,14 +13,13 @@ use std::rc::Rc;
 pub enum ChannelStreamType {
     Message,
     MessageGroupBlocked,
-    MessageGroupIgnored,
     MessageGroupSpammer,
     Divider,
 }
 
 impl ChannelStreamType {
     pub fn is_collapsed_group(self) -> bool {
-        matches!(self, Self::MessageGroupBlocked | Self::MessageGroupIgnored | Self::MessageGroupSpammer)
+        matches!(self, Self::MessageGroupBlocked | Self::MessageGroupSpammer)
     }
 }
 

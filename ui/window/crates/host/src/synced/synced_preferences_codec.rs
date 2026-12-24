@@ -4,12 +4,6 @@
 use super::proto::Message;
 use super::{base64, sha256, SyncedPreferences};
 
-pub const SYNCED_PREFERENCES_MAX_BYTES: usize = 512 * 1024;
-
-pub fn create_empty_synced_preferences() -> SyncedPreferences {
-    SyncedPreferences::default()
-}
-
 pub fn encode_synced_preferences(preferences: &SyncedPreferences) -> String {
     base64::encode(&preferences.to_binary())
 }

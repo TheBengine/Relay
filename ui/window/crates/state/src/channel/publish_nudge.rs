@@ -28,9 +28,6 @@ impl PublishNudgeStore {
     pub fn dismiss(&self, message_id: Id) {
         self.dismissed_message_ids.insert(message_id);
     }
-    pub fn hide_forever(&self) {
-        self.hide_publish_nudge.set(true);
-    }
     pub fn should_show(&self, message: &Message, can_crosspost: bool) -> bool {
         if self.hide_publish_nudge() || !can_crosspost || message.is_crossposted() {
             return false;

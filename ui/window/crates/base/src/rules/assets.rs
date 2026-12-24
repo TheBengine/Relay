@@ -88,11 +88,6 @@ impl Asset {
         self.upload(animated_allowed).map(shown).collect::<Vec<_>>().join(", ")
     }
 
-    /// The same as png, jpeg, webp (`labelStyle: 'extension'`).
-    pub fn upload_extensions(self, animated_allowed: bool) -> String {
-        self.upload(animated_allowed).collect::<Vec<_>>().join(", ")
-    }
-
     /// `formatKnownAnimatedAssetExtensions`
     pub fn moving_names(self) -> String {
         let known = ["gif", "apng", "webp"].into_iter().filter(|name| self.policy().upload.contains(name));

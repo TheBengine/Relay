@@ -65,10 +65,6 @@ impl TrustedDomainStore {
         save(domains).await
     }
 
-    pub async fn clear_all_trusted_domains(&self) -> Result<(), host::http::Error> {
-        save(Vec::new()).await
-    }
-
     pub async fn set_trust_all_domains(&self, trust_all: bool) -> Result<(), host::http::Error> {
         save(if trust_all { vec![Str::Static(TRUST_EVERYTHING_PATTERN)] } else { Vec::new() }).await
     }
@@ -83,14 +79,6 @@ impl TrustedDomainStore {
             || OFFICIAL_TRUSTED_DOMAINS.iter().any(|pattern| covers_host(pattern, &hostname))
             || configured_trusted_domain_patterns().iter().any(|pattern| covers_host(pattern, &hostname))
             || self.trusted_domains().iter().any(|pattern| covers_host(pattern, &hostname))
-    }
-
-    pub fn get_trusted_domains_count(&self) -> usize {
-        if self.trust_all_domains() {
-            0
-        } else {
-            self.trusted_domains().len()
-        }
     }
 }
 

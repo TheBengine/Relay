@@ -82,10 +82,6 @@ impl Profile {
         guild_members().get_member(self.guild_id?, self.user_id).or_else(|| self.embedded_guild_member.clone())
     }
 
-    pub fn get_guild_member_profile(&self) -> Option<&UserProfile> {
-        self.guild_member_profile.as_ref()
-    }
-
     /// The community's own values, and the person's general ones where it has none.
     pub fn get_effective_profile(&self) -> UserProfile {
         let own = &self.user_profile;

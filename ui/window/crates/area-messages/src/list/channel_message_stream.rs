@@ -171,7 +171,7 @@ pub fn render_channel_stream(stream: &[ChannelStreamItem], view: &ChannelStreamV
             ChannelStreamType::Divider => drawing.divider(index, item),
             ChannelStreamType::MessageGroupBlocked => drawing.collapsed(item, CollapsedVariant::Blocked),
             ChannelStreamType::MessageGroupSpammer => drawing.collapsed(item, CollapsedVariant::Spammer),
-            ChannelStreamType::Message | ChannelStreamType::MessageGroupIgnored => {}
+            ChannelStreamType::Message => {}
         }
     }
     drawing.flush();

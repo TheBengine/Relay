@@ -2,7 +2,7 @@
 
 //! What a person's profile shows, badges and the recovery kit.
 
-use super::{wire, Connection, Field, Member, User, When};
+use super::{wire, Connection, Field, Member, User};
 use crate::Id;
 use view::Str;
 
@@ -68,15 +68,5 @@ wire! {
     pub struct ProfileBadgePreviewResponse {
         profile_badges: Vec<ProfileBadgeResponse>,
         own_badges: Vec<ProfileBadgeResponse>,
-    }
-
-    pub struct RecoveryKitStatusResponse {
-        has_recovery_kit: bool,
-        created_at: Field<When>,
-    }
-
-    pub struct RecoveryKitCreateResponse {
-        recovery_key: Str,
-        created_at: When,
     }
 }

@@ -153,13 +153,6 @@ impl LocalVoiceStateStore {
         self.update_audio(|state| state.self_mute = muted);
     }
 
-    pub fn update_self_deaf(&self, deafened: bool) {
-        self.update_audio(|state| {
-            state.self_deaf = deafened;
-            state.should_unmute_on_undeafen &= deafened;
-        });
-    }
-
     pub fn update_self_video(&self, video: bool) {
         batch(|| drop(self.update_active(|state| state.self_video = video)));
     }

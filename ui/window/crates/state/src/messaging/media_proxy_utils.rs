@@ -197,9 +197,6 @@ pub fn media_url(path: &str, options: MediaProxyOptions) -> Str {
 pub fn webhook_url(webhook_id: base::Id, token: &str) -> Str {
     format!("{}/webhooks/{webhook_id}/{token}", runtime_config().api_public_endpoint()).into()
 }
-pub fn marketing_url(path: &str) -> Str {
-    format!("{}/{path}", runtime_config().marketing_endpoint()).into()
-}
 pub fn admin_url(path: &str) -> Str {
     format!("{}/{path}", runtime_config().admin_endpoint()).into()
 }

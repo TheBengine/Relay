@@ -105,20 +105,6 @@ pub fn set_role(guild_id: Id, user_id: Id, role_id: Id, has_role: bool) {
     );
 }
 
-pub fn set_own_role(guild_id: Id, user_id: Id, role_id: Id, has_role: bool, on_failure: impl Fn(&Error) + 'static) {
-    member_pending_edits().submit(
-        guild_id,
-        user_id,
-        MemberEditField::Role(role_id),
-        has_role,
-        move |value| request_role_change(value, guild_id, Id::ME, role_id),
-        move |error| {
-            LOGGER.error(format!("Failed to set own role {role_id} to {has_role} in guild {guild_id}: {}", error.text()));
-            on_failure(error);
-        },
-    );
-}
-
 /// `field` is `Mute` or `Deaf`.
 pub fn set_voice_moderation(guild_id: Id, user_id: Id, field: MemberEditField, value: bool) {
     let is_mute = field == MemberEditField::Mute;

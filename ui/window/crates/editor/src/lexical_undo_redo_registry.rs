@@ -38,8 +38,3 @@ pub fn register_context_menu_undo_redo(editor: &Editor) -> Off {
         }),
     ])
 }
-
-/// Nothing for a field that did not register.
-pub fn context_menu_undo_redo(editor: &Editor) -> Option<UndoRedoState> {
-    STATES.with_borrow(|states| states.get(&editor.id()).map(|state| state.get()))
-}

@@ -71,10 +71,6 @@ pub fn transition_mention_confirmation_snapshot(
     }
 }
 
-pub fn select_mention_confirmation_model(snapshot: &MentionConfirmationSnapshot) -> MentionConfirmationModel {
-    snapshot.clone()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

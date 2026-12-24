@@ -2,15 +2,17 @@
 
 //! P1: window frame, rail, user area, routes.
 
-pub mod alerts;
-pub mod awaiting;
-pub mod boot_state;
-pub mod hooks;
-pub mod input;
-pub mod layout;
-pub mod rail_preferences;
-pub mod router;
-pub mod window;
+mod alerts;
+mod awaiting;
+mod boot_state;
+mod hooks;
+mod input;
+mod layout;
+mod rail_preferences;
+mod router;
+mod window;
+
+pub use window::boot;
 
 /// Fills the slots this area owns. Runs once, before anything is drawn.
 pub fn register() {

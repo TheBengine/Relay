@@ -47,7 +47,6 @@ pub use messaging::messaging_message::Message;
 pub use start::{start, start_stores};
 pub use user::user::User;
 
-pub use app::downloads_store::downloads_store;
 pub use app::geo_ip::geo_ip;
 pub use app::initialization::initialization;
 pub use app::instance_snapshot_store::instance_snapshot_store;
@@ -155,7 +154,6 @@ pub use typing::rolling_typing_store::rolling_typing;
 pub use user::advanced_settings::advanced_settings;
 pub use user::own_profile_badges::own_profile_badges;
 pub use user::privacy_preferences::privacy_preferences;
-pub use user::recovery_kit_status::recovery_kit_status;
 pub use user::status_expiry::status_expiry;
 pub use user::status_page::status_page;
 pub use user::user_guild_settings::user_guild_settings;

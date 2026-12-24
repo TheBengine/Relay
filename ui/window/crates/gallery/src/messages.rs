@@ -330,7 +330,6 @@ fn describe(item: &ChannelStreamItem, pad: &str) -> String {
     let kind = match item.kind {
         ChannelStreamType::Message => "MESSAGE",
         ChannelStreamType::MessageGroupBlocked => "MESSAGE_GROUP_BLOCKED",
-        ChannelStreamType::MessageGroupIgnored => "MESSAGE_GROUP_IGNORED",
         ChannelStreamType::MessageGroupSpammer => "MESSAGE_GROUP_SPAMMER",
         ChannelStreamType::Divider => "DIVIDER",
     };
