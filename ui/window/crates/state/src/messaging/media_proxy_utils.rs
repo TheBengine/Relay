@@ -194,12 +194,6 @@ pub fn set_path_query_params(path: &str, query: &[(&str, Option<String>)]) -> St
 pub fn media_url(path: &str, options: MediaProxyOptions) -> Str {
     build_media_proxy_url(&format!("{}/{path}", runtime_config().media_endpoint()), options)
 }
-pub fn webhook_url(webhook_id: base::Id, token: &str) -> Str {
-    format!("{}/webhooks/{webhook_id}/{token}", runtime_config().api_public_endpoint()).into()
-}
-pub fn admin_url(path: &str) -> Str {
-    format!("{}/{path}", runtime_config().admin_endpoint()).into()
-}
 pub fn web_app_url(path: &str) -> Str {
     let base = runtime_config().web_app_base_url();
     let (base, path) = (base.trim_end_matches('/'), path.trim_start_matches('/'));

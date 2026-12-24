@@ -5,7 +5,6 @@ import * as Slug from '@app/features/expressions/utils/GifSlugUtils';
 import * as Klipy from '@app/features/expressions/utils/KlipyUtils';
 import * as Tenor from '@app/features/expressions/utils/TenorUtils';
 import * as Api from '@app/features/messaging/utils/ApiAttachmentUrl';
-import {attachmentUrlMayNeedRefresh} from '@app/features/messaging/utils/AttachmentCdnUrl';
 
 const i18n = {_: (d: any) => d.message} as any;
 const share = (provider: string, url: string) => [
@@ -27,9 +26,4 @@ export const address = (url: string) =>
 		stripOwnAttachmentSignature(url),
 		deriveDefaultNameFromEmbedMedia(i18n, {url} as any),
 		Api.isApiAttachmentUrl(url),
-		Api.apiAttachmentRequestPath(url),
-		Api.apiAttachmentFileKey(url),
-		Api.readAttachmentToken(url),
-		Api.withAttachmentToken(url, 'a b'),
-		attachmentUrlMayNeedRefresh(url, 1.7e12),
 	]);

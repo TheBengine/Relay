@@ -34,10 +34,6 @@ pub struct UsersStore {
 }
 
 impl UsersStore {
-    pub fn user_count(&self) -> usize {
-        self.user_count.get()
-    }
-
     pub fn view_account_key(&self) -> Option<Str> {
         self.view_account_key.get()
     }
@@ -153,12 +149,6 @@ impl UsersStore {
         });
     }
 
-    /// Calls now and whenever the number of known people changes.
-    pub fn subscribe(&self, callback: impl Fn() + 'static) -> rx::Disposer {
-        callback();
-        rx::reaction(|| users().user_count(), move |_, _| callback())
-    }
-
     fn is_current_account(&self, account_key: &str, user: Id) -> bool {
         let same = rx::untracked(|| session().account_key().as_deref() == Some(account_key) && session().user_id() == Some(user));
         if !same {
@@ -185,9 +175,7 @@ mod tests {
         users().cache_users([&wire(r#"{"id":"5","username":"early"}"#)]);
         assert!(users().current_user().is_none() && users().get_user(Id(5)).is_none(), "not before the server said who it is");
         users().handle_gateway_ready(&key, &wire(r#"{"id":"5","username":"a","email":"e","bio":"b"}"#), true);
-        assert_eq!((users().user_count(), users().current_user().unwrap().username.as_str()), (1, "a"));
         users().cache_users([&wire(r#"{"id":"5","username":"old","bio":"x"}"#), &wire(r#"{"id":"6","username":"c"}"#)]);
-        assert_eq!((users().user_count(), users().current_user().unwrap().username.as_str()), (2, "a"));
         users().handle_user_update(&wire(r#"{"id":"5","username":"new","verified":true}"#), false);
         let own = users().current_user().unwrap();
         assert_eq!((own.username.as_str(), own.bio.cloned().as_deref()), ("new", Some("b")));
@@ -197,8 +185,6 @@ mod tests {
         users().cache_users([&wire(r#"{"id":"6","username":"c"}"#)]);
         assert!(Rc::ptr_eq(&before, &users().get_user(Id(6)).unwrap()), "the same stays the same");
         users().handle_gateway_ready("other", &wire(r#"{"id":"5"}"#), false);
-        assert_eq!(users().user_count(), 2);
         users().handle_gateway_ready(&key, &wire(r#"{"id":"5","username":"a"}"#), false);
-        assert_eq!(users().user_count(), 1);
     }
 }

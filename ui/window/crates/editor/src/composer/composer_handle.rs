@@ -12,7 +12,6 @@ use super::composer_special_mention::COMPOSER_RESCAN_TAG;
 use super::slash_slot_autocomplete_query::SlashSlotAutocompleteContext;
 use super::slash_slots::{self, SlashOptionalContext};
 use super::textarea_segment_manager::MentionSegment;
-use crate::core::dom;
 use crate::core::editor::Editor;
 use crate::core::update::{self, UpdateOptions};
 use crate::core::wide::Wide;
@@ -67,10 +66,6 @@ impl ComposerHandle {
             }
         });
         self.editor().focus(None, false);
-    }
-    pub fn is_focused(&self) -> bool {
-        let active = dom::active_element();
-        self.editor().root_element().is_some_and(|root| active.is_some_and(|it| root.is_same_node(Some(&it))))
     }
     /// `getDisplayValue`, `getSegments` and `getWireValue` in one.
     pub fn projection(&self) -> ComposerProjection {

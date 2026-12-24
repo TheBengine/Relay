@@ -20,11 +20,6 @@ pub fn byte_of_utf16(text: &str, at: usize) -> usize {
     text.len()
 }
 
-/// The UTF-16 position of a place in bytes, which must be the start of a character.
-pub fn utf16_of_byte(text: &str, byte: usize) -> usize {
-    utf16_len(text.get(..byte).unwrap_or(text))
-}
-
 /// `text.slice(from, to)` with positions from the start; never cuts a character in two.
 pub fn utf16_slice(text: &str, from: usize, to: usize) -> &str {
     let (from, to) = (byte_of_utf16(text, from), byte_of_utf16(text, to));
@@ -77,7 +72,6 @@ mod tests {
         let text = "a😀é";
         assert_eq!(utf16_len(text), 4);
         assert_eq!([0, 1, 2, 3, 4, 9].map(|at| byte_of_utf16(text, at)), [0, 1, 1, 5, 7, 7]);
-        assert_eq!(utf16_of_byte(text, 5), 3);
         assert_eq!(utf16_slice(text, 1, 3), "😀");
         assert_eq!(utf16_slice(text, 3, 1), "");
         assert_eq!(utf16_truncate(text, 2), "a");

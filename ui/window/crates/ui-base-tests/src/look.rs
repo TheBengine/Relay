@@ -18,7 +18,6 @@ pub fn page(name: &str) -> Option<Node> {
         "jump" => jsx! { <JumpPage /> },
         "keyboard_mode" => jsx! { <KeyboardPage path="/channels/@me" /> },
         "keyboard_mode_auth" => jsx! { <KeyboardPage path="/login" /> },
-        "theme_exists" => jsx! { <theme::ExistsPage /> },
         "theme" => jsx! { <theme::ThemePage /> },
         _ => return None,
     })

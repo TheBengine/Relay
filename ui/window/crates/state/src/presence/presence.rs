@@ -81,11 +81,6 @@ fn current_user_id() -> Option<Id> {
 }
 
 impl PresenceStore {
-    /// Changes with every change of anybody's presence.
-    pub fn presence_version(&self) -> u32 {
-        self.presence_version.get()
-    }
-
     fn bump_presence_version(&self) {
         if !self.suppress_version_bump.get() {
             self.presence_version.set(self.presence_version.get_untracked().wrapping_add(1));
@@ -262,33 +257,6 @@ impl PresenceStore {
             self.reset_presences_to_offline();
             self.resync_external_status_listeners();
         });
-    }
-
-    pub fn hydrate_from_snapshot(&self, presences: &[(Id, SnapshotPresenceRow)], self_user_id: Id) {
-        rx::batch(|| {
-            let (local_status, local_custom_status) = rx::untracked(|| (local::status(), local::custom_status()));
-            self.reset_presences_to_offline();
-            self.statuses.insert(self_user_id, local_status);
-            self.custom_statuses.insert(self_user_id, local_custom_status);
-            for (user_id, row) in presences.iter().filter(|(user_id, _)| *user_id != self_user_id) {
-                self.seed_snapshot_presence(*user_id, row);
-            }
-            self.bump_presence_version();
-            self.resync_external_status_listeners();
-        });
-    }
-
-    pub fn hydrate_snapshot_entry(&self, user_id: Id, row: &SnapshotPresenceRow) {
-        rx::batch(|| {
-            self.seed_snapshot_presence(user_id, row);
-            self.bump_presence_version();
-        });
-    }
-
-    fn seed_snapshot_presence(&self, user_id: Id, row: &SnapshotPresenceRow) {
-        let guild_ids = if row.guild_ids.is_empty() { vec![Id::ME] } else { row.guild_ids.clone() };
-        let presence = FlattenedPresence { status: normalize_status(Some(&row.status)), mobile: row.mobile, guild_ids };
-        self.put(user_id, presence, from_gateway_custom_status(row.custom_status.as_ref()));
     }
 
     /// Takes a presence as new.

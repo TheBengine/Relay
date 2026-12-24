@@ -22,10 +22,6 @@ impl WebAuthnCredentialsStore {
     pub fn handle_gateway_ready(&self, credentials: Option<&[WebAuthnCredential]>) {
         self.set_credentials(credentials.unwrap_or_default());
     }
-
-    pub fn credentials(&self) -> Rc<[WebAuthnCredential]> {
-        self.credentials.get()
-    }
 }
 
 rx::store!(pub fn web_authn_credentials() -> WebAuthnCredentialsStore = WebAuthnCredentialsStore::default(););

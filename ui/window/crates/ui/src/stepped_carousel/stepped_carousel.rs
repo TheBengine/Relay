@@ -160,12 +160,3 @@ pub fn SteppedCarousel(
     }
 }
 
-/// The buttons under a step.
-#[component]
-pub fn SteppedCarouselActions(children: Node, class_name: Option<Str>, #[rest] rest: Attrs) -> Node {
-    let attrs = Attrs::new()
-        .set("class", cx!["flx-element", styles::actions, class_name])
-        .set("data-flx", "ui.stepped-carousel.actions")
-        .merge(rest);
-    Node::element("flx-ui-stepped-carousel-actions", None, attrs, vec![children])
-}

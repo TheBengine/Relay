@@ -8,22 +8,15 @@ import {EmojiTooltipContent} from '@app/features/ui/emoji_tooltip_content/EmojiT
 import {FloatingPaneResizeHandles} from '@app/features/ui/floating_pane';
 import {KeybindHint, TooltipWithKeybind} from '@app/features/ui/keybind_hint/KeybindHint';
 import FocusRingScope from '@app/features/ui/focus_ring/FocusRingScope';
-import {Popout} from '@app/features/ui/popover/PopoverPopout';
-import {Popouts} from '@app/features/ui/popover/PopoverPopouts';
-import {ResizablePaneHandles} from '@app/features/ui/resizable_pane/ResizablePaneHandles';
 import {SidePanelResizeHandle} from '@app/features/ui/resizable_pane/SidePanelResizeHandle';
 import {SegmentedTabs} from '@app/features/ui/segmented_tabs/SegmentedTabs';
-import {SteppedCarousel, SteppedCarouselActions} from '@app/features/ui/stepped_carousel/SteppedCarousel';
+import {SteppedCarousel} from '@app/features/ui/stepped_carousel/SteppedCarousel';
 import {Tabs} from '@app/features/ui/tabs/Tabs';
 import {TimelineList} from '@app/features/ui/timeline_list/TimelineList';
 import {formatRoundedPercentage} from '@app/features/ui/utils/PercentageFormatting';
 import {getRelativeDayLabelCapitalized, getRelativeDayLabelLower} from '@app/features/ui/utils/RelativeDayLabels';
 import {formatShortRelativeTime} from '@app/features/ui/utils/ShortRelativeTimeLabels';
 import {WarningAlert} from '@app/features/ui/warning_alert/WarningAlert';
-import {useCopyLinkHandler} from '@app/lib/copy-link';
-import {Queue} from '@app/lib/list/ListQueue';
-import {createKeyedActionGuard} from '@app/lib/overlay/KeyedActionGuard';
-import {getDeterministicPlaceholderGradient} from '@app/lib/placeholder-gradient';
 import {Block, Field} from '@app/relay/components/RelayBlocks';
 import {FieldError, LevelMeter, SliderRow} from '@app/relay/components/RelayControls';
 import type {FlowBlock, FlowField} from '@app/relay/state/FlowTypes';
@@ -181,7 +174,6 @@ scene('controls/stepped-carousel', () => {
 				{step === 'second' && <><button type="button" disabled>No</button><input id="field" /></>}
 				{step === 'third' && <div data-step-focus="true" tabIndex={0} style={{height: 90}}>Here</div>}
 				{Array.from({length: lines}, (_, line) => <p key={line}>Line</p>)}
-				<SteppedCarouselActions className="mine" id="actions"><button type="button" onClick={() => setLines(lines + 1)}>More</button></SteppedCarouselActions>
 			</SteppedCarousel>
 			<SteppedCarousel step={step} steps={steps} data-flx="own"><p>Again {step}</p></SteppedCarousel>
 			{steps.map((name) => <button key={name} type="button" id={name} onClick={show(name)}>{name}</button>)}
@@ -213,34 +205,16 @@ scene('controls/floating-pane-ring', () => {
 		</div>
 	);
 });
-const NO_HANDLERS = {} as any;
-const EDGES = ['top', 'bottom', 'left', 'right', 'top-left', 'top-right', 'bottom-left', 'bottom-right'];
-const EDGE_LABELS = Object.fromEntries(EDGES.map((edge) => [edge, {id: edge, message: `Resize ${edge}`}])) as any;
 scene('controls/resizable-pane', () => {
 	const [width, setWidth] = useState(200);
 	return (
 		<>
-			<div style={{position: 'relative', width: 200, height: 120, margin: 20, background: '#444'}}>
-				<ResizablePaneHandles labels={EDGE_LABELS} getHandleProps={(edge) => ({...NO_HANDLERS, onPointerDown: () => log('down', edge), onKeyDown: (e: React.KeyboardEvent) => log(edge, e.key)})} />
-			</div>
 			<div style={{position: 'absolute', insetInlineEnd: 0, width, height: 200, background: '#444'}}>
 				<SidePanelResizeHandle width={width} onResize={(next) => { log('width', next); setWidth(Math.max(100, Math.min(300, next))); }} data-flx="own" />
 			</div>
 		</>
 	);
 });
-scene('controls/resizable-pane-popout', () => (
-	<>
-		<Popouts />
-		{(['bottom-start', 'right-end', 'bottom'] as const).map((place) => (
-			<Popout key={place} position={place} render={() => (
-				<div style={{position: 'relative', width: 200, height: 120, background: '#444'}}>
-					<ResizablePaneHandles labels={EDGE_LABELS} getHandleProps={() => NO_HANDLERS} />
-				</div>
-			)}><button type="button" id={place} style={{margin: 80}}>{place}</button></Popout>
-		))}
-	</>
-));
 const BLOCKS: Array<FlowBlock> = [
 	{kind: 'text', text: 'Text'}, {kind: 'note', text: 'Note'}, {kind: 'success', text: 'It worked'}, {kind: 'error', text: 'It did not'},
 	{kind: 'warning', title: 'Careful', text: 'Think first'}, {kind: 'status', text: 'Working', busy: true}, {kind: 'status', text: 'Working…', busy: true},
@@ -279,37 +253,15 @@ scene('controls/relay-fields', () => {
 		</>
 	);
 });
-class Doubling extends Queue<number, number> {
-	private tries = 0;
-	protected drain(message: number, complete: (retry: {retryAfter?: number} | null, result?: number) => void) {
-		log('drain', message);
-		if (message === 2 && this.tries++ === 0) complete({});
-		else complete(null, message * 2);
-		return undefined;
-	}
-}
 scene('controls/helpers', () => {
 	const {i18n} = useLingui();
-	const [guard] = useState(createKeyedActionGuard);
-	const copy = useCopyLinkHandler('https://example.com/a');
-	const copyNothing = useCopyLinkHandler('');
 	const minute = 60000;
 	const ages = [10, 90, 3 * 3600, 2 * 86400, 9 * 86400, 60 * 86400, 800 * 86400].map((age) => Date.now() - age * 1000);
 	return (
 		<>
-			{['', 'device', 'a', 'b', 'c', 'seven', 'Æble 😀'].map((seed) => (
-				<div key={seed}>
-					<div style={{height: 24, background: getDeterministicPlaceholderGradient(seed).background}} />
-					{getDeterministicPlaceholderGradient(seed).background as string}
-				</div>
-			))}
 			<p>{[0, 12.5, -2.5, 99.6, 1234].map((value) => formatRoundedPercentage('da', value)).join(' | ')}</p>
 			<p>{[-1, 0, 1, 5, -40].map((day) => `${getRelativeDayLabelLower('da', day)} ${getRelativeDayLabelCapitalized('en-US', day)}`).join(' | ')}</p>
 			<p>{ages.map((age) => formatShortRelativeTime(i18n, age)).join(' | ')} {formatShortRelativeTime(i18n, Date.now() - minute / 9, '1m')}</p>
-			<button type="button" id="queue" onClick={() => { const queue = new Doubling(); [1, 2, 3].forEach((n) => queue.enqueue(n, (result) => log('result', result))); log('waiting', queue.queueLength, queue.peek()); }}>Queue</button>
-			<button type="button" id="begin" onClick={() => log('begin', guard.begin('a'), guard.begin('b'))}>Begin</button>
-			<button type="button" id="release" onClick={() => { guard.release('a'); guard.scheduleRelease('b'); }}>Release</button>
-			<button type="button" id="copy" onClick={async () => log('copied', await copy(), await copyNothing())}>Copy</button>
 		</>
 	);
 });

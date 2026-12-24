@@ -7,5 +7,5 @@ pub mod search_provider_menu_utils;
 
 pub use search_provider_menu_items::SearchProviderContextMenuItems;
 pub use search_provider_menu_utils::{
-    build_search_provider_sheet_items, get_search_provider_menu_state, SearchProviderMenuEngine, SearchProviderMenuState,
+    get_search_provider_menu_state, SearchProviderMenuEngine, SearchProviderMenuState,
 };

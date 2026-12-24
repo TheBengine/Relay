@@ -245,10 +245,6 @@ impl UnicodeEmojis {
         }
     }
 
-    pub fn default_skin_tone(&self) -> &'static str {
-        self.default_skin_tone.get()
-    }
-
     /// One of [`SKIN_TONE_SURROGATES`], or nothing.
     pub fn set_default_skin_tone(&self, tone: &str) {
         self.default_skin_tone.set(SKIN_TONE_SURROGATES.into_iter().find(|known| *known == tone).unwrap_or_default());
@@ -286,11 +282,6 @@ impl UnicodeEmojis {
 
     pub fn skin_tone_sprite_count(&self) -> usize {
         self.skin_tone_sprites
-    }
-
-    /// Also by a keyword that no other emoji has.
-    pub fn find_by_name(&self, name: &str) -> Option<&Rc<UnicodeEmoji>> {
-        self.by_name.get(name)
     }
 
     pub fn find_by_shortcode_name(&self, name: &str) -> Option<&Rc<UnicodeEmoji>> {
@@ -336,29 +327,6 @@ impl UnicodeEmojis {
     /// The emoticon a text begins with: the first in the table's order, not the longest.
     pub fn emoticon_prefix(&self, text: &str) -> Option<&'static str> {
         self.shortcuts.iter().map(|(shortcut, _)| *shortcut).find(|shortcut| text.starts_with(shortcut))
-    }
-
-    /// A shortcode at the very start becomes its emoji.
-    pub fn shortcode_text_to_surrogates(&self, text: &str) -> String {
-        match shortcode_prefix(text).and_then(|name| Some((name, self.surrogate_for_name(name)?))) {
-            Some((name, surrogate)) => format!("{surrogate}{}", &text[name.len() + 2..]),
-            None => text.to_owned(),
-        }
-    }
-
-    pub fn surrogate_text_to_shortcodes(&self, text: &str) -> String {
-        let mut out = String::with_capacity(text.len());
-        let mut done = 0;
-        self.scan(text, 0, |start, end| {
-            out.push_str(&text[done..start]);
-            match self.name_by_surrogate.get(&text[start..end]) {
-                Some(name) => out.extend([":", name, ":"]),
-                None => out.push_str(&text[start..end]),
-            }
-            done = end;
-        });
-        out.push_str(&text[done..]);
-        out
     }
 
     /// Whether `at` stands between the two halves of a flag.

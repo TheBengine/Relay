@@ -310,9 +310,6 @@ impl Channel {
     pub fn is_voice_like(&self) -> bool {
         self.is_voice() || self.is_stage()
     }
-    pub fn is_mature(&self) -> bool {
-        self.nsfw
-    }
     pub fn is_thread(&self) -> bool {
         thread_constants::THREAD_CHANNEL_TYPES.contains(&self.kind)
     }

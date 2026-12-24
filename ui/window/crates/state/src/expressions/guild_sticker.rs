@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/expressions/models/GuildSticker.ts
 
-use crate::user::avatar_utils::get_sticker_url;
 use base::wire::{self, Field};
 use base::{Id, Str};
 use std::rc::Rc;
@@ -28,10 +27,6 @@ impl GuildSticker {
             animated: data.animated,
             user: data.user.cloned(),
         }
-    }
-
-    pub fn url(&self) -> Str {
-        get_sticker_url(self.id, self.animated, None, Some(320))
     }
 
     /// `toJSON`

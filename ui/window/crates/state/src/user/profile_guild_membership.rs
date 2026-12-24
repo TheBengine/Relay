@@ -30,13 +30,6 @@ impl ProfileGuildMembership {
         }
     }
 
-    pub fn guild(&self) -> Option<Rc<Guild>> {
-        match self {
-            Self::Global => None,
-            Self::GuildUnavailable { guild, .. } | Self::GuildMember { guild, .. } => guild.clone(),
-        }
-    }
-
     pub fn member(&self) -> Option<Rc<GuildMember>> {
         match self {
             Self::GuildMember { member, .. } => Some(member.clone()),

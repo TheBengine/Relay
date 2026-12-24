@@ -52,10 +52,6 @@ fn prune(subscriptions: &mut IndexMap<Id, Members>, cutoff: f64) -> Vec<Id> {
 }
 
 impl MemberPresenceSubscriptionStore {
-    pub fn subscription_version(&self) -> u32 {
-        self.subscription_version.get()
-    }
-
     pub fn touch_member(&self, guild_id: Id, user_id: Id) {
         touch(self.subscriptions.borrow_mut().entry(guild_id).or_default(), user_id, time::now());
         self.sync_prune_interval();

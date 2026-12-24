@@ -65,18 +65,6 @@ await test('scroller-horizontal', async () => {
 	], see);
 });
 
-await test('virtual list', async () => {
-	await styles(); await mouse.move(600, 600); await frames(4);
-	const step = (c, after = 4) => [c, async () => { await cmd(c); await frames(after); }];
-	const settle = name => [name, () => wait(250)];
-	await same('virtual list', [
-		['at first', () => frames()], step('to 200'), settle('200 at rest'), step('to 3000'), settle('3000 at rest'), step('grow 45'), step('to 2900'), settle('2900 at rest'),
-		step('to 2600'), settle('2600 at rest'), step('grow 2'), step('to 0'), settle('0 at rest'), step('to 99999'), settle('end at rest'), step('count 60'), settle('60 at rest'), step('count 90'), step('count 0'), step('count 5'),
-		['wheel down', async () => { await cmd('count 200'); await cmd('to 0'); await wait(250); await mouse.move(150, 150); for (let i = 0; i < 12; i++) { await mouse.wheel(0, 250); await wait(30); } await wait(300); }],
-		['wheel up', async () => { for (let i = 0; i < 12; i++) { await mouse.wheel(0, -200); await wait(30); } await wait(300); }],
-	], () => page.evaluate(() => { const list = document.querySelector('#list'); return `${document.querySelector('.mine').scrollTop} ${list.style.height} ${[...list.children].map(row => `${row.dataset.index}:${row.style.transform.slice(11, -1)}`).join(' ')}`; }));
-});
-
 /** Shows a page made of the original parts in a frame, `w`, beside the page of the new ones; `model` is what both begin with. */
 const beside = async (name, model = '{}') => { await oracle('scrolling', {load: false}); await styles();
 	await page.evaluate(async ({name, model, href}) => {
@@ -160,22 +148,13 @@ await test('hooks', async () => {
 	await both('window gets the focus', "el('outside').focus(); x.dispatchEvent(new x.Event('focus')); return at()"); await cmd('items e'); await both('a single one', "el('item-e').focus(); return [key('ArrowDown'), key('End')]"); await both('tabindex changed', "el('item-e').tabIndex = 5"); await cmd('roving off'); await both('off', "el('item-e').focus(); return key('ArrowDown')"); await cmd('items '); await cmd('roving on'); await cmd('items a,b');
 	// Texts that are cut off.
 	await cmd('cut a text that is far too long for its box'); await cmd('cut fits'); await cmd('cut exactly twenty letters'); await both('narrower', "x.document.body.style.setProperty('--w', '60px')", 150); await cmd('cut a b c d e f g h i j'); await both('wider', "x.document.body.style.setProperty('--w', '600px')", 150); await both('its text node changes', "el('one').firstChild.data = 'long '.repeat(60)", 150); await cmd('cut ');
-	// What waits for the next click or key.
-	const click = id => `el('${id}').dispatchEvent(new x.MouseEvent('click', {bubbles: true}))`, press = id => `el('${id}').dispatchEvent(new x.PointerEvent('pointerdown', {bubbles: true}))`;
-	await wait(450); await cmd('banner hello'); await both('click inside', click('inside')); await both('click outside', click('outside')); await cmd('banner other'); await cmd('banner '); await both('types in a field', "el('field').dispatchEvent(new x.KeyboardEvent('keyup', {key: 'a', bubbles: true}))"); await both('key', "el('outside').dispatchEvent(new x.KeyboardEvent('keyup', {key: 'a', bubbles: true}))");
-	await both('pressed just now', `${press('outside')}; cmd('banner now')`); await both('pressed inside just now', `${press('inside')}; cmd('banner ')`); await cmd('immediate on'); await wait(450); await cmd('active on'); await both('clears', click('outside')); await both('clears again', click('outside')); await cmd('active off'); await both('no more', click('outside'));
-	// An order that waits.
-	await cmd('order c,a,b'); await cmd('over on'); await cmd('order b,d,a'); await cmd('order bb,d,a'); await cmd('over off'); await cmd('release x'); await cmd('over on'); await cmd('order a,b,d'); await cmd('over off'); await cmd('order a,d,b');
 	// An element that stays where it is.
 	await both('scrolled', "el('scroll').scrollTop = 60"); await both('opens above', "cmd('hold'); cmd('above 300')", 500); await both('later', "cmd('above 350')"); await both('user scrolls', "cmd('hold'); cmd('above 400'); el('scroll').dispatchEvent(new x.WheelEvent('wheel'))", 500);
 	// Suggestions.
-	for (const c of ['go down', 'go down', 'go up', 'go up', 'go home', 'go end', 'mouse 1', 'mouse', 'count 2', 'count 0', 'go down', 'count 5', 'go end', 'reset']) await cmd(c, 30);
-	// Fields and menus.
+	for (const c of ['mouse 1', 'mouse', 'mouse 2', 'count 2', 'count 0', 'count 5', 'reset']) await cmd(c, 30);
+	// Fields.
 	await both('begins to type', "el('outside').focus(); return [key('F5'), key('a', {ctrlKey: true}), key('Shift'), at(), key('a')]"); await both('in another field', "el('field').focus(); return key('a')"); await both('modal', "x.modal = true; cmd('modal on'); el('outside').focus(); return key('a')"); await both('switcher', "x.modal = false; cmd('modal off'); x.switcher = true; cmd('switcher on'); return key('a')"); await both('neither', "x.switcher = false; cmd('switcher off'); return key('ø')");
 	for (const x of ['w', 'window']) is(await page.evaluate(async x => { x = eval(x); const e = x.document.getElementById('end'); e.focus(); e.setSelectionRange(2, 2); await new Promise(r => setTimeout(r, 60)); return e.selectionStart; }, x), 9, 'cursor');
-	for (const c of ['open 1', 'open 2', 'close 1', 'close 2', 'menu inner', 'menus off', 'menus on', 'menu outside', 'menu inner', 'menu ']) await cmd(c, 30);
-	for (const x of ['w', 'window']) { const [b, left] = await page.evaluate(x => { const r = eval(x).document.getElementById('hover').getBoundingClientRect(); return [[r.x, r.y], x === 'w' ? 400 : 0]; }, x), text = () => page.evaluate(x => eval(x).document.getElementById('hover').textContent, x);
-		await mouse.move(left + b[0] + 20, b[1] + 10); const early = await text(); await wait(60); const then = await text(); await mouse.move(900, 690); await wait(20); is([early, then, await text()], ['false', 'true', 'false'], `hover ${x}`); }
 	await cmd('load a', 200); await both('changes at once', "cmd('load b'); cmd('load c')", 72); await cmd('load d', 200); await cmd('load bad', 200); await cmd('load ', 60);
 	await alone(); if (process.env.SHOW) console.log(seen.join('\n'));
 }, {page: false});

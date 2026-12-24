@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/guild/models/GuildRole.ts
 
-use base::perm::Rank;
 use base::wire::{self, Field};
 use base::{Id, Permissions, Str};
 
@@ -58,10 +57,6 @@ impl GuildRole {
 
     pub fn is_everyone(&self) -> bool {
         self.id == self.guild_id
-    }
-
-    pub fn rank(&self) -> Rank {
-        Rank { id: self.id, position: self.position.into() }
     }
 
     pub fn to_wire(&self) -> wire::Role {

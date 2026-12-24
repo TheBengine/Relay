@@ -67,9 +67,6 @@ impl NavigationStore {
     pub fn thread_message_id(&self) -> Option<Id> {
         self.thread_message_id.get()
     }
-    pub fn current_location(&self) -> Option<RouterLocation> {
-        self.current_location.get()
-    }
 
     /// `Router.ts`: from now on what is selected follows the address. Once, when the table of pages is there.
     pub fn initialize(&'static self, router: Rc<Router>) {

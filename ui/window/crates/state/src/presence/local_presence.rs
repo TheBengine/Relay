@@ -50,9 +50,6 @@ impl LocalPresenceStore {
     pub fn status(&self) -> Str {
         self.status.get()
     }
-    pub fn since(&self) -> f64 {
-        self.since.get()
-    }
     pub fn afk(&self) -> bool {
         self.afk.get()
     }

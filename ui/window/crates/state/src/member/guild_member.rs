@@ -112,10 +112,6 @@ impl GuildMember {
         (everyone.color != 0).then(|| int2rgb(everyone.color))
     }
 
-    pub fn is_current_user(&self) -> bool {
-        Some(self.user.id) == users().current_user_id()
-    }
-
     pub fn is_timed_out(&self) -> bool {
         self.communication_disabled_until.is_some_and(|until| until > base::time::now())
     }

@@ -103,12 +103,6 @@ pub async fn preview_badges(settings: &ProfileBadgePreviewRequest, signal: Optio
     request.send().await
 }
 
-pub fn invalidate(user_id: Id, guild_id: Option<Id>) {
-    LOGGER.debug(format!("Invalidating cached profile for user {user_id}{}", profile_scope(guild_id)));
-    user_profile().handle_profile_invalidate(user_id, guild_id);
-    PENDING_REQUESTS.with_borrow_mut(|requests| requests.remove(&build_key(user_id, guild_id)));
-}
-
 pub fn clear_current_user_profiles() {
     LOGGER.debug("Clearing cached profiles for current user");
     user_profile().handle_profiles_clear();

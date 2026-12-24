@@ -115,10 +115,6 @@ pub async fn update_password_with_sudo(new_password: &str, current_password: &st
     Ok(())
 }
 
-pub async fn bulk_delete_my_messages(filter: &BulkDeleteMyMessagesFilter) -> Result<(), Error> {
-    http::post(endpoints::USER_BULK_DELETE_MY_MESSAGES).json(filter).done().await
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

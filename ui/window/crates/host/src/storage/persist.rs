@@ -352,8 +352,6 @@ mod tests {
         spawn(async { app().delete_scope("me").await.unwrap() });
         spawn(async { app().activate_scope(Some("me")).await.unwrap() });
         assert_eq!(app().get(keys::MESSAGING_DRAFTS), None);
-        spawn(async { app().reset(&["VoiceSettings"]).await });
-        assert_eq!((app().get("VoiceSettings").as_deref(), app().get("token")), (Some("{}"), None));
     }
 
     #[test]

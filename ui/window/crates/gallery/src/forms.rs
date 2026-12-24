@@ -10,7 +10,7 @@ use ui::components::form::{
 use ui::field;
 use ui::components::inline_edit::InlineEdit;
 use ui::components::slider::{MarkerPosition, ResetButtonPlacement, Slider};
-use ui::components::switch_group::{SwitchGroup, SwitchGroupCustomItem, SwitchGroupItem};
+use ui::components::switch_group::{SwitchGroup, SwitchGroupItem};
 use ui::radio_group::{OptionAlign, RadioGroup, RadioOption};
 use ui::utils::work;
 use view::prelude::*;
@@ -164,8 +164,6 @@ fn switch_group() -> Node {
         <SwitchGroup>
             <SwitchGroupItem label="First" value={a.get()} onChange={move |v: bool| { log(format!("first {v}")); a.set(v) }} shortcut={jsx!(<kbd>"K"</kbd>)} />
             <SwitchGroupItem label={jsx!(<b>"Off"</b>)} value disabled onChange={|v: bool| log(format!("off {v}"))} />
-            <SwitchGroupCustomItem label="Own" value={a.get()} onChange={move |v: bool| { log(format!("own {v}")); a.set(v) }} extraContent={jsx!(<button id="x" type="button">"Extra"</button>)} />
-            <SwitchGroupCustomItem label="Own off" value={!a.get()} disabled onChange={|v: bool| log(format!("own off {v}"))} />
         </SwitchGroup>
     }
 }
@@ -319,9 +317,7 @@ fn form() -> Node {
         <button id="quiet" type="button" onClick={move || form.set_value(field!(code), "quiet".into(), SetValue::default())}>"Quiet"</button>
         <button id="error" type="button" onClick={move || { form.set_error("about", "Hm"); form.set_error("root", "All") }}>"Error"</button>
         <button id="clear" type="button" onClick={move || form.clear_error("about")}>"Clear"</button>
-        <button id="field" type="button" onClick={move || form.reset_field(field!(name), true)}>"Field"</button>
         <button id="to" type="button" onClick={move || form.reset(person("New", "1", "b", true))}>"To"</button>
-        <button id="back" type="button" onClick={move || form.reset_to_defaults()}>"Back"</button>
     </> }
 }
 

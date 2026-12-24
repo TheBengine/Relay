@@ -132,11 +132,8 @@ fn silence_ends_a_connection() {
 #[test]
 fn a_refused_token_ends_the_session() {
     let line = live();
-    let refused = Rc::new(RefCell::new(0));
-    let count = refused.clone();
-    let _told = session().on_invalidated(move || *count.borrow_mut() += 1);
     (line.hear)(Heard::Close { code: 4004, reason: String::new() });
-    assert_eq!(*refused.borrow(), 1);
+    assert!(!session().is_authenticated());
     pass(100_000.0);
     assert!(opened().is_empty() && !connection().ready.get_untracked());
 }

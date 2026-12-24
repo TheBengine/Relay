@@ -87,7 +87,6 @@ fn alerts() -> Node {
         ("category", all(DELETE, |code| show_channel_delete_failed_modal(code, DeleteSubject::Category))),
         ("emoji", all(&["MISSING_PERMISSIONS", "MISSING_ACCESS", "MAX_EMOJIS", "UNKNOWN_STICKER", "X"], |code| show_expression_clone_failed_modal(code, ExpressionKind::Emoji, "Garden"))),
         ("sticker", all(&["MAX_STICKERS", "UNKNOWN_EMOJI", "X"], |code| show_expression_clone_failed_modal(code, ExpressionKind::Sticker, "Garden"))),
-        ("voice", all(&["MISSING_PERMISSIONS", "USER_NOT_IN_VOICE", "UNKNOWN_MEMBER", "X"], |code| show_voice_member_moderation_failed_modal(code, "Fallback"))),
         ("dm", all(DM, |code| show_dm_action_error_modal(code, None))),
         ("dm-said", Box::new(|| {
             show_dm_action_error_modal(Some("COMMUNITY_MEMBER_DMS_DISABLED"), Some("Said by the server".into()));

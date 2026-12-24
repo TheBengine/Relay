@@ -1,13 +1,9 @@
 // The original panes, used as src/dragging/panes.rs uses the new ones.
-import {SidebarResizeHandle} from '@app/features/app/components/layout/SidebarResizeHandle';
 import {FloatingPaneResizeHandles} from '@app/features/ui/floating_pane';
 import * as math from '@app/features/ui/floating_pane/FloatingPaneMath';
 import {useResizablePane} from '@app/features/ui/hooks/useResizablePane';
 import {type PopoutResizePositionController, PopoutResizePositionContext} from '@app/features/ui/popover/PopoutResizePositionContext';
 import {ResizablePaneHandles} from '@app/features/ui/resizable_pane/ResizablePaneHandles';
-import {SidePanelResizeHandle} from '@app/features/ui/resizable_pane/SidePanelResizeHandle';
-import SidebarWidth from '@app/features/ui/state/SidebarWidth';
-import {observer} from 'mobx-react-lite';
 import {useCallback, useRef, useState} from 'react';
 import {log} from './log';
 
@@ -42,24 +38,11 @@ const Floating = () => {
 		</div>
 	);
 };
-const Side = () => {
-	const [width, setWidth] = useState(300);
-	return (
-		<div style={{position: 'absolute', right: '0', top: '0', height: '300px', maxWidth: '400px', width: `${width}px`}}>
-			<SidePanelResizeHandle width={width} onResize={useCallback((to: number) => (log(`side ${to}`), setWidth(to)), [])} data-flx="test.side" />
-		</div>
-	);
-};
-const Sidebar = observer(() => (
-	<div id="frame" data-css={SidebarWidth.cssValue ?? 'none'} style={{position: 'relative', height: '300px', width: `${SidebarWidth.width ?? 270}px`}}><SidebarResizeHandle /></div>
-));
 
 export const pages = {
 	pane: () => <PopoutResizePositionContext.Provider value={all}><Pane snap={false} /></PopoutResizePositionContext.Provider>,
 	pane_snaps: () => <PopoutResizePositionContext.Provider value={hanging}><Pane snap /></PopoutResizePositionContext.Provider>,
 	pane_floats: () => <Floating />,
-	pane_side: () => <Side />,
-	pane_sidebar: () => <Sidebar />,
 };
 
 const corners: Array<math.Corner> = ['top-left', 'top-right', 'bottom-right', 'bottom-left'];

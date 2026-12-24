@@ -23,10 +23,6 @@ pub struct MessageReplyStore {
 }
 
 impl MessageReplyStore {
-    pub fn highlight_message_id(&self) -> Option<Id> {
-        self.highlight_message_id.get()
-    }
-
     pub fn is_replying(&self, channel_id: Id, message_id: Id) -> bool {
         self.replying_message_ids.with(&channel_id, |state| state.is_some_and(|state| state.message_id == message_id))
     }

@@ -101,10 +101,6 @@ pub struct GuildReadStateStore {
 rx::store!(pub fn guild_read_state() -> GuildReadStateStore = GuildReadStateStore::default(););
 
 impl GuildReadStateStore {
-    pub fn version(&self) -> u32 {
-        self.update_counter.get()
-    }
-
     fn get_or_create(&self, id: Id) -> Rc<GuildReadStateEntry> {
         self.guild_states.get(&id).unwrap_or_else(|| {
             let state = Rc::new(GuildReadStateEntry::default());
@@ -324,14 +320,6 @@ impl GuildReadStateStore {
 
     pub fn handle_user_guild_settings_update(&self) {
         self.process_user_guild_settings_updates();
-    }
-
-    /// Calls at once and then after every change.
-    pub fn subscribe(&'static self, callback: impl Fn() + 'static) -> rx::Disposer {
-        rx::autorun(move || {
-            self.version();
-            rx::untracked(&callback);
-        })
     }
 
     /// What changed in the read states since the last time.

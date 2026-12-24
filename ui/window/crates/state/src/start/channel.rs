@@ -24,7 +24,6 @@ pub fn start() {
     register("ChannelThreads", || channel_threads().handle_gateway_ready(&[]));
     register("ThreadGuilds", || thread_guilds().reset());
     register("ThreadPanel", || thread_panel().reset());
-    register("ThreadRoster", || thread_roster().reset());
     register("ThreadSubscriptions", || thread_subscriptions().reset());
     register("ForumPosts", || forum_posts().reset());
     register("Invites", || invites().reset());

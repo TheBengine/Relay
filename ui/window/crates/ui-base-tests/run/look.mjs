@@ -102,18 +102,6 @@ await same('css_tools', 'css_tools', ['', 'a{}', '/**/', '/* @name x */ a{}', ' 
 await same('variables', 'variables', [[]]);
 await page.route('**/x/themes/*.css', route => route.fulfill({status: route.request().method() === 'HEAD' && route.request().url().endsWith('/there.css') ? 200 : 300, headers: {'access-control-allow-origin': '*'}}));
 await oracle('look');
-await both('theme_exists', [['asked'], ['answered', () => page.waitForTimeout(100)]], {has: '[ready, error] error'});
-
-const script = {jp: '6ae1020494ac24d5', sc: '96a06aa98a274c66', tc: '40e3666f2d52bfe5', kr: 'd956ee918b712bdc'};
-await test('fonts', async () => {
-	for (const [name, file] of Object.entries(script)) is(await page.evaluate(async file => (await (await fetch(`/web/assets/${file}.css`)).text()).match(/Fluxer Sans \w+/)?.[0], file), 'Fluxer Sans ' + name.toUpperCase(), 'the file of ' + name);
-	const texts = ['abc æ é', 'Привет', '漢字', 'ひらがな', '漢字', '한국어', '🦀', '𠀀', '한자 漢'];
-	await page.route('**/assets/*.css', route => route.fulfill({contentType: 'text/css', body: ''}));
-	for (const language of ['en-US', 'ja', 'zh-TW', 'zh-Hant-HK', 'zh', 'ko-KR', '+ja-JP', '+da', '+zh-hk', 'jam', 'zh-CN']) for (const order of language.length > 5 || language === 'ja' ? [texts] : [[...texts].reverse()]) {
-		const run = async who => { await open(); if (who === 'o') await oracle('look'); return page.evaluate(async ([who, language, texts]) => { const seen = []; for (const text of texts) { seen.push(window[who].fonts(language, [text])); await new Promise(r => setTimeout(r)); } return seen.concat(window[who].fonts(language, [''])); }, [who, language, order]); };
-		const [want, got] = [await run('o'), await run('t')];
-		is(got.at(-1), want.at(-1).split(',').filter(name => name && name !== 'nonlatin').map(name => `/assets/${script[name]}.css`).join(), language); }
-	await page.unroute('**/assets/*.css'); await open(); }, {page: false});
 
 // Everything the hooks put on <html> and into <head>, and what they keep and report, after each change of the settings.
 const LOOK = {theme: 'dark', saturation: 1, underline: false, dim: true, select: false, font: 16, gutter: 16, spacing: 16, hdr: 'full', color: null, instanceCss: null, origins: null, enabledCss: null, css: null, media, trusted: [], revision: 0};

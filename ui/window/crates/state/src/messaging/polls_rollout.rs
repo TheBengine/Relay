@@ -14,9 +14,6 @@ pub struct PollsRolloutStore {}
 /// Making polls is an experiment of Fluxer's own service (`/experiments`), which Relay does not answer:
 /// without an answer the source says no.
 impl PollsRolloutStore {
-    pub fn enabled(&self) -> bool {
-        false
-    }
     pub fn is_active_in(&self, _guild_id: Option<Id>) -> bool {
         false
     }

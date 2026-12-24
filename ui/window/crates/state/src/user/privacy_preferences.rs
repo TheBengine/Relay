@@ -36,12 +36,6 @@ fn preupload_default() -> bool {
 }
 
 impl PrivacyPreferencesStore {
-    pub fn disable_stream_previews(&self) -> bool {
-        self.disable_stream_previews.get()
-    }
-    pub fn show_active_now(&self) -> bool {
-        self.show_active_now.get()
-    }
     pub fn get_disable_stream_previews(&self) -> bool {
         self.disable_stream_previews.get()
     }

@@ -64,10 +64,10 @@ export default {
 	'menus/long': [open(300, 200), 'press End', 'press Home', 'press ArrowUp', 'press ArrowDown', wheel(300), `hover ${item('Row 9 ')}`, 'press ArrowDown', 'press r', 'press Enter'],
 	'menus/long-submenu': [open(300, 200), onto('Forward to'), onto('Row 5 '), wheel(400), 'press End', 'press ArrowLeft', 'press ArrowRight', 'press ArrowUp'],
 	'menus/commands': [
-		'click #own', 'press Escape', 'click #below', 'press Escape', 'click #above-right', 'press Escape', 'click #above-left', 'press Escape', 'click #beside', 'press Escape',
-		'click #centre', 'press Escape', 'click #point', wait(550), 'mouse 700 500', 'down', 'up', 'click #soon', 'click #own', wait(800),
+		'click #own', 'press Escape', 'click #below', 'press Escape', 'click #beside', 'press Escape',
+		'click #centre', 'press Escape', 'click #soon', 'click #own', wait(800),
 	],
-	'menus/commands-keys': ['#own', '#below', '#centre', '#point'].flatMap((id) => [`focus ${id}`, 'press Enter', 'press ArrowDown', 'press Escape']),
+	'menus/commands-keys': ['#own', '#below', '#centre'].flatMap((id) => [`focus ${id}`, 'press Enter', 'press ArrowDown', 'press Escape']),
 	'menus/tracking': ['click #track', wait(500), 'press Escape'],
 	'menus/data': [
 		open(300, 60), `hover ${item('With a hint')}`, `click ${item('Compact')}`, `click ${item('Large')}`, onto('Move to'), onto('Folder'), onto('One'), 'press Escape',

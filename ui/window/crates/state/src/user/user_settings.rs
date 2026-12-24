@@ -206,17 +206,11 @@ impl UserSettingsStore {
     pub fn regional_format(&self) -> Option<Str> {
         self.regional_format.get()
     }
-    pub fn privacy_setup_version(&self) -> Option<u32> {
-        self.privacy_setup_version.get()
-    }
     pub fn restricted_guilds(&self) -> Rc<[Id]> {
         self.restricted_guilds.get()
     }
     pub fn bot_restricted_guilds(&self) -> Rc<[Id]> {
         self.bot_restricted_guilds.get()
-    }
-    pub fn staff_dm_access_user_ids(&self) -> Rc<[Id]> {
-        self.staff_dm_access_user_ids.get()
     }
     pub fn trusted_domains(&self) -> Rc<[Str]> {
         self.trusted_domains.get()
@@ -226,9 +220,6 @@ impl UserSettingsStore {
     }
     pub fn custom_status(&self) -> Option<CustomStatus> {
         self.custom_status.get()
-    }
-    pub fn synced_preferences(&self) -> Rc<SyncedPreferences> {
-        self.synced_preferences.get()
     }
 
     pub fn get_status_resets_at(&self) -> Option<f64> {
@@ -377,19 +368,6 @@ impl UserSettingsStore {
         all
     }
 
-    /// Tells when one of the settings changes that decide how messages look, and at once.
-    pub fn subscribe(&'static self, callback: impl Fn() + 'static) -> rx::Disposer {
-        let seen = move || {
-            (
-                (self.inline_attachment_media.get(), self.inline_embed_media.get(), self.gif_auto_play.get()),
-                (self.render_embeds.get(), self.render_reactions.get(), self.animate_emoji.get()),
-                (self.animate_stickers.get(), self.render_spoilers.get(), self.message_display_compact.get()),
-            )
-        };
-        rx::untracked(&callback);
-        rx::reaction(seen, move |_, _| callback())
-    }
-
     /// Shows `settings` (the keys that are there) at once, sends them, and puts back what was when the server refuses.
     pub fn save_settings(&'static self, settings: wire::UserSettings) -> impl Future<Output = Result<(), http::Error>> {
         let previous = self.snapshot();
@@ -448,7 +426,6 @@ mod tests {
         assert_eq!((settings.locale().as_str(), settings.friend_source_flags(), settings.sensitive_content_guild_filter()), ("en-GB", 7, 1));
         assert!(!settings.default_share_voice_activity());
         assert_eq!(settings.guild_folders()[0].id, Some(-1));
-        assert_eq!(settings.privacy_setup_version(), Some(1));
         assert!(!settings.is_privacy_setup_pending());
     }
 

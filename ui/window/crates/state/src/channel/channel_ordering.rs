@@ -5,7 +5,7 @@ use crate::channel::channel::Channel;
 use base::constants::channel_constants::{channel_types, GUILD_TEXT_BASED_CHANNEL_TYPES};
 use base::constants::thread_constants::THREAD_ONLY_CHANNEL_TYPES;
 use base::Id;
-use indexmap::{IndexMap, IndexSet};
+use indexmap::IndexSet;
 use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
@@ -49,35 +49,6 @@ pub fn pick_default_guild_channel_id(
     let mut candidates = if viewable.is_empty() { thread_only } else { viewable };
     candidates.sort_by(|a, b| compare_channel_position(a, b));
     candidates.first().map(|channel| channel.id)
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum GuildChannelReorderErrorCode {
-    TargetChannelNotFound,
-    PrecedingChannelNotFound,
-    CannotPositionRelativeToSelfBlock,
-    PrecedingParentMismatch,
-    ParentNotFound,
-    ParentNotCategory,
-    CategoriesCannotHaveParents,
-    ParentNotInGuildList,
-    PrecedingNotInGuildList,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct GuildChannelReorderOperation {
-    pub channel_id: Id,
-    /// `None`: stays where it is; `Some(None)`: out of every category.
-    pub parent_id: Option<Option<Id>>,
-    pub preceding_sibling_id: Option<Id>,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct GuildChannelReorderPlan {
-    pub ordered_channels: Vec<Rc<Channel>>,
-    pub final_channels: Vec<Rc<Channel>>,
-    pub desired_parent_by_id: IndexMap<Id, Option<Id>>,
-    pub order_unchanged: bool,
 }
 
 pub fn compare_channel_ordering(a: &Channel, b: &Channel) -> Ordering {
@@ -150,61 +121,6 @@ pub fn compute_position_from_preceding_sibling_id(
         .map(|index| index + 1)
 }
 
-pub fn compute_guild_channel_reorder_plan(
-    channels: &[Rc<Channel>],
-    operation: GuildChannelReorderOperation,
-) -> Result<GuildChannelReorderPlan, GuildChannelReorderErrorCode> {
-    use GuildChannelReorderErrorCode as Code;
-    let ordered = sort_channels_for_ordering(channels);
-    let find = |id: Id| ordered.iter().find(|channel| channel.id == id);
-    let target = find(operation.channel_id).ok_or(Code::TargetChannelNotFound)?;
-    let mut desired_parent = None;
-    if target.is_guild_category() {
-        if operation.parent_id.flatten().is_some() {
-            return Err(Code::CategoriesCannotHaveParents);
-        }
-    } else {
-        desired_parent = operation.parent_id.unwrap_or(target.parent_id);
-    }
-    if let Some(parent) = desired_parent {
-        if !find(parent).ok_or(Code::ParentNotFound)?.is_guild_category() {
-            return Err(Code::ParentNotCategory);
-        }
-    }
-    let preceding = match operation.preceding_sibling_id {
-        Some(id) => Some(find(id).ok_or(Code::PrecedingChannelNotFound)?),
-        None => None,
-    };
-    let block = compute_channel_move_block_ids(&ordered, target.id);
-    if let Some(preceding) = preceding {
-        if block.contains(&preceding.id) {
-            return Err(Code::CannotPositionRelativeToSelfBlock);
-        }
-        if preceding.parent_id != desired_parent {
-            return Err(Code::PrecedingParentMismatch);
-        }
-    }
-    let (moving, mut last): (Vec<_>, Vec<_>) = ordered.iter().cloned().partition(|channel| block.contains(&channel.id));
-    let place = |id: Id| last.iter().position(|channel| channel.id == id);
-    let at = match (preceding, desired_parent) {
-        (Some(preceding), _) => {
-            let start = place(preceding.id).ok_or(Code::PrecedingNotInGuildList)? + 1;
-            let below = |channel: &&Rc<Channel>| preceding.is_guild_category() && channel.parent_id == Some(preceding.id);
-            start + last.iter().skip(start).take_while(below).count()
-        }
-        (None, Some(parent)) => place(parent).ok_or(Code::ParentNotInGuildList)? + 1,
-        (None, None) => 0,
-    };
-    last.splice(at..at, moving);
-    let desired_parent_by_id = last
-        .iter()
-        .map(|channel| (channel.id, if channel.id == target.id { desired_parent } else { channel.parent_id }))
-        .collect();
-    let same_order = last.iter().map(|channel| channel.id).eq(ordered.iter().map(|channel| channel.id));
-    let order_unchanged = same_order && target.parent_id == desired_parent;
-    Ok(GuildChannelReorderPlan { final_channels: last, desired_parent_by_id, order_unchanged, ordered_channels: ordered })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -241,24 +157,11 @@ mod tests {
     }
 
     #[test]
-    fn plans_moves() {
-        let go = |channel_id, parent_id, preceding: Option<u64>| {
-            let operation = GuildChannelReorderOperation {
-                channel_id: Id(channel_id),
-                parent_id,
-                preceding_sibling_id: preceding.map(Id),
-            };
-            compute_guild_channel_reorder_plan(&list(), operation)
-        };
-        // A category moves with its channels, behind the span of the one before it.
-        assert_eq!(ids(&go(20, None, Some(21)).unwrap().final_channels), [10, 32, 21, 20, 31, 30]);
-        assert_eq!(ids(&go(21, None, Some(20)).unwrap().final_channels), [10, 32, 20, 31, 30, 21]);
-        assert!(go(21, None, Some(20)).unwrap().order_unchanged);
-        let into = go(10, Some(Some(Id(21))), None).unwrap();
-        assert_eq!((ids(&into.final_channels), into.desired_parent_by_id[&Id(10)]), (vec![32, 20, 31, 30, 21, 10], Some(Id(21))));
-        assert_eq!(go(20, None, Some(31)), Err(GuildChannelReorderErrorCode::CannotPositionRelativeToSelfBlock));
-        assert_eq!(go(10, None, Some(31)), Err(GuildChannelReorderErrorCode::PrecedingParentMismatch));
-        assert_eq!(go(10, Some(Some(Id(32))), None), Err(GuildChannelReorderErrorCode::ParentNotCategory));
+    fn a_category_moves_with_its_channels() {
+        let block: Vec<Id> = compute_channel_move_block_ids(&list(), Id(20)).into_iter().collect();
+        assert_eq!(block, [Id(20), Id(30), Id(31)]);
+        let after = |preceding: Option<u64>| compute_position_from_preceding_sibling_id(&list(), Id(20), None, preceding.map(Id));
+        assert_eq!((after(None), after(Some(10)), after(Some(21)), after(Some(31))), (Some(0), Some(1), Some(2), None));
     }
 
     #[test]

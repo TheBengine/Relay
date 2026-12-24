@@ -17,10 +17,8 @@ mod popout_titlebar;
 #[allow(clippy::module_inception)]
 mod popout_window;
 mod popout_window_document;
-mod popout_window_manager;
 
 pub use mirrored_document_portal::{set_layers_of_document, MirroredDocumentPortal, MirroredDocumentTarget};
 pub use popout_titlebar::PopoutTitlebar;
 pub use popout_window::{PopoutWindow, PopoutWindowCloseReason};
 pub use popout_window_document::{mount_mirrored_document, MirroredDocument, StylesheetExclude};
-pub use popout_window_manager::{PopoutDescriptor, PopoutWindowManager};

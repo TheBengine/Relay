@@ -559,10 +559,6 @@ impl InputKeybindStore {
         self.set_primary_custom_keybind_combo(action, KeyCombo { global: Some(global), ..combo });
     }
 
-    pub fn transmit_mode(&self) -> TransmitMode {
-        self.transmit_mode.get()
-    }
-
     pub fn set_transmit_mode(&self, mode: TransmitMode) {
         self.transmit_mode.set(mode);
     }
@@ -618,10 +614,6 @@ impl InputKeybindStore {
     pub fn release_hold_source(&self, action: HoldAction, source: &Str, released: impl FnOnce() + 'static) {
         self.hold_sources.release(action, source, self.release_delay.get_untracked(), released);
         self.priority_speaker_held.set(self.hold_sources.priority_speaker_held());
-    }
-
-    pub fn priority_speaker_held(&self) -> bool {
-        self.priority_speaker_held.get()
     }
 
     pub fn push_to_mute_held(&self) -> bool {

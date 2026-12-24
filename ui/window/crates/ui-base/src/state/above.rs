@@ -29,8 +29,3 @@ thread_local! {
 pub fn set_close_all_modals(close: impl Fn() + 'static) {
     CLOSE_MODALS.set(Some(Rc::new(close)));
 }
-pub(crate) fn close_all_modals() {
-    if let Some(close) = CLOSE_MODALS.with_borrow(Clone::clone) {
-        close();
-    }
-}

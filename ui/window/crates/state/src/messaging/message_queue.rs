@@ -7,17 +7,11 @@ mod errors;
 mod prepare;
 mod sending;
 pub(crate) use sending::multipart;
-mod textarea_uploads;
-
-#[cfg(test)]
-mod tests;
-
 pub use prepare::PreparedSendAttachments;
 use textarea_uploads::TextareaAttachmentUpload;
-
 use crate::messaging::message_commands as commands;
 use crate::messaging::message_queue_state_machine::{
-    get_message_local_send_wait_ms, resolve_message_local_send_rate_limit_decision, MessageLocalSendRateLimitDecision,
+    resolve_message_local_send_rate_limit_decision, MessageLocalSendRateLimitDecision,
     MessageLocalSendRateLimitInput, MessageLocalSendRateLimitState,
 };
 use crate::messaging::message_request_utils::ApiAttachmentMetadata;
@@ -35,6 +29,12 @@ use indexmap::IndexMap;
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, VecDeque};
 use std::rc::Rc;
+mod textarea_uploads;
+
+#[cfg(test)]
+mod tests;
+
+
 
 const LOGGER: Logger = Logger::new("MessageQueue");
 /// Relay: messages wait in line while their server is away.
@@ -166,11 +166,6 @@ impl MessageQueueStore {
         }
         reservations.insert((channel_id, nonce), now + LOCAL_SEND_RESERVATION_TTL_MS);
         true
-    }
-
-    pub fn local_send_wait_ms(&self, channel_id: Id) -> f64 {
-        let state = self.local_send_limiters.borrow().get(&channel_id).copied();
-        state.map_or(0.0, |state| get_message_local_send_wait_ms(rate_limit_input(state)))
     }
 
     pub fn consume_local_send_reservation(&self, channel_id: Id, nonce: Id) -> bool {

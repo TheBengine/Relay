@@ -13,10 +13,6 @@ pub struct RuntimeCrashStore {
 }
 
 impl RuntimeCrashStore {
-    pub fn fatal_error(&self) -> Option<Str> {
-        self.fatal_error.get()
-    }
-
     /// The first one stays.
     pub fn trigger_fatal_crash(&self, error: impl Into<Str>) -> Str {
         if let Some(known) = self.fatal_error.get_untracked() {

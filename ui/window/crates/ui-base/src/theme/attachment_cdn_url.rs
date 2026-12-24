@@ -65,12 +65,6 @@ pub fn strip_attachment_signature(url: &str) -> String {
     format!("{base}{mark}{}{fragment}", kept.join("&"))
 }
 
-/// `attachmentUrlMayNeedRefresh`
-pub fn attachment_url_may_need_refresh(url: &str, now_ms: f64) -> bool {
-    let is_old = |ends_at| ends_at <= now_ms + ATTACHMENT_URL_REFRESH_MARGIN_MS;
-    url.contains(ATTACHMENT_PATH_SEGMENT) && attachment_url_expires_at(url).is_none_or(is_old)
-}
-
 /// When the signature of an attachment's address ends, in ms since 1970.
 pub fn attachment_url_expires_at(url: &str) -> Option<f64> {
     let head = url.split('#').next().unwrap_or_default();
@@ -107,7 +101,5 @@ mod tests {
         assert_eq!(strip("https://m/attachments/1/2/a.png?ex=1&is=2&hm=3"), "https://m/attachments/1/2/a.png");
         assert_eq!(strip("https://m/a?w=1&ex=1&=&&%68m=2&b#ex=1"), "https://m/a?w=1&b#ex=1");
         assert_eq!(strip("https://m/a?#x"), "https://m/a#x");
-        assert!(attachment_url_may_need_refresh("https://m/attachments/1/2/a.png", 0.0));
-        assert!(!attachment_url_may_need_refresh("https://m/a.png", 0.0));
     }
 }

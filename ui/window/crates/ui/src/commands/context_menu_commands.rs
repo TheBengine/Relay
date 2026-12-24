@@ -67,10 +67,6 @@ fn follow(config: ContextMenuConfig, align: MenuAlign) -> ContextMenuConfig {
     }
 }
 
-pub fn open_at_point<M>(x: f64, y: f64, render: impl IntoMenu<M>, config: ContextMenuConfig) {
-    open((x, y), render.into_menu(), config, None);
-}
-
 /// At `point`, else in the middle of the element; it follows the element.
 pub fn open_for_element<M>(
     element: &HtmlElement,
@@ -127,17 +123,6 @@ fn open_beside<T: JsCast>(
 
 pub fn open_from_element_bottom_right<M>(event: &MouseEvent, render: impl IntoMenu<M>, config: ContextMenuConfig) {
     open_beside(event, render.into_menu(), config, MenuAlign::TopRight, |rect| (rect.right(), rect.bottom() + 4.0));
-}
-
-/// `gutter`: how far above, 8 unless given.
-pub fn open_above_element_bottom_right<M>(
-    event: &MouseEvent,
-    render: impl IntoMenu<M>,
-    gutter: Option<f64>,
-    config: ContextMenuConfig,
-) {
-    let gutter = gutter.unwrap_or(GUTTER);
-    open_beside(event, render.into_menu(), config, MenuAlign::BottomRight, |rect| (rect.right(), rect.top() - gutter));
 }
 
 pub fn open_above_element_bottom_left<M>(

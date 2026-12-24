@@ -6,7 +6,7 @@ use crate::guild::guild::Guild;
 use crate::permissions::permission_utils::{self, NONE};
 use base::perm::thread_view;
 use base::{Id, Permissions};
-use rx::{Disposer, Obs, ObsMap};
+use rx::{Obs, ObsMap};
 use std::collections::HashSet;
 use std::rc::Rc;
 
@@ -191,14 +191,6 @@ impl PermissionStore {
         if guild_id.is_some() {
             self.bump_global_version();
         }
-    }
-
-    /// Calls at once and whenever a permission may have changed, until the answer is dropped.
-    pub fn subscribe(&'static self, callback: impl Fn() + 'static) -> Disposer {
-        rx::autorun(move || {
-            self.version();
-            rx::untracked(&callback);
-        })
     }
 }
 

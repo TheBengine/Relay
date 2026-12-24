@@ -3,7 +3,7 @@
 
 use crate::expressions::favorite_meme::FavoriteMeme;
 use base::text::utf16_len;
-use base::wire::{Attachment, Embed, EmbedMedia, Field};
+use base::wire::{Embed, EmbedMedia, Field};
 use base::{tr, Str};
 use std::rc::Rc;
 use ui_base::theme::attachment_cdn_url::parse_url;
@@ -56,13 +56,6 @@ fn kind_name(content_type: Option<&Str>) -> Str {
     }
 }
 
-pub fn derive_default_name_from_attachment(attachment: &Attachment) -> Str {
-    trimmed(&attachment.title)
-        .or_else(|| clean_filename(&attachment.filename))
-        .or_else(|| extract_filename_from_url(attachment.url.value()?))
-        .unwrap_or_else(|| kind_name(attachment.content_type.value()))
-}
-
 pub fn derive_default_name_from_embed_media(media: &EmbedMedia, embed: Option<&Embed>) -> Str {
     embed
         .and_then(|embed| trimmed(&embed.title))
@@ -77,10 +70,6 @@ pub struct FavoritedBy<'a> {
     pub content_hash: Option<&'a str>,
     pub gif_provider: Option<&'a str>,
     pub gif_slug: Option<&'a str>,
-}
-
-pub fn is_favorited(memes: &[Rc<FavoriteMeme>], by: FavoritedBy) -> bool {
-    find_favorited_meme(memes, by).is_some()
 }
 
 pub fn find_favorited_meme(memes: &[Rc<FavoriteMeme>], by: FavoritedBy) -> Option<Rc<FavoriteMeme>> {

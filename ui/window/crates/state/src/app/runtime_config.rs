@@ -6,16 +6,16 @@
 //! getter gives what a Relay server without extras would say, where the source throws.
 
 use super::account_identity_features as identity;
-use super::discovery_features::{discovery_enabled_of, is_discovery_available};
-use super::instance_snapshot_store::{instance_snapshot_store, snapshot_of_own_server, runtime_instance_key};
-use super::network_origin::{is_official_instance_host, normalize_instance_endpoint, Address, InstanceEndpointKind, OFFICIAL_INSTANCE_DISPLAY_HOST};
+use super::discovery_features::is_discovery_available;
+use super::instance_snapshot_store::{instance_snapshot_store, runtime_instance_key};
+use super::network_origin::Address;
 pub use super::runtime_config_snapshot::RuntimeConfigSnapshot;
 use super::runtime_config_snapshot::{
-    InstanceAppPublic, InstanceBuiltInGuildBadgeImages, InstanceCommunity, InstanceConnectionProvider, InstanceFeatures,
-    InstanceGuildBadge, InstanceNotice, InstanceServices, LimitConfigSnapshot,
+    InstanceAppPublic, 
+    InstanceNotice, LimitConfigSnapshot,
 };
 use base::constants::account_config_constants::{
-    email_code_availability, email_delivery_states, guild_join_gates, interaction_tier_modes, verification_bases,
+    email_delivery_states, guild_join_gates, interaction_tier_modes, verification_bases,
 };
 use base::constants::app_constants::API_CODE_VERSION;
 use base::{Id, Str};
@@ -40,16 +40,6 @@ pub struct RuntimeConfigStore {
 
 thread_local! {
     static BEFORE_THE_ANSWER: Rc<RuntimeConfigSnapshot> = Rc::default();
-}
-
-pub fn describe_api_endpoint(endpoint: &str) -> Str {
-    let Some(normalized) = normalize_instance_endpoint(endpoint, InstanceEndpointKind::Api) else { return endpoint.to_string().into() };
-    let Some(without_scheme) = normalized.strip_prefix("https://") else { return normalized.clone() };
-    let (host, path) = without_scheme.split_at(without_scheme.find('/').unwrap_or(without_scheme.len()));
-    if is_official_instance_host(host) {
-        return format!("{OFFICIAL_INSTANCE_DISPLAY_HOST}{path}").into();
-    }
-    without_scheme.to_string().into()
 }
 
 fn assert_code_version(version: u32) -> Result<(), Str> {
@@ -110,10 +100,6 @@ impl RuntimeConfigStore {
         self.active.get().unwrap_or_else(|| BEFORE_THE_ANSWER.with(Rc::clone))
     }
 
-    pub fn upload_relay_endpoint(&self) -> Option<Str> {
-        self.read(|snapshot| snapshot.upload_relay_endpoint.clone())
-    }
-
     fn active_gif_provider_override(&self) -> Option<GifProviderOverride> {
         let info = self.gif_provider_override.get()?;
         let snapshot = self.active.get()?;
@@ -154,18 +140,6 @@ impl RuntimeConfigStore {
         }
     }
 
-    pub fn api_code_version(&self) -> u32 {
-        self.read(|snapshot| snapshot.api_code_version)
-    }
-    pub fn features(&self) -> InstanceFeatures {
-        self.read(|snapshot| snapshot.features.clone())
-    }
-    pub fn community(&self) -> InstanceCommunity {
-        self.read(|snapshot| snapshot.community.clone())
-    }
-    pub fn services(&self) -> InstanceServices {
-        self.read(|snapshot| snapshot.services.clone())
-    }
     pub fn limits(&self) -> Rc<LimitConfigSnapshot> {
         self.read(|snapshot| snapshot.limits.clone())
     }
@@ -180,12 +154,6 @@ impl RuntimeConfigStore {
         assert_code_version(snapshot.api_code_version)?;
         self.active.set(Some(Rc::new(snapshot)));
         Ok(())
-    }
-
-    /// Asks the server that this page came from and goes by its answer.
-    pub async fn load(&self) -> Result<(), Str> {
-        let document = host::instance::resolve().await?;
-        self.apply_snapshot(snapshot_of_own_server(&document)?)
     }
 
     pub async fn refresh_discovery(&self) -> Result<(), Str> {
@@ -246,9 +214,6 @@ impl RuntimeConfigStore {
     pub fn is_self_hosted(&self) -> bool {
         self.read(|snapshot| snapshot.features.self_hosted)
     }
-    pub fn discovery_enabled(&self) -> bool {
-        self.read(|snapshot| discovery_enabled_of(&snapshot.features))
-    }
     pub fn discovery_available(&self) -> bool {
         self.read(|snapshot| is_discovery_available(&snapshot.features, &snapshot.community))
     }
@@ -287,21 +252,8 @@ impl RuntimeConfigStore {
     pub fn guild_join_gate(&self) -> Str {
         self.read(|snapshot| snapshot.features.guild_join_gate.clone()).unwrap_or(Str::Static(guild_join_gates::ALWAYS))
     }
-    /// `EmailCodeAvailability`
-    pub fn email_code_availability_for(&self, has_email: bool, email_verified: bool) -> Str {
-        Str::Static(match () {
-            _ if self.uses_username_sign_in() => email_code_availability::IDENTITY_MODE_USERNAME,
-            _ if self.email_delivery_state() != email_delivery_states::ON => email_code_availability::DELIVERY_OFF,
-            _ if !has_email || !email_verified => email_code_availability::NO_OWNED_EMAIL,
-            _ => email_code_availability::AVAILABLE,
-        })
-    }
     pub fn uses_username_sign_in(&self) -> bool {
         self.read(|snapshot| identity::uses_username_sign_in(&snapshot.features))
-    }
-    /// `TagStyles`
-    pub fn tag_style(&self) -> Str {
-        self.read(|snapshot| identity::tag_style_of(&snapshot.features))
     }
     pub fn uses_unique_usernames(&self) -> bool {
         self.read(|snapshot| identity::uses_unique_usernames(&snapshot.features))
@@ -315,9 +267,6 @@ impl RuntimeConfigStore {
     pub fn privacy_url(&self) -> Option<Str> {
         self.app_public().legal.privacy_url.clone()
     }
-    pub fn guidelines_url(&self) -> Option<Str> {
-        self.app_public().legal.guidelines_url.clone()
-    }
     pub fn requires_self_hosted_setup(&self) -> bool {
         self.active.get().is_some_and(|snapshot| snapshot.features.self_hosted && !snapshot.app_public.setup.configured)
     }
@@ -330,24 +279,6 @@ impl RuntimeConfigStore {
     pub fn instance_notice(&self) -> Option<InstanceNotice> {
         self.read(|snapshot| snapshot.notice.clone())
     }
-    pub fn guild_badges(&self) -> Rc<[InstanceGuildBadge]> {
-        self.read(|snapshot| snapshot.guild_badges.clone())
-    }
-    pub fn guild_badges_partial(&self) -> bool {
-        self.read(|snapshot| snapshot.guild_badges_partial)
-    }
-    pub fn custom_badges_version(&self) -> Option<Str> {
-        self.read(|snapshot| snapshot.custom_badges_version.clone())
-    }
-    pub fn built_in_guild_badge_images(&self) -> InstanceBuiltInGuildBadgeImages {
-        self.read(|snapshot| snapshot.built_in_guild_badge_images.clone())
-    }
-    pub fn hidden_built_in_guild_badges(&self) -> Rc<[Str]> {
-        self.read(|snapshot| snapshot.hidden_built_in_guild_badges.clone())
-    }
-    pub fn connection_providers(&self) -> Vec<InstanceConnectionProvider> {
-        self.services().connection_providers
-    }
     pub fn marketing_host(&self) -> Str {
         Address::parse(&self.marketing_endpoint()).map(|url| url.host()).unwrap_or_default().into()
     }
@@ -358,9 +289,6 @@ impl RuntimeConfigStore {
     /// Only Fluxer's own service has moved.
     pub fn moved_web_app_hosts(&self) -> Vec<Str> {
         Vec::new()
-    }
-    pub fn local_instance_domain(&self) -> Str {
-        Address::parse(&self.api_endpoint()).map(|url| url.hostname).unwrap_or_default().into()
     }
 }
 
@@ -383,7 +311,6 @@ mod tests {
         assert!(config.get_snapshot_or_null().is_none() && config.is_self_hosted() && config.media_endpoint().is_empty());
         config.apply_snapshot(runtime_snapshot_from_discovery(RELAY_DOCUMENT).unwrap()).unwrap();
         assert_eq!(config.invite_url_base(), "relay-app.localhost/invite");
-        assert_eq!(config.local_instance_domain(), "relay-app.localhost");
         assert!(config.uses_unique_usernames() && config.verifies_by_local_credential() && !config.dm_picker_available());
         config.apply_gif_provider_headers("klipy", Some("KLIPY"), None);
         assert_eq!(config.gif_provider_display_name(), "KLIPY");
@@ -394,8 +321,5 @@ mod tests {
         config.adopt_refreshed(&fresh.unwrap());
         assert_eq!(config.get_snapshot().gif_provider_display_name, "GIPHY", "only some parts are refreshed");
         assert_eq!(config.verification_basis(), "confirmed_email");
-        assert_eq!(config.tag_style(), "random");
-        assert_eq!(config.email_code_availability_for(true, false), "no_owned_email");
-        assert_eq!(describe_api_endpoint("https://web.fluxer.app/api"), "fluxer.com/api");
     }
 }

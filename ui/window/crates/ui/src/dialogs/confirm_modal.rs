@@ -3,7 +3,7 @@
 
 use super::{modal, ModalSize};
 use crate::commands::modal_commands;
-use crate::utils::use_element_overflow::{use_element_overflow, OverflowAxis};
+use ui_base::hooks::{use_element_overflow, OverflowAxis};
 use crate::utils::Work;
 use crate::{Button, ButtonVariant};
 use base::{texts, tr};

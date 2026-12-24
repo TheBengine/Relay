@@ -58,7 +58,6 @@ const slides = (id) => async (p) => {
 export default {
 	'controls/accordion-anchor': ['b', 'c', 'a', 'b', 'b'].map(anchored),
 	'controls/floating-pane-ring': ['press Tab', 'press ArrowRight', 'wait 100', 'press ArrowRight', 'wait 100'],
-	'controls/resizable-pane-popout': ['bottom-start', 'right-end', 'bottom'].flatMap((id) => [`click #${id}`, 'wait 400', async (p) => { await p.keyboard.press('Escape'); await p.waitForTimeout(400); }]),
 	'controls/focus-ring-wrapper': ['click #a', 'click #b', 'click #c'],
 	'controls/copy-button': [press(0), clipboard, 'wait 2300', press(1), clipboard],
 	'controls/pagination': ['click button >> nth=2', 'click button:text-is("20") >> nth=0', 'click button:text-is("20") >> nth=1', 'click button:text-is("1") >> nth=1', 'click button:text-is("4") >> nth=0',
@@ -70,12 +69,11 @@ export default {
 	'controls/accordion': ['click button', caret(0), 'click text=Full', 'click #act', 'click text=With words', 'click text=Compact', 'press Enter', caret(2), caret(3), 'click text=Plain'].map(still),
 	'controls/stepped-carousel': ['click button', 'click #second', 'click text=More', 'click #third', 'click #first', 'click #third'].map(still).concat(['first', 'third', 'first', 'second', 'first'].map(slides)),
 	'controls/floating-pane': ['mouse 60 21', 'down', 'up', (p) => p.dblclick('button >> nth=0'), 'press a', 'press ArrowLeft', (p) => p.dblclick('[data-floating-pane-resize-edge=right] >> nth=1')],
-	'controls/resizable-pane': [(p) => p.click('[data-resizable-pane-edge=top]'), 'press ArrowUp', 'press Tab', 'press Home', async (p) => {
+	'controls/resizable-pane': [async (p) => {
 		const box = await p.locator('[role=separator]').boundingBox();
 		await p.mouse.move(box.x + box.width / 2, box.y + 50);
 	}, 'down', 'mouse 650 200', 'mouse 500 200', 'mouse 880 200', 'up', 'mouse 700 200'],
 	'controls/relay-blocks': ['click button', clipboard],
 	'controls/relay-fields': ['type b', 'wait 100', 'type cdefgh', 'press Enter', 'click label:has-text("Password")', 'type pw', 'press Enter', 'press Tab', 'click [role=radio] >> nth=0', 'click label:has-text("Fine")', 'click #other', 'wait 100',
 		'click [data-flx="relay.slider.gain.reset"]', 'click #other', 'click #other'],
-	'controls/helpers': ['click #queue', 'wait 200', 'click #begin', 'click #begin', 'click #release', 'click #begin', 'wait 2100', 'click #begin', 'click #copy', clipboard],
 };

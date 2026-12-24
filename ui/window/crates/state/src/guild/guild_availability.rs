@@ -47,14 +47,6 @@ impl GuildAvailabilityStore {
         });
     }
 
-    /// Of a kept picture of the last session: every community with whether it was unavailable.
-    pub fn hydrate_from_snapshot(&self, guilds: &[(Id, bool)]) {
-        rx::batch(|| {
-            self.unavailable_guilds.replace(guilds.iter().filter(|(_, gone)| *gone).map(|(id, _)| *id));
-            self.degraded_guilds.clear();
-        });
-    }
-
     pub fn total_unavailable_guilds(&self) -> usize {
         self.unavailable_guilds.len()
     }

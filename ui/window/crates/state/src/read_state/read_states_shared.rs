@@ -98,10 +98,6 @@ pub fn compare_message_ids(a: Option<Id>, b: Option<Id>) -> Ordering {
     a.cmp(&b)
 }
 
-pub fn is_newer_message_id(a: Option<Id>, b: Option<Id>) -> bool {
-    a > b
-}
-
 /// Equal when one of them is not a number.
 pub fn compare_read_state_versions(a: Option<&str>, b: Option<&str>) -> Ordering {
     match (normalize_version(a), normalize_version(b)) {
@@ -140,7 +136,6 @@ mod tests {
 
     #[test]
     fn no_id_is_the_oldest() {
-        assert!(is_newer_message_id(Some(Id(1)), None) && !is_newer_message_id(None, None) && !is_newer_message_id(None, Some(Id(0))));
         assert_eq!(chunk_entries(&[1, 2, 3], 2), [vec![1, 2], vec![3]]);
     }
 }

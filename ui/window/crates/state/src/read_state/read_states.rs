@@ -24,15 +24,12 @@ use std::rc::Rc;
 
 const LOGGER: Logger = Logger::new("ReadStates");
 
-type Listener = Rc<dyn Fn()>;
 
 #[derive(Default)]
 pub struct ReadStatesStore {
     states: RefCell<IndexMap<Id, Rc<ReadStateEntry>>>,
     archived_states: RefCell<IndexMap<Id, ArchivedReadState>>,
     mention_channels: RefCell<IndexSet<Id>>,
-    listeners: RefCell<Vec<(u32, Listener)>>,
-    last_listener: Cell<u32>,
     version: Obs<u32>,
     private_channel_version: Obs<u32>,
     has_pending_private_channel_change: Cell<bool>,
@@ -99,10 +96,6 @@ impl ReadStatesStore {
                 self.private_channel_version.set(self.private_channel_version.get_untracked().wrapping_add(1));
             }
         });
-        let listeners: Vec<Listener> = self.listeners.borrow().iter().map(|(_, listener)| listener.clone()).collect();
-        for listener in listeners {
-            listener();
-        }
     }
 
     fn suppress_version_bumps(&self, callback: impl FnOnce()) {
@@ -207,11 +200,6 @@ impl ReadStatesStore {
         self.mention_channels.borrow_mut().shift_remove(&channel_id);
         self.notify_change(Changed::Removed(channel_id, guild_id));
         true
-    }
-
-    pub fn clear_all(&self) {
-        self.reset();
-        self.notify_change(Changed::Everything);
     }
 
     fn reset(&self) {
@@ -331,16 +319,6 @@ impl ReadStatesStore {
         self.get_if_exists(channel_id).map_or(0.0, |state| state.last_pin_timestamp.get())
     }
 
-    /// Calls at once and then after every change, until the answer is dropped or for good with `forever()`.
-    pub fn subscribe(&'static self, callback: impl Fn() + 'static) -> ReadStatesSubscription {
-        let id = self.last_listener.get().wrapping_add(1);
-        self.last_listener.set(id);
-        let callback: Listener = Rc::new(callback);
-        self.listeners.borrow_mut().push((id, callback.clone()));
-        callback();
-        ReadStatesSubscription(Some(id))
-    }
-
     pub async fn flush_pending_acks(&'static self) {
         self.ack_queue.flush(FlushMode::All).await;
     }
@@ -436,20 +414,3 @@ impl ReadStatesStore {
     }
 }
 
-/// Of [`ReadStatesStore::subscribe`]; ends when it is dropped.
-#[must_use = "it ends when it is dropped"]
-pub struct ReadStatesSubscription(Option<u32>);
-
-impl ReadStatesSubscription {
-    pub fn forever(mut self) {
-        self.0 = None;
-    }
-}
-
-impl Drop for ReadStatesSubscription {
-    fn drop(&mut self) {
-        if let Some(id) = self.0 {
-            read_states().listeners.borrow_mut().retain(|(known, _)| *known != id);
-        }
-    }
-}

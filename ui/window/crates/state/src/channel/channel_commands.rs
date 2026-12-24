@@ -109,13 +109,6 @@ pub async fn remove(channel_id: Id, silent: bool, options: RemoveChannelOptions)
     result.or_log(LOGGER, format!("Failed to delete channel {channel_id}"))
 }
 
-pub async fn bulk_delete_my_messages(channel_id: Id) -> Result<(), Error> {
-    let request = http::post(endpoints::channel_bulk_delete_my_messages(channel_id)).json(&json!({}));
-    request.done().await.or_log(LOGGER, format!("Failed to delete caller's messages in channel {channel_id}"))?;
-    LOGGER.debug(format!("Deleted caller's messages in channel {channel_id}"));
-    Ok(())
-}
-
 pub async fn update_permission_overwrites(channel_id: Id, permission_overwrites: &[Overwrite]) -> Result<wire::Channel, Error> {
     let what = format!("Failed to update permission overwrites for channel {channel_id}");
     request_channel_patch(channel_id, &json!({ "permission_overwrites": permission_overwrites })).await.or_log(LOGGER, what)

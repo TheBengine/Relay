@@ -11,7 +11,7 @@ export default {
 	],
 	'questions/alerts': [
 		...['generic', 'titled', 'deferred', 'paused', 'limited', 'seconds'].flatMap((id) => [`click #${id}`, 'press Escape']), 'click #minutes', secondary, 'click #both', 'press Escape', 'click #unknown', secondary,
-		'click #channel', ...escape(4), 'click #category', ...escape(4), 'click #emoji', ...escape(5), 'click #sticker', ...escape(3), 'click #voice', ...escape(4), 'click #dm', ...escape(8), 'click #dm-said', ...escape(2),
+		'click #channel', ...escape(4), 'click #category', ...escape(4), 'click #emoji', ...escape(5), 'click #sticker', ...escape(3), 'click #dm', ...escape(8), 'click #dm-said', ...escape(2),
 	],
 	'questions/slate': ['click text=Again', 'click text=Wide', 'focus button:has-text("Busy")', 'press Enter'],
 	'questions/copy-link': [copy(0), copy(1), 'wait 1500', copy(0), 'wait 1700', 'wait 1500', 'click input >> nth=0', copy(0), 'click #empty', 'wait 300'],

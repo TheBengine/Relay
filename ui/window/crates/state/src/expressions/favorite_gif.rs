@@ -95,9 +95,6 @@ impl FavoriteGifStore {
     pub fn set_save_gif_favorites_as_saved_media(&self, value: bool) {
         self.save_gif_favorites_as_saved_media.set(value);
     }
-    pub fn has_seen_favorite_gif_first_time_prompt(&self) -> bool {
-        self.has_seen_favorite_gif_first_time_prompt.get()
-    }
 
     pub fn total_count(&self) -> usize {
         self.favorite_gifs.get().len()

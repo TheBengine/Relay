@@ -75,12 +75,6 @@ pub(super) fn handle_thread_list_sync(data: &event::ThreadListSync) {
     }
 }
 
-pub(super) fn handle_thread_member_list_update(data: &event::ThreadMemberList) {
-    if thread_guilds().is_active(data.guild_id) {
-        thread_roster().handle_list_update(data);
-    }
-}
-
 pub(super) fn handle_thread_member_update(data: &event::GuildThreadMember) {
     if !thread_guilds().is_active(data.guild_id) || !channel_threads().is_current_user(data.member.user_id.cloned()) {
         return;

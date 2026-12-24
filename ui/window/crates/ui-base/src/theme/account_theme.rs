@@ -82,12 +82,6 @@ impl AccountTheme {
     pub fn sync_across_devices(&self) -> bool {
         self.0.get().sync_across_devices
     }
-    pub fn local_theme(&self) -> ThemeType {
-        self.0.get().local_theme
-    }
-    pub fn server_theme(&self) -> ThemeType {
-        self.0.get().server_theme
-    }
     pub fn theme_preference(&self) -> ThemeType {
         let own = self.0.get();
         if own.sync_across_devices { own.server_theme } else { own.local_theme }

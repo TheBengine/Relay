@@ -80,28 +80,6 @@ pub fn holds_role_outside(member_role_ids: &[Id], excluded: &HashSet<Id>) -> boo
     member_role_ids.iter().any(|id| !excluded.contains(id))
 }
 
-#[derive(Clone, Debug, PartialEq)]
-pub enum SelfAssignableRolePick {
-    Allowed { replaced_role_ids: Vec<Id> },
-    Refused { max_roles: u32 },
-}
-
-pub fn evaluate_self_assignable_role_pick(
-    section_role_ids: &[Id],
-    max_roles: Option<u32>,
-    role_id: Id,
-    has_role: impl Fn(Id) -> bool,
-) -> SelfAssignableRolePick {
-    let held_others: Vec<Id> = section_role_ids.iter().copied().filter(|id| *id != role_id && has_role(*id)).collect();
-    match max_roles {
-        Some(1) => SelfAssignableRolePick::Allowed { replaced_role_ids: held_others },
-        Some(max_roles) if !has_role(role_id) && held_others.len() >= max_roles as usize => {
-            SelfAssignableRolePick::Refused { max_roles }
-        }
-        _ => SelfAssignableRolePick::Allowed { replaced_role_ids: Vec::new() },
-    }
-}
-
 pub fn resolve_self_assignable_roles(guild: &Guild, roles: &[SelfAssignableRole]) -> Vec<AvailableSelfAssignableRole> {
     let known = |role: &SelfAssignableRole| {
         let found = guild.role(role.id).filter(|role| !role.is_everyone())?;
@@ -207,14 +185,5 @@ mod tests {
         assert_eq!(block(role(4, 3, Permissions::NONE)), Some(SelfAssignableRoleBlock::AboveModeratorRoles));
         assert_eq!(block(role(6, 1, Permissions::NONE)), Some(SelfAssignableRoleBlock::ElevatedPermissions));
         assert_eq!(block(role(7, 1, Permissions::BYPASS_SLOWMODE)), Some(SelfAssignableRoleBlock::ElevatedPermissions));
-    }
-
-    #[test]
-    fn picking() {
-        let all = [Id(1), Id(2), Id(3)];
-        let pick = |most, id, held: &[u64]| evaluate_self_assignable_role_pick(&all, most, Id(id), |id| held.contains(&id.0));
-        assert_eq!(pick(Some(1), 1, &[2]), SelfAssignableRolePick::Allowed { replaced_role_ids: vec![Id(2)] });
-        assert_eq!(pick(Some(2), 1, &[2, 3]), SelfAssignableRolePick::Refused { max_roles: 2 });
-        assert_eq!(pick(None, 1, &[2, 3]), SelfAssignableRolePick::Allowed { replaced_role_ids: vec![] });
     }
 }

@@ -44,7 +44,7 @@ pub use anime_element::{AnimeButton, AnimeSpan};
 pub use anime_element::{render as render_anime, same as same_anime, AnimeBuilder, AnimeTag};
 pub use anime_presence::AnimePresence;
 pub use element::*;
-pub use presence::{use_is_present, AnimatePresence, PresenceMode};
+pub use presence::{AnimatePresence, PresenceMode};
 pub use target::{Animate, Initial, MotionStyle, Target, Val, Variants};
 pub use transition::{Ease, Repeat, Transition};
 pub use value::{

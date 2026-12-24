@@ -49,10 +49,6 @@ pub struct MentionConfirmationModel {
 }
 pub type MentionConfirmationSnapshot = MentionConfirmationModel;
 
-pub fn create_mention_confirmation_snapshot() -> MentionConfirmationSnapshot {
-    MentionConfirmationSnapshot::default()
-}
-
 pub fn transition_mention_confirmation_snapshot(
     snapshot: &MentionConfirmationSnapshot,
     event: MentionConfirmationEvent,
@@ -77,6 +73,7 @@ mod tests {
 
     #[test]
     fn it_stays_as_long_as_the_text_is_the_same() {
+        let start = MentionConfirmationSnapshot::default();
         let info = |text: &'static str| MentionConfirmationInfo {
             mention_type: MentionType::Everyone,
             member_count: 90,
@@ -86,7 +83,6 @@ mod tests {
             role_id: None,
             role_name: None,
         };
-        let start = create_mention_confirmation_snapshot();
         let ask = |snapshot: &_, text, now: &'static str| {
             let event = MentionConfirmationEvent::Requested { info: info(text), current_source_content: now.into() };
             transition_mention_confirmation_snapshot(snapshot, event)

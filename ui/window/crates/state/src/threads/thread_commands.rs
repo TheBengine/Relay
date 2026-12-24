@@ -136,11 +136,6 @@ pub async fn update_thread(thread: &Channel, body: &ThreadPatchBody) -> Result<(
     Ok(())
 }
 
-pub async fn delete_thread(thread: &Channel) -> Result<(), Error> {
-    assert_active(thread.guild_id)?;
-    http::delete(endpoints::channel(thread.id)).done().await
-}
-
 pub async fn join_thread(thread: &Channel) -> Result<(), Error> {
     assert_active(thread.guild_id)?;
     http::put(endpoints::channel_thread_member(thread.id, Id::ME)).done().await
@@ -151,11 +146,6 @@ pub async fn leave_thread(thread: &Channel) -> Result<(), Error> {
     http::delete(endpoints::channel_thread_member(thread.id, Id::ME)).done().await?;
     thread_memberships().remove(thread.id);
     Ok(())
-}
-
-pub async fn remove_thread_member(thread: &Channel, user_id: Id) -> Result<(), Error> {
-    assert_active(thread.guild_id)?;
-    http::delete(endpoints::channel_thread_member(thread.id, user_id)).done().await
 }
 
 pub async fn update_thread_member_settings(thread: &Channel, body: &ThreadMemberSettingsBody) -> Result<(), Error> {

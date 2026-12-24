@@ -11,12 +11,12 @@ use super::reaction_users_state_machine::{
 use crate::{users, User};
 use base::{Id, Str};
 use rustc_hash::{FxHashMap, FxHashSet};
-use rx::{Disposer, ObsMap};
+use rx::ObsMap;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
-
 pub use super::counted_set_state_machine::{CountedEntry, CountedItem, CountedRecord};
 pub use super::reaction_users_state_machine::{FetchMode, FetchStatus};
+
 
 const MAX_TRACKED_REQUEST_KEYS: usize = 512;
 
@@ -200,10 +200,6 @@ impl<K: CountedItem> CountedSetManager<K> {
             let entry = self.get_or_create_users_entry(&key);
             self.commit_users_event(&key, &entry, ReactionUsersEvent::FetchError { request_id });
         }
-    }
-
-    pub fn subscribe_message(&'static self, message_id: Id, listener: impl Fn() + 'static) -> Disposer {
-        rx::reaction(move || self.message_notices.get(&message_id), move |_, _| listener())
     }
 
     fn users_entry(&self, key: &EntryKey) -> Option<Rc<ReactionUsersSnapshot>> {

@@ -48,33 +48,6 @@ pub struct DiscoverySearchParams {
     pub offset: u32,
 }
 
-pub async fn search_guilds(params: DiscoverySearchParams) -> Result<DiscoverySearchResponse, Error> {
-    #[derive(Deserialize)]
-    struct Count {
-        category_type: u32,
-        count: u32,
-    }
-    #[derive(Deserialize)]
-    struct Payload {
-        guilds: Vec<DiscoveryGuild>,
-        total: u32,
-        #[serde(default)]
-        category_counts: Option<Vec<Count>>,
-    }
-    let said = |text: Option<Str>| text.filter(|text| !text.is_empty());
-    let request = http::get(endpoints::DISCOVERY_GUILDS)
-        .query("limit", params.limit)
-        .query("offset", params.offset)
-        .query_if("query", said(params.query))
-        .query_if("category", params.category)
-        .query_if("language", said(params.language))
-        .query_if("tag", said(params.tag))
-        .query_if("sort_by", said(params.sort_by));
-    let Payload { guilds, total, category_counts } = request.send().await?;
-    let category_counts = category_counts.map(|counts| counts.iter().map(|entry| (entry.category_type, entry.count)).collect());
-    Ok(DiscoverySearchResponse { guilds, total, category_counts })
-}
-
 pub async fn join_guild(guild_id: Id) -> Result<(), Error> {
     http::post(endpoints::discovery_join(guild_id)).done().await?;
     LOGGER.debug(format!("Joined guild {guild_id} via discovery"));
