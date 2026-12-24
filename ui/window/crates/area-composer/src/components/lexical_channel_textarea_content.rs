@@ -35,6 +35,7 @@ use crate::utils::replace_command_utils::is_replace_command;
 use crate::utils::typed_emoji_shortcode_utils::{
     create_composer_emoji_payload, resolve_typed_emoji_shortcodes, resolve_typed_emoji_token,
 };
+use crate::dialogs::create_poll_modal::{can_create_polls, CreatePollModal};
 use css::InputWrapper as wrapper_styles;
 use css::LexicalChannelTextareaContent as lexical_styles;
 use css::TextareaInput as styles;
@@ -65,6 +66,7 @@ use state::{
     messaging_messages, runtime_config, slots, Channel,
 };
 use std::rc::Rc;
+use ui::commands::modal_commands;
 use ui::commands::context_menu_commands;
 use ui_base::accessibility::accessibility;
 use ui_base::state::{keyboard_mode, popouts};
@@ -211,6 +213,7 @@ pub fn LexicalChannelTextareaContent(
         referenced_message: referenced_message.clone(),
         reply_mentioning: replying.as_ref().map(|reply| reply.mentioning),
     });
+    let send_poll = send_message.clone();
     let submit_with = embedded.as_ref().map_or(send_message, |embedded| embedded.on_submit.clone());
     let send = use_latest(with!((submit_with) move |outgoing: OutgoingMessage| {
         let was_sent = submit_with.call(outgoing);
@@ -421,11 +424,20 @@ pub fn LexicalChannelTextareaContent(
     }));
 
     let slash = slash_command.get();
-    let menu = with!((channel, upload_files) move || {
+    let menu = with!((channel, upload_files, send_poll) move || {
         let on_create_thread = (is_channel && can_start_thread_in(&channel)).then(|| {
             Callback::new(with!((channel) move |(): ()| {
                 context_menu_commands::close();
                 slots::OPEN_CREATE_THREAD.call((channel.clone(), None));
+            }))
+        });
+        let on_create_poll = (is_channel && can_create_polls(&channel)).then(|| {
+            Callback::new(with!((send_poll) move |(): ()| {
+                context_menu_commands::close();
+                if !input_disabled {
+                    let send_poll = send_poll.clone();
+                    modal_commands::push(move || jsx! { <CreatePollModal on_submit={send_poll.clone()} /> });
+                }
             }))
         });
         jsx! {
@@ -437,6 +449,7 @@ pub fn LexicalChannelTextareaContent(
                 on_upload_as_file={upload_as_file.clone()}
                 on_send_voice_message={is_channel.then(|| on_send_voice_message.clone())}
                 on_create_thread={on_create_thread}
+                on_create_poll={on_create_poll}
             />
         }
     });

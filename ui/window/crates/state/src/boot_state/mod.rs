@@ -22,7 +22,6 @@ use crate::messaging::channel_messages::{ChannelMessages, LoadCompleteOptions};
 use crate::messaging::message_member_load_utils::collect_message_model_guild_member_user_ids;
 use crate::messaging::message_references::MessageReferenceState;
 use crate::read_state::read_states_shared::{BootStateUnreadBoundary, BootStateUnreadView};
-#[allow(unused_imports)] // a store's own method goes first
 use crate::*;
 use base::constants::channel_constants::message_states;
 use base::wire::{self, Field, ProfileWire};

@@ -99,8 +99,8 @@ pub fn SearchableListPopout(
     use_effect((), move || {
         Frame::next(move |_| {
             if let Some(input) = input.get() {
+                // Opens empty: selecting could only make the next key replace what was typed meanwhile.
                 let _ = input.focus();
-                input.select();
             }
         })
     });

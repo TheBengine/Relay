@@ -34,7 +34,7 @@ use ui::dialogs::alerts::show_dm_action_error_modal;
 use view::prelude::*;
 
 pub fn register() {
-    slots::GROUP_DM_AVATAR.fill(|asked| jsx! { <GroupDMAvatar channel={asked.channel} size={asked.size} /> });
+    slots::GROUP_DM_AVATAR.fill(|asked| jsx! { <GroupDMAvatar channel={asked.channel} size={asked.size} disable_status_indicator={asked.hides_status} /> });
     slots::DM_CONTEXT_MENU.fill(|asked| jsx! { <DMContextMenu channel={asked.about.0} recipient={asked.about.1} onClose={asked.on_close} /> });
     slots::GROUP_DM_CONTEXT_MENU.fill(|asked| jsx! { <GroupDMContextMenu channel={asked.about} onClose={asked.on_close} /> });
     slots::GROUP_DM_MEMBER_CONTEXT_MENU

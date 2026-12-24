@@ -37,7 +37,7 @@ fn channel_icon(from: &ForwardedFrom) -> Node {
     if channel.kind == GROUP_DM {
         return jsx! {
             <div className={styles::forwardedSourceAvatar} data-flx="channel.message-attachments.render-channel-icon.forwarded-source-avatar--2">
-                {GROUP_DM_AVATAR.call(GroupAvatar { channel: channel.clone(), size: ICON_SIZE })}
+                {GROUP_DM_AVATAR.call(GroupAvatar { channel: channel.clone(), size: ICON_SIZE, hides_status: false })}
             </div>
         };
     }

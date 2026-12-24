@@ -7,6 +7,7 @@
 use crate::{
     connection_path::{PathKind, PathReport, Transport},
     embedded_network::{blocked_endpoint, loopback_url, verify_route_identity},
+    helper_liveness::Slot,
 };
 use serde::{Deserialize, Serialize};
 use std::{
@@ -105,7 +106,7 @@ fn digest(bytes: &[u8]) -> [u8; 32] {
     Sha256::digest(bytes).into()
 }
 
-static HELPER: OnceLock<Mutex<Option<Helper>>> = OnceLock::new();
+static HELPER: Mutex<Slot<Helper>> = Mutex::new(Slot::new());
 /// Routes which are or were open. A closed route stays here so that a request
 /// after a helper failure ends at a closed loopback port, never on the open internet.
 static ROUTES: OnceLock<Mutex<HashMap<String, RouteState>>> = OnceLock::new();
@@ -115,8 +116,8 @@ static KNOWN: OnceLock<Mutex<HashMap<String, SavedIroh>>> = OnceLock::new();
 static HOSTED: OnceLock<Mutex<Option<Hosted>>> = OnceLock::new();
 static LIVENESS: crate::helper_liveness::Registry<Hosted> = crate::helper_liveness::Registry::new();
 
-fn slot() -> &'static Mutex<Option<Helper>> {
-    HELPER.get_or_init(|| Mutex::new(None))
+fn slot() -> &'static Mutex<Slot<Helper>> {
+    &HELPER
 }
 fn routes() -> &'static Mutex<HashMap<String, RouteState>> {
     ROUTES.get_or_init(|| Mutex::new(HashMap::new()))
@@ -414,16 +415,9 @@ fn with_helper<T>(
         .as_mut()
         .is_some_and(|h| h.child.try_wait().ok().flatten().is_some())
     {
-        *guard = None;
+        drop(guard.take());
     }
-    if guard.is_none() && create {
-        *guard = Some(launch()?);
-    }
-    action(
-        guard
-            .as_mut()
-            .ok_or("The account-free connection is not running.")?,
-    )
+    action(guard.open(create, launch, "The account-free connection is not running.")?)
 }
 
 #[derive(Deserialize)]
@@ -1138,7 +1132,8 @@ pub fn shutdown() {
         *h = None;
     }
     if let Ok(mut guard) = slot().lock() {
-        if let Some(mut h) = guard.take() {
+        // Other threads may still ask for a helper until Relay has ended.
+        if let Some(mut h) = guard.close() {
             LIVENESS.retire();
             let _ = api::<serde_json::Value>(
                 &h,

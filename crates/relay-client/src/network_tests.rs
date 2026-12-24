@@ -8337,6 +8337,77 @@ fn remembered_host_move_restarts_the_bound_account_and_removes_old_vault_aliases
         .is_none());
 }
 #[test]
+fn a_login_reopened_while_its_host_is_checked_is_used_and_not_signed_out() {
+    // At the start the window asks for the same server twice: to reopen every
+    // saved login, and to open this one. Both hold the same token.
+    let (_, _, pin, _) = crate::host_route::tests::fixture();
+    for reopened_in_use in [false, true] {
+        let host = pin.clone();
+        let server = MockHttp::new(move |path| match path {
+            "/api/health" => Reply::json(
+                200,
+                json!({"ok": true, "server_id": host.server_id, "server_name": "Fixture", "protocol_version": API_PROTOCOL_VERSION, "rtc_enabled": false}),
+            ),
+            "/api/bootstrap" => Reply::json(
+                200,
+                json!(Bootstrap {
+                    server_id: host.server_id.clone(),
+                    host_authority: Some(host.clone()),
+                    user: User {
+                        id: "fixture-user".into(),
+                        ..Default::default()
+                    },
+                    ..Default::default()
+                }),
+            ),
+            _ => Reply::json(404, json!({"error":"not in this fixture"})),
+        });
+        let mut test = TestWorker::new();
+        test.connection(server.url.clone());
+        test.worker.connection.as_mut().unwrap().server_id = pin.server_id.clone();
+        let session = test.worker.connection.as_ref().unwrap().session.clone();
+        if !reopened_in_use {
+            let connection = test.worker.connection.take().unwrap();
+            test.worker.saved_connections.insert(
+                server.url.clone(),
+                SavedConnection {
+                    connection,
+                    stop: Arc::new(AtomicBool::new(false)),
+                    dirty: Arc::new(AtomicBool::new(false)),
+                },
+            );
+        }
+        test.worker.pending_host_resume = Some(PendingHostResume {
+            origin: CommandOrigin {
+                url: server.url.clone(),
+                server_id: pin.server_id.clone(),
+                user_id: session.user.id.clone(),
+            },
+            remembered: crate::credential_vault::RememberedSession {
+                host: None,
+                server_id: Some(pin.server_id.clone()),
+                session: session.clone(),
+                authority: Some(crate::host_route::RememberedAuthority {
+                    pin: pin.clone(),
+                    account_provider: None,
+                    previous_urls: Vec::new(),
+                }),
+            },
+            job: crate::host_route::Job::ready(Ok(None)),
+        });
+        test.worker.poll_host_resume();
+        let paths = server.paths.lock().unwrap().clone();
+        assert!(
+            !paths.iter().any(|path| path == "/api/logout"),
+            "in use: {reopened_in_use}, the saved login was signed out: {paths:?}"
+        );
+        let current = test.worker.connection.as_ref().expect("the server is open");
+        assert_eq!((&current.url, &current.session.token), (&server.url, &session.token));
+        assert!(test.worker.saved_connections.is_empty());
+    }
+}
+
+#[test]
 fn remembered_host_move_is_cancelled_by_logout_before_a_completed_probe_can_send_a_token() {
     let (_, _, pin, _) = crate::host_route::tests::fixture();
     let target =
@@ -8374,6 +8445,18 @@ fn remembered_host_move_is_cancelled_by_logout_before_a_completed_probe_can_send
     assert!(test.worker.connection.is_none());
     assert!(test.worker.pending_host_resume.is_none());
     assert!(target.requests.lock().unwrap().is_empty());
+}
+
+#[test]
+fn a_server_without_this_pcs_own_record_never_replaces_a_saved_login() {
+    let (_, _, pin, _) = crate::host_route::tests::fixture();
+    let client = TestWorker::new();
+    let local = "http://127.0.0.1:4580";
+    let other = uuid::Uuid::new_v4().to_string();
+    let replaced = |url: &str, id: &str| client.worker.replaced_on_this_pc(url, Some(id), &pin);
+    assert!(!replaced(local, &pin.server_id), "the same server");
+    assert!(!replaced("https://community.example.test", &other), "a server elsewhere");
+    assert!(!replaced(local, &other), "a program at the address that this PC did not start");
 }
 
 #[test]

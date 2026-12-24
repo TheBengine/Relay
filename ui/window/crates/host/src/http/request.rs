@@ -157,6 +157,11 @@ impl Request {
         self.mode = Mode::AutoRetry;
         self
     }
+    /// With [`Request::reply`]: any answer is a reply and not an error.
+    pub fn silent(mut self) -> Self {
+        self.mode = Mode::Silent;
+        self
+    }
     pub fn abort(mut self, abort: &Abort) -> Self {
         self.abort = Some(abort.clone());
         self

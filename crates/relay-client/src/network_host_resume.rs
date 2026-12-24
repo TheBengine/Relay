@@ -275,6 +275,13 @@ impl Worker {
                 Some(moving),
                 None,
             )?;
+        } else if self.is_open(&pending.origin.url) {
+            // `Reopen` signed in here with the same login while the host was
+            // checked. Resuming would replace that connection, and so sign
+            // out the token both of them use.
+            self.handle(Command::SwitchCommunity {
+                url: pending.origin.url,
+            })?;
         } else {
             self.resume_same_host(
                 pending.origin.url,

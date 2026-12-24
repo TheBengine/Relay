@@ -7,7 +7,7 @@ on:
     branches: [claude/project-thread-08z3v6]
     paths:
       - .github/workflows/rust-window-speed.yml
-      - ui/window/scripts/speed-run.txt
+      - ui/window/scripts/speed-run.json
 
 concurrency:
   group: rust-window-speed
@@ -21,18 +21,37 @@ env:
   PUBLISHED_SHA256: 1b0f3968f105b7bf0b2226cc4cd107a6a639c25ed86f047d1edaf632f4bb5cda
 
 jobs:
-  build:
-    name: Build the window
+  plan:
+    name: What to measure
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 5
+    outputs:
+      builds: ${{ steps.read.outputs.builds }}
+      kinds: ${{ steps.read.outputs.kinds }}
     steps:
       - uses: actions/checkout@v4
+      - id: read
+        run: python3 -c "import json; run=json.load(open('ui/window/scripts/speed-run.json')); print('builds='+json.dumps(run['builds'])); print('kinds='+json.dumps(run['measure']))" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: plan
+    name: Build the window, ${{ matrix.build.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      matrix:
+        build: ${{ fromJSON(needs.plan.outputs.builds) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.build.commit }}
+          persist-credentials: false
       # The same sources are built once, however often the steps on Windows change.
       - id: made
         uses: actions/cache@v4
         with:
           path: ui/window/dist/app
-          key: rust-window-app-${{ hashFiles('ui/window/crates/**', 'ui/window/Cargo.lock', 'ui/window/Cargo.toml', 'ui/window/scripts/build.sh') }}
+          key: rust-window-app-${{ hashFiles('ui/window/crates/**', 'ui/window/libraries/**', 'ui/window/Cargo.lock', 'ui/window/Cargo.toml', 'ui/window/scripts/build.sh') }}
       - uses: dtolnay/rust-toolchain@master
         if: steps.made.outputs.cache-hit != 'true'
         with:
@@ -64,13 +83,18 @@ jobs:
           RW_HOME: /nowhere
       - uses: actions/upload-artifact@v4
         with:
-          name: window-wasm
-          path: ui/window/dist/app
+          name: window-${{ matrix.build.name }}
+          # With what makes the page around it, which may differ too.
+          path: |
+            ui/window/dist/app
+            ui/window/scripts
+            ui/window/libraries
+            ui/window/crates/app/src/crash.js
           retention-days: 3
 
   measure:
     name: Machine ${{ matrix.machine }}
-    needs: build
+    needs: [plan, build]
     runs-on: windows-latest
     timeout-minutes: 45
     # Test copies lie in a draft, which only a token that may write can see. Only the step that fetches gets it.
@@ -88,8 +112,8 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
-          name: window-wasm
-          path: ui/window/dist/app
+          pattern: window-*
+          path: made
       # From here to "The published Relay" as in rust-window-windows.yml.
       - name: What Windows 11 has and this machine may lack
         shell: pwsh
@@ -125,7 +149,9 @@ jobs:
           if ((Get-FileHash $package).Hash -ne $env:PUBLISHED_SHA256) { throw 'Another file than expected.' }
           7z x $package "-o$env:RUNNER_TEMP\published" | Out-Null
           7z x "$env:RUNNER_TEMP\published\Relay\dist\web.zip" "-o$env:RUNNER_TEMP\present" | Out-Null
-          python ui/window/scripts/page.py "$env:RUNNER_TEMP\present" ui/window/dist/app "$env:RUNNER_TEMP\window" app
+          foreach ($made in Get-ChildItem made) {
+            python "$made/scripts/page.py" "$env:RUNNER_TEMP\present" "$made/dist/app" "$env:RUNNER_TEMP\$($made.Name)" app
+          }
       # Built by test-copy.yml from main, so nothing has to be compiled here.
       - name: The newest main's Relay
         shell: pwsh
@@ -141,16 +167,17 @@ jobs:
       # Another order on each machine: what is measured first or last has no advantage.
       - name: Measure
         shell: pwsh
+        env:
+          KINDS: ${{ needs.plan.outputs.kinds }}
         run: |
-          $kinds = @(
-            @('published', 'present'), @('published', 'window'), @('newest', 'present'), @('newest', 'window'))
-          $programs = @{ published = "$env:RUNNER_TEMP\published\Relay\dist"; newest = "$env:RUNNER_TEMP\newest" }
-          $names = @{ published = '2.1.1'; newest = 'main'; present = 'present window'; window = 'Rust window' }
+          $kinds = @($env:KINDS | ConvertFrom-Json)
+          $programs = @{ '2.1.1' = "$env:RUNNER_TEMP\published\Relay\dist"; main = "$env:RUNNER_TEMP\newest" }
           $failed = 0
-          foreach ($number in 0..3) {
-            $kind = $kinds[($number + ${{ matrix.machine }}) % 4]
-            python ui/window/scripts/measure-window.py --programs $programs[$kind[0]] --client "$env:RUNNER_TEMP\$($kind[1])" `
-              --out numbers-${{ matrix.machine }}.json --name "$($names[$kind[0]]), $($names[$kind[1]])"
+          foreach ($number in 0..($kinds.Count - 1)) {
+            $kind = $kinds[($number + ${{ matrix.machine }}) % $kinds.Count]
+            $client = if ($kind.window -eq 'present') { 'present' } else { "window-$($kind.window)" }
+            python ui/window/scripts/measure-window.py --programs $programs[$kind.relay] --client "$env:RUNNER_TEMP\$client" `
+              --out numbers-${{ matrix.machine }}.json --name "Relay $($kind.relay), $($kind.window) window"
             if ($LASTEXITCODE) { $failed++ }
           }
           exit $failed

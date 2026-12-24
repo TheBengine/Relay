@@ -72,6 +72,8 @@ pub fn EditingMessageInput(channel: Rc<Channel>, message: Rc<Message>, on_cancel
     use_effect(editing_disabled, with!((popout_key) move || {
         if !editing_disabled {
             if !has_focused_initially.replace(true) {
+                // At once as well: a letter typed before the next frame would land in the channel's field.
+                focus();
                 view::next_frame(focus);
             }
             return;

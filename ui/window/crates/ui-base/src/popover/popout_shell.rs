@@ -203,10 +203,12 @@ pub(super) fn PopoutItem(popout: Rc<PopoutDefinition>, is_topmost: bool, is_clos
         if !state.is_ready || !untracked(|| is_visible.get()) || !is_usable || has_focused.get() {
             return None;
         }
-        // After the frame that placed it: the focus manager gives the focus back once in that same frame.
+        // Chosen now, so that a list still being fetched does not take the focus; given after the frame that placed it,
+        // because the focus manager gives the focus back once in that same frame.
+        let chosen = node.get().and_then(|root| initial_focus_target(&root));
         Some(Timer::after(0, move || {
             let Some(root) = node.get() else { return };
-            let to = initial_focus_target(&root).unwrap_or_else(|| {
+            let to = chosen.filter(|element| element.is_connected()).unwrap_or_else(|| {
                 if !root.has_attribute("tabindex") {
                     root.set_tab_index(-1);
                 }

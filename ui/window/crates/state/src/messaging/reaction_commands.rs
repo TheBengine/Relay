@@ -20,7 +20,6 @@ use base::{tr, Id, Str};
 use host::http::{self, Error, Request};
 use host::log::Logger;
 use serde::Deserialize;
-#[allow(unused_imports)] // the store's own method goes first
 
 const LOGGER: Logger = Logger::new("MessageReactions");
 

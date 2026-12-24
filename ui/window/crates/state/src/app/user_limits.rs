@@ -24,3 +24,21 @@ pub fn get_max_attachments_per_message() -> f64 {
 pub fn get_max_group_dm_recipients() -> f64 {
     mine(User::max_group_dm_recipients, "max_group_dm_recipients")
 }
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PollLimits {
+    pub question_length: f64,
+    pub answers: f64,
+    pub answer_length: f64,
+    pub duration_hours: f64,
+}
+
+pub fn get_poll_limits() -> PollLimits {
+    let limit = |key| resolve(key, stock_limit(key));
+    PollLimits {
+        question_length: limit("max_poll_question_length"),
+        answers: limit("max_poll_answers"),
+        answer_length: limit("max_poll_answer_length"),
+        duration_hours: limit("max_poll_duration_hours"),
+    }
+}

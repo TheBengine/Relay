@@ -6,7 +6,6 @@
 //! The source keeps rows of its own beside the stores. Here the stores are asked when it is written; only what they
 //! cannot write back (settings, roles, emojis, ...) is followed in the last `READY`.
 
-#[allow(unused_imports)] // a store's own method goes first
 use crate::*;
 use base::wire::{self, Field, When};
 use base::Id;

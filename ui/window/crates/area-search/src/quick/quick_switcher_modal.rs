@@ -141,10 +141,14 @@ pub fn QuickSwitcherModal() -> Node {
         let key = Str::from(QUICK_SWITCHER_OVERLAY_ID);
         let on_close = Callback::new(|()| dismiss(true));
         layer_manager().add_layer(LayerType::Modal, key.clone(), Some(on_close), None);
+        let opened_with = untracked(|| quick_switcher().query.get());
         let focus = move || {
-            if let Some(input) = input.get() {
-                let _ = input.focus();
-                input.unchecked_ref::<web::HtmlInputElement>().select();
+            let Some(input) = input.get() else { return };
+            let _ = input.focus();
+            let input = input.unchecked_ref::<web::HtmlInputElement>();
+            // What was typed meanwhile must not be selected, or the next key replaces it.
+            if input.value() == *opened_with {
+                input.select();
             }
         };
         let later = later(focus);

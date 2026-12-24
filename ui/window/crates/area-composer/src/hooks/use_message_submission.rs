@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// From fluxer_app/src/features/messaging/hooks/useMessageSubmission.tsx; polls are left out
+// From fluxer_app/src/features/messaging/hooks/useMessageSubmission.tsx
 
 use super::use_slowmode::has_valid_rate_limit;
 use crate::typing::rolling_typing_sender;
@@ -50,7 +50,7 @@ pub struct MessageSubmission {
 impl MessageSubmission {
     /// Whether it was sent.
     fn send(&self, outgoing: OutgoingMessage) -> bool {
-        let OutgoingMessage { content, has_attachments, stickers, favorite_meme_id, tts, attachments, beside_the_draft } = outgoing;
+        let OutgoingMessage { content, has_attachments, stickers, favorite_meme_id, tts, attachments, beside_the_draft, poll } = outgoing;
         let channel_id = self.channel.id;
         let Some(current_user) = users().get_current_user() else { return false };
         if !account_owns_active_view(self.account_key.as_deref()) {
@@ -68,7 +68,9 @@ impl MessageSubmission {
             return false;
         }
         let reference = prepare_message_reference(channel_id, self.referenced_message.as_deref());
-        rolling_typing_sender::handle_own_message_sent(channel_id);
+        if poll.is_none() {
+            rolling_typing_sender::handle_own_message_sent(channel_id);
+        }
         if !beside_the_draft {
             draft_commands::delete_draft(self.account_key.as_deref(), channel_id);
         }
@@ -88,7 +90,7 @@ impl MessageSubmission {
             current_user,
             referenced_message: self.referenced_message.clone(),
             reply_mentioning: self.reply_mentioning,
-            poll: None,
+            poll: poll.clone(),
         };
         let mut message = create_optimistic_message(&data, attachments);
         message.stickers = Field::Is(stickers.clone());
@@ -109,7 +111,7 @@ impl MessageSubmission {
             flags: message.flags.value().copied(),
             favorite_meme_id: favorite_meme_id.map(|id| id.to_string().into()),
             stickers,
-            poll: None,
+            poll,
             tts,
         };
         let sending = message_commands::send(channel_id, params);

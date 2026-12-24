@@ -1546,6 +1546,14 @@ impl MediaEngine {
         f32::from_bits(self.shared.controls.capture_rms.load(Ordering::Relaxed))
     }
 
+    /// What the microphone gives the call after the input volume; 0 while muted.
+    pub(crate) fn call_level(&self) -> f32 {
+        if !self.is_active() || self.shared.muted.load(Ordering::Relaxed) {
+            return 0.0;
+        }
+        self.capture_level() * f32::from_bits(self.shared.controls.gain.load(Ordering::Relaxed))
+    }
+
     #[cfg(test)]
     pub fn input_level(&self) -> f32 {
         if self.shared.muted.load(Ordering::Relaxed) && !self.is_microphone_test_active() {

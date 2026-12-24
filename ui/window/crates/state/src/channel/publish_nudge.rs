@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/channel/state/PublishNudge.ts
 
-#[allow(unused_imports)]
-use crate::{messaging_messages, Message};
 use base::Id;
 use host::synced::{field, preferences::AnnouncementPromptsState, synced_field};
 use rx::{Obs, ObsSet};

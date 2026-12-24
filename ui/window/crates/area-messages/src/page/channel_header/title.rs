@@ -98,7 +98,7 @@ fn group_title(channel: &Rc<Channel>, data: &ChannelHeaderData) -> Node {
                 }}
                 data-flx="channel.channel-header.group-dm-header-trigger.open-edit-group">
                 <div className={styles::groupDmHeaderInner} data-flx="channel.channel-header.group-dm-header-inner">
-                    {slots::GROUP_DM_AVATAR.call(GroupAvatar { channel: channel.clone(), size: DM_AVATAR_SIZE })}
+                    {slots::GROUP_DM_AVATAR.call(GroupAvatar { channel: channel.clone(), size: DM_AVATAR_SIZE, hides_status: false })}
                     <div className={styles::dmNameWrapper} data-flx="channel.channel-header.dm-name-wrapper--3">
                         <Name name={&data.group_dm_name} className={styles::groupDmChannelName} dataFlx="channel.channel-header.channel-name--6" />
                     </div>
