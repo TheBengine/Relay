@@ -441,16 +441,6 @@ jobs:
           $env:RELAY_TEST_WORK_ROOT = Join-Path $task 'work'
           New-Item -ItemType Directory -Force -Path $env:RELAY_PROFILE_DIR, $env:RELAY_TEST_WORK_ROOT | Out-Null
           cargo test --locked -p relay-client
-      # Only while PR 129 is being tried; taken out before it is merged.
-      - name: A hosting app takes a TURN sign-in
-        shell: pwsh
-        run: |
-          cargo build --locked --manifest-path iroh-helper/Cargo.toml --bin relay-iroh --example stuck_friend
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          $env:RELAY_IROH_HELPER = "$PWD\iroh-helper\target\debug\relay-iroh.exe"
-          $env:RELAY_STUCK_FRIEND = "$PWD\iroh-helper\target\debug\examples\stuck_friend.exe"
-          $env:RELAY_PROFILE_DIR = Join-Path $env:RUNNER_TEMP 'turn-profile'
-          cargo test --locked -p relay-client --bin relay -- --ignored --exact iroh_route::tests::a_hosting_app_takes_a_turn_sign_in_for_a_stuck_friend
       - name: New UI window builds
         shell: pwsh
         run: cargo check --locked -p relay-client --features web-ui-loopback,web-ui-proof --bin relay-web
