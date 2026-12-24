@@ -1,0 +1,10 @@
+Relay 2.1.5 opens with a new window that starts faster and uses less memory.
+
+- You stay signed in, and settings and drafts are kept. If the new window does not work on your PC, Relay goes back to the previous one by itself. You can also change under Settings, Advanced.
+- New: forward messages, hand a community over, invite friends directly, two-step sign-in, and new sounds.
+- An encrypted voice channel works again after its last member left. The host needs 2.1.5 too.
+- Calls ring until they are answered, and chats open without loading.
+
+If you host a server, it is upgraded at the first start. Older versions of Relay cannot open it afterwards.
+
+This update is about 300 MB. Relay can be gone for up to a minute while it installs.
