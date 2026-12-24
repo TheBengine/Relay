@@ -313,6 +313,17 @@ class Walk:
         if changed:
             self.stop(f"the menus also changed {changed}")
 
+    def listen_to_myself(self):
+        """The test microphone gives noise, so the meter must move; it goes
+        away again with the test."""
+        meter = "[...document.querySelectorAll('[data-flx=\"relay.voice.listen\"] [role=meter]')].pop()"
+        self.click("Listen to Myself", last=True)
+        self.see("Stop Listening")
+        self.until("a moving meter", lambda: float(self.page.evaluate(f"{meter}?.getAttribute('aria-valuenow')") or 0) > 0.2)
+        self.done("listen-to-myself")
+        self.click("Stop Listening", last=True)
+        self.until("the end of the meter", lambda: not self.page.evaluate(f"Boolean({meter})"))
+
     def write(self, field, text):
         """Types into the last such field of the open dialog, over what is there."""
         find = f"[...document.querySelectorAll({json.dumps('[role=dialog] ' + field)})].pop()"
@@ -439,6 +450,8 @@ def walk(page, server, address, out):
     for tab in ("Appearance", "Notifications", "Voice & video", "Keybinds", "Encryption", "Network"):
         steps.click(tab)
         time.sleep(1)
+        if tab == "Voice & video":
+            steps.listen_to_myself()
     steps.done("settings")
 
 
