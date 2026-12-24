@@ -4,7 +4,7 @@ name: Rust window's speed on Windows
 # Windows machines: ui/window/scripts/measure-window.py. For the side project's own branch; never on main.
 on:
   push:
-    branches: [claude/project-thread-08z3v6]
+    branches: [claude/project-thread-08z3v6, claude/project-thread-099se5]
     paths:
       - .github/workflows/rust-window-speed.yml
       - ui/window/scripts/speed-run.json
