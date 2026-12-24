@@ -124,6 +124,7 @@ class Person:
     def __init__(self, options, binaries, folder, out):
         self.options, self.binaries, self.folder, self.out = options, binaries, folder, out
         self.web, self.count, self.steps = ui.free_port(), 0, None
+        self.relay = None
 
     def start(self, programs, client):
         if WINDOWS:
@@ -154,12 +155,20 @@ class Person:
         if WINDOWS:
             self.running.stop()
             self.relay.__exit__(None, None, None)
+            self.relay = None
             # The browser ends a little after Relay.
             with contextlib.suppress(OSError):
                 while urllib.request.urlopen("http://127.0.0.1:9333/json", timeout=5):
                     time.sleep(0.5)
         else:
             programs.stop("window", "browser")
+
+    def explain(self):
+        """What Relay itself says, after a step that failed. It must not run on into the next check either."""
+        print("choice:", self.choice())
+        if WINDOWS and self.relay:
+            self.stop(None)
+            print(pathlib.Path(self.out, "relay-own.log").read_text(encoding="utf-8", errors="replace")[-6000:], flush=True)
 
     def visit(self):
         if not WINDOWS:  # Relay's own window goes there by itself.
@@ -289,10 +298,14 @@ def main():
         )
         server.seed()
         person = Person(options, binaries, folder, out)
-        by_choice(person, programs, server, client)
-        for what in DAMAGES:
-            if not options.only or what in options.only:
-                by_itself(person, programs, client, what)
+        try:
+            by_choice(person, programs, server, client)
+            for what in DAMAGES:
+                if not options.only or what in options.only:
+                    by_itself(person, programs, client, what)
+        except BaseException:
+            person.explain()
+            raise
         print("both windows work, and the previous one comes when the new one does not")
 
 
