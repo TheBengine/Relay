@@ -152,6 +152,10 @@ class Person:
 
     def stop(self, programs):
         if WINDOWS:
+            # Ended before it says so, twice, is a Relay that does not start, and the next one asks what to do.
+            deadline = time.time() + 15
+            while time.time() < deadline and "the interface is up" not in self.log().rpartition("window: showing the")[2]:
+                time.sleep(0.5)
             self.running.stop()
             self.relay.__exit__(None, None, None)
             self.relay = None
@@ -161,6 +165,10 @@ class Person:
                     time.sleep(0.5)
         else:
             programs.stop("window", "browser")
+
+    def log(self):
+        path = pathlib.Path(self.folder, "profile", "logs", "relay.log")
+        return path.read_text(encoding="utf-8", errors="replace") if path.exists() else ""
 
     def explain(self):
         """What Relay itself says, after a step that failed. It must not run on into the next check either."""
