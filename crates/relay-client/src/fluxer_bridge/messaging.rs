@@ -4079,6 +4079,15 @@ fn channel_snowflake(core: &mut Core, server_id: &str, channel_id: &str) -> Stri
     .channel_id(core.ids(), channel_id)
 }
 
+/// The page around a message, from `list` with the oldest first. The window
+/// takes a page with fewer than half its `limit` in newer messages for the
+/// end of the conversation, so the newer half is never the short one.
+fn around(list: Vec<Message>, id: &str, limit: usize) -> Vec<Message> {
+    let middle = list.iter().position(|m| m.id == id).unwrap_or(0);
+    let older = limit.saturating_sub(1 + limit / 2);
+    list.into_iter().skip(middle.saturating_sub(older)).take(limit).collect()
+}
+
 fn history_arrived(core: &mut Core, request_id: u64, messages: &[Message]) {
     if state(|s| {
         let Some(warm) = s.warm.as_mut().filter(|w| w.request == request_id) else { return false };
@@ -4155,11 +4164,7 @@ fn history_arrived(core: &mut Core, request_id: u64, messages: &[Message]) {
                     list.iter().rev().take(limit).rev().cloned().collect()
                 }
                 Page::After(_) | Page::Oldest => list.into_iter().take(limit).collect(),
-                Page::Around(id) => {
-                    let middle = list.iter().position(|m| m.id == *id).unwrap_or(0);
-                    let start = middle.saturating_sub(limit / 2);
-                    list.into_iter().skip(start).take(limit).collect()
-                }
+                Page::Around(id) => around(list, id, limit),
             };
             for message in &list {
                 told(&server_id, &message.id);
@@ -4836,6 +4841,18 @@ mod live_tests {
             client_id: Some(format!("client-{sequence}")),
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn a_page_around_a_message_lets_the_window_scroll_on_both_ways() {
+        let page = |id: &str| -> Vec<u64> {
+            let list = (1..=101).map(|n| row(n, "friend")).collect();
+            around(list, id, 50).iter().map(|m| m.sequence).collect()
+        };
+        // Fluxer's getAroundWindowCounts(50): 24 older and 25 newer.
+        assert_eq!(page("m51"), (27..=76).collect::<Vec<_>>());
+        assert_eq!(page("m3"), (1..=50).collect::<Vec<_>>());
+        assert_eq!(page("m101"), (77..=101).collect::<Vec<_>>());
     }
 
     /// What Relay's core reports when it reads the server's list of changes.

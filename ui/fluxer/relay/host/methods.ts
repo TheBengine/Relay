@@ -20,6 +20,7 @@ export const RELAY_METHODS = [
 	'audio.ptt_key.set',
 	'audio.listen.start',
 	'audio.listen.stop',
+	'audio.live',
 	'audio.setup.get',
 	'audio.setup.done',
 	'audio.diagnostics.watch',

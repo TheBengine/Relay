@@ -1,4 +1,5 @@
 //! App-owned userspace networking. Community identity stays independent of routing.
+use crate::helper_liveness::Slot;
 use serde::{Deserialize, Serialize};
 use std::{
     collections::HashMap,
@@ -41,7 +42,7 @@ struct Helper {
     _group: crate::handover_runtime::ProcessGroup,
     _liveness: crate::helper_liveness::Registration<(String, String)>,
 }
-static HELPER: OnceLock<Mutex<Option<Helper>>> = OnceLock::new();
+static HELPER: Mutex<Slot<Helper>> = Mutex::new(Slot::new());
 static LIVENESS: crate::helper_liveness::Registry<(String, String)> = crate::helper_liveness::Registry::new();
 // Keep closed local routes after a helper failure: existing requests must fail
 // at localhost rather than silently trying an unprotected OS network route.
@@ -52,8 +53,8 @@ static IROH_TURNS: OnceLock<Mutex<HashMap<String, (String, Turn)>>> = OnceLock::
 fn iroh_turns() -> &'static Mutex<HashMap<String, (String, Turn)>> {
     IROH_TURNS.get_or_init(|| Mutex::new(HashMap::new()))
 }
-fn slot() -> &'static Mutex<Option<Helper>> {
-    HELPER.get_or_init(|| Mutex::new(None))
+fn slot() -> &'static Mutex<Slot<Helper>> {
+    &HELPER
 }
 fn routes() -> &'static Mutex<HashMap<String, Route>> {
     ROUTES.get_or_init(|| Mutex::new(HashMap::new()))
@@ -236,16 +237,9 @@ fn with_helper<T>(
         if let Some(hosted) = HOSTED.get() {
             *hosted.lock().map_err(|_| "The private host is busy.")? = None;
         }
-        *guard = None;
+        drop(guard.take());
     }
-    if guard.is_none() && create {
-        *guard = Some(launch()?);
-    }
-    action(
-        guard
-            .as_mut()
-            .ok_or("Open the built-in private connection and sign in first.")?,
-    )
+    action(guard.open(create, launch, "Open the built-in private connection and sign in first.")?)
 }
 pub fn status() -> Result<Status, String> {
     with_helper(true, |h| {
@@ -926,7 +920,8 @@ pub fn shutdown() {
         }
     }
     if let Ok(mut guard) = slot().lock() {
-        if let Some(mut h) = guard.take() {
+        // Other threads may still ask for a helper until Relay has ended.
+        if let Some(mut h) = guard.close() {
             LIVENESS.retire();
             let _ = api::<serde_json::Value>(&h, "/shutdown", Some(serde_json::json!({})));
             let until = Instant::now() + Duration::from_secs(3);

@@ -167,6 +167,15 @@ export interface AudioCatalog {
 	limits: Record<string, [number, number]>;
 }
 
+/** `audio.live`: null without a call or Listen to Myself. */
+export interface AudioLive {
+	listening: boolean;
+	/** Places on a meter from -60 to 0 dB, 0..1. */
+	meter: {level: number; open_level: number | null; speaking: boolean} | null;
+	/** Voice chain stages: how many dB each is turning down now. */
+	chain_meters: Record<string, number> | null;
+}
+
 /** Live readings pushed on the `audio` topic while a page or call is open. */
 export interface AudioLiveEvent {
 	snapshot?: AudioSnapshot;

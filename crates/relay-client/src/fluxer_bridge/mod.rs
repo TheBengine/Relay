@@ -66,6 +66,35 @@ pub(crate) fn wake_now(ctx: &egui::Context) {
     }
 }
 
+/// Only a repaint asked for at once wakes the loop, which looks by itself every
+/// 100 ms anyway. egui also reports each delayed request that is shorter than
+/// those before, and a countdown to a fixed time is shorter on every pass: the
+/// loop would wake itself without rest until that time.
+fn wake_on_repaint(ctx: &egui::Context, wake: std::sync::Arc<impl Fn() + Send + Sync + 'static>) {
+    ctx.set_request_repaint_callback(move |asked| {
+        if asked.delay.is_zero() {
+            wake();
+        }
+    });
+}
+
+#[test]
+fn a_countdown_to_the_next_update_check_does_not_wake_the_loop() {
+    let ctx = egui::Context::default();
+    let (tx, rx) = mpsc::channel();
+    wake_on_repaint(&ctx, std::sync::Arc::new(move || tx.send(()).unwrap()));
+    for left in (1..=30_000).rev() {
+        ctx.request_repaint_after(Duration::from_millis(left));
+    }
+    // The check never answers: only the countdown to the next one goes on.
+    for left in (1..=1_000).rev() {
+        ctx.request_repaint_after(Duration::from_micros(left));
+    }
+    assert_eq!(rx.try_iter().count(), 0);
+    ctx.request_repaint();
+    assert_eq!(rx.try_iter().count(), 1);
+}
+
 #[test]
 fn direct_wake_coalesces_only_until_consumed() {
     let ctx = egui::Context::default();
@@ -1288,7 +1317,7 @@ pub(crate) fn run(
     let repaint = egui::Context::default();
     let wake = std::sync::Arc::new(wake);
     let direct_wake = DirectWake::attach(&repaint, wake.clone());
-    repaint.set_request_repaint_callback(move |_| wake());
+    wake_on_repaint(&repaint, wake);
     let mut host = host;
     let host_token = host
         .token
