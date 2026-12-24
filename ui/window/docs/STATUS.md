@@ -522,6 +522,9 @@ and one in the present one; then the other way round.
 90 steps in six parts (friends, direct conversation with everything done to its messages and blocking, groups and status, private calls, coming back after being
 offline, the same account on two PCs).
 It keeps what everybody sees after each step, the sounds and notifications Relay's core is asked for, the title and every request that changes something.
+Run on 24 Dec with the present window for everybody, this one for everybody, and mixed both ways (one with this window among two present ones, and the reverse): both kinds
+understand each other in every step, and apart from the points below everybody sees the same elements, hears the same sounds and gets the same notifications. In taken calls
+the seconds until the sound is there differ from run to run in both windows, and with them the sounds of coming and going.
 
 Repaired after comparing it with the present window for everybody:
 
@@ -538,4 +541,4 @@ Different on purpose or by the present window's own faults:
 - When a call is taken, the present window starts the ringing sound once more for a moment.
 - How high the picture of a call can be drawn is measured at once here (723 px in these runs); the present window keeps its first guess (680 px) until the window's size changes.
 - A muted conversation is sent with `unread_badges: null`; the present window leaves out what was never set.
-- Reactions: `click()` without resting on the reaction first does nothing in the present window (its button is made anew when the tooltip opens). No hand is that quick.
+- Reactions: `click()` without resting on the reaction first does nothing in the present window (seen three times; why was not looked for). No hand is that quick.
