@@ -4,7 +4,7 @@
 use super::use_scroller_thumb::ScrollerThumb;
 use super::ScrollAxis;
 use crate::accessibility::accessibility;
-use crate::hooks::swipe_velocity::now;
+use crate::utils::js::now;
 use view::prelude::*;
 
 /// `scrollTop`, `offsetHeight`... of the box that scrolls; all zero while it is not on the page.

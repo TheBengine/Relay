@@ -3,7 +3,7 @@
 
 use super::voice_participant_item::VoiceParticipantItem;
 use super::VoiceStateIcons;
-use crate::awaiting::{with_stream_watch_hover, with_user_popout};
+use crate::control_menus::{with_stream_watch_hover, with_user_popout};
 use crate::menus::{FocusOn, MenuSource, MenuSurface, VoiceParticipantMenu, open_voice_participant_menu};
 use crate::components::voice_participant_display_state::{resolve_voice_participant_display_state, OwnState, VoiceParticipantDisplayState};
 use crate::engine::connection::connection;
@@ -15,7 +15,7 @@ use crate::relay::participants::participants;
 use base::wire::VoiceState;
 use base::{tr, Id};
 use css::GroupedVoiceParticipant as styles;
-use shared::avatar_with_presence::AvatarWithPresence;
+use shared::avatars::AvatarWithPresence;
 use shared::use_context_menu_hover_state::use_context_menu_hover_state;
 use std::rc::Rc;
 use ::state::user::nickname_utils::get_nickname;
@@ -107,7 +107,7 @@ pub fn GroupedVoiceParticipant(user: Rc<User>, voice_states: Vec<Rc<VoiceState>>
             onDoubleClick={on_double_click}
             data-flx="app.grouped-voice-participant.participant-button.click">
             <div className={styles::avatarAndName} data-flx="app.grouped-voice-participant.avatar-and-name">
-                <AvatarWithPresence user={&user} size={20} speaking={speaking} guildId={guild} />
+                <AvatarWithPresence user={&user} size={20.0} speaking={speaking} guildId={guild} />
                 <div className={styles::nameContainer} data-flx="app.grouped-voice-participant.name-container">
                     <span className={cx![
                             styles::participantName,

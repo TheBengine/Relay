@@ -2,7 +2,8 @@
 // From fluxer_app/src/features/channel/commands/ChannelCommands.ts
 
 use crate::app::endpoints;
-use crate::channel::shared_work::{LogError, SharedWork};
+use crate::log_error::LogError;
+use crate::messaging::tasks::Shared;
 use crate::{channels, invites, slowmode};
 use base::constants::channel_constants::channel_types;
 use base::constants::limit_constants::CHANNEL_RATE_LIMIT_PER_USER_MAX;
@@ -130,7 +131,7 @@ pub async fn fetch_channel_invites(channel_id: Id) -> Result<Vec<wire::Invite>, 
     }
 }
 
-type SlowmodeFetch = SharedWork<Option<ChannelSlowmodeStateResponse>>;
+type SlowmodeFetch = Shared<Option<ChannelSlowmodeStateResponse>>;
 thread_local! {
     static IN_FLIGHT_SLOWMODE_FETCHES: RefCell<HashMap<Id, SlowmodeFetch>> = RefCell::default();
 }
@@ -156,7 +157,7 @@ pub async fn fetch_slowmode_state(channel_id: Id) -> Option<ChannelSlowmodeState
         LOGGER.warn(format!("Skipping slowmode state fetch for channel {channel_id}; request capacity is full"));
         return None;
     }
-    let fetch = SharedWork::start(request_slowmode_state(channel_id));
+    let fetch = Shared::start(request_slowmode_state(channel_id));
     IN_FLIGHT_SLOWMODE_FETCHES.with_borrow_mut(|fetches| fetches.insert(channel_id, fetch.clone()));
     fetch.wait().await
 }

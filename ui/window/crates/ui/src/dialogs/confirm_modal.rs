@@ -21,8 +21,6 @@ pub fn ConfirmModal(
     title: Node,
     description: Node,
     /// The message this is about, drawn by the caller.
-    // TODO: the source draws it itself from a message record, with the stores of messages and channels
-    // (Channels, area-messages' Message): previewContext LIST_POPOUT, removeTopSpacing and the behaviorOverrides there.
     message_preview: Node,
     primary_text: Node,
     #[default(ButtonVariant::Primary)] primary_variant: ButtonVariant,

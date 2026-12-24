@@ -8,7 +8,7 @@ use icons::{
     BicycleIcon, BowlFoodIcon, ClockIcon, FlagIcon, GameControllerIcon, HeartIcon, Icon, IconRef, LeafIcon, MagnetIcon,
     SmileyIcon,
 };
-use shared::guild_icon::GuildIcon;
+use shared::avatars::GuildIcon;
 use state::guilds;
 use ui_base::scroller::Scroller;
 use ui_base::tooltip::{Tooltip, TooltipPosition};

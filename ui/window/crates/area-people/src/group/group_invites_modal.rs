@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/channel/components/modals/GroupInvitesModal.tsx
 
-use super::awaiting::{list_invites, remove_invite, show_generic_error_modal, show_generic_error_modal_later, toast_success};
+use super::group_requests::{list_invites, remove_invite, show_generic_error_modal, show_generic_error_modal_later, toast_success};
 use base::wire::Invite;
 use base::{tr, Id};
 use css::GroupInvitesModal as styles;

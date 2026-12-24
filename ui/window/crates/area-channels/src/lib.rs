@@ -2,7 +2,7 @@
 
 //! P2: community sidebar and channel list.
 
-mod awaiting;
+mod from_slots;
 mod channel;
 mod favorites;
 mod guild;

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/messaging/components/modals/ExternalLinkWarningModal.tsx
 
-use crate::awaiting::user_area::product_name;
+use crate::stores::user_area::product_name;
 use base::tr;
 use css::ExternalLinkWarningModal as styles;
 use host::log::Logger;

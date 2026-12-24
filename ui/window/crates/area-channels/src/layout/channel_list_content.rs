@@ -5,10 +5,10 @@ use super::channel_groups::{resolve_group, ChannelListView, ResolvedChannelGroup
 use super::channel_item::ChannelItem;
 use super::channel_item_content::ChannelItemContent;
 use super::channel_move_operation::create_channel_move_operation;
-use super::drop_indicator::NullSpaceDropIndicator;
+use super::null_space_drop_indicator::NullSpaceDropIndicator;
 use super::generic_channel_item::GenericChannelItem;
 use super::guild_navbar::GuildDetachedBanner;
-use crate::awaiting;
+use crate::from_slots;
 use crate::menus::channel_list_context_menu::ChannelListContextMenu;
 use base::constants::limit_constants::MAX_CHANNELS_PER_CATEGORY;
 use base::constants::api_error_codes::api_error_codes;
@@ -136,7 +136,7 @@ pub fn ChannelListContent(guild: Rc<Guild>, scroll_y: MotionValue, banner: Guild
         restore_focus_on_window_focus: false,
         ..RovingFocus::new("[data-channel-list-focus-item=\"true\"]")
     });
-    let connected = awaiting::voice_connection().channel;
+    let connected = from_slots::voice_connection().channel;
     let mine = permission().get_guild_permissions(guild_id).unwrap_or_default();
     let can_view_members = MEMBERS_PAGE_PERMISSIONS.into_iter().any(|one| mine.has(one));
     let can_view_roles = should_show_self_assignable_roles_entry(&guild);
@@ -293,7 +293,7 @@ impl Rows {
             return row;
         }
         let threads = SidebarThreads { guild: self.guild.id, parent: channel.id, collapsed: group.is_collapsed };
-        Node::keyed_fragment(Some(channel.id.to_string().into()), vec![row, awaiting::sidebar_threads(threads)])
+        Node::keyed_fragment(Some(channel.id.to_string().into()), vec![row, from_slots::sidebar_threads(threads)])
     }
 
     fn voice_row(&self, group: &ResolvedChannelGroup, channel: &Rc<Channel>) -> Node {
@@ -303,13 +303,13 @@ impl Rows {
             if self.view.connected != Some(channel.id) {
                 return row;
             }
-            return Node::keyed_fragment(Some(channel.id.to_string().into()), vec![row, awaiting::collapsed_voice_avatars(at)]);
+            return Node::keyed_fragment(Some(channel.id.to_string().into()), vec![row, from_slots::collapsed_voice_avatars(at)]);
         }
         jsx! {
             <div key={channel.id} className={item_styles::voiceGroup} data-flx="app.channel-list-content.voice-group">
                 <div className={item_styles::voiceGroupHead} data-flx="app.channel-list-content.voice-group-head">{row}</div>
                 <div className={item_styles::voiceGroupBody} data-flx="app.channel-list-content.voice-group-body">
-                    {(!channel.is_stage()).then(|| awaiting::voice_participants(at))}
+                    {(!channel.is_stage()).then(|| from_slots::voice_participants(at))}
                 </div>
             </div>
         }
@@ -324,7 +324,7 @@ impl Rows {
                 {group.category.as_ref().map(|category| self.row(category, group.is_collapsed, false))}
                 {shows_people.then(|| {
                     let ids = group.filtered_voice_channels.iter().map(|channel| channel.id).collect();
-                    awaiting::collapsed_voice_participants(self.guild.id, ids)
+                    from_slots::collapsed_voice_participants(self.guild.id, ids)
                 })}
                 {text.iter().map(|channel| self.text_row(group, channel)).collect::<Vec<_>>()}
                 {(!text.is_empty() && !voice.is_empty()).then(|| jsx! {

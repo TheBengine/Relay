@@ -14,7 +14,7 @@ mod sending;
 mod tests;
 
 pub use changing::*;
-pub use dialogs::{can_report_message, confirm_published_message_edit, show_delete_confirmation};
+pub use dialogs::{can_report_message, confirm_published_message_edit, request_delete_message, show_delete_confirmation};
 pub use fetching::*;
 pub use local::*;
 pub use sending::*;

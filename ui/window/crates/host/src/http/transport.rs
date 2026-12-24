@@ -162,7 +162,7 @@ pub(super) fn tell_refused(reply: &Reply, authorized: bool, says_blocked: bool) 
     }
 }
 
-pub(crate) fn is_online() -> bool {
+pub fn is_online() -> bool {
     cfg!(not(target_arch = "wasm32")) || view::dom::window().navigator().on_line()
 }
 

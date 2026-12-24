@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // After @base-ui/react/floating-ui-react/utils/{tabbable,enqueueFocus}
 
+use ui_base::accessibility::focus_without_scrolling;
 use std::cell::RefCell;
 use view::prelude::*;
 
@@ -73,12 +74,6 @@ pub fn enable_inside(container: &web::Element) {
     }
 }
 
-pub fn focus_quietly(element: &HtmlElement) {
-    let options = web::FocusOptions::new();
-    options.set_prevent_scroll(true);
-    let _ = element.focus_with_options(&options);
-}
-
 thread_local! {
     /// Only the last wish counts, whichever menu had it.
     static WAITING: RefCell<Option<Frame>> = const { RefCell::new(None) };
@@ -97,7 +92,7 @@ pub fn enqueue(element: Option<HtmlElement>, now: bool, scrolls: bool) {
         if scrolls {
             let _ = element.focus();
         } else {
-            focus_quietly(&element);
+            focus_without_scrolling(&element);
         }
     };
     if now {

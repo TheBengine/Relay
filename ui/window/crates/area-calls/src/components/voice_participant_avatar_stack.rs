@@ -2,11 +2,11 @@
 // From fluxer_app/src/features/voice/components/VoiceParticipantAvatarList.tsx (VoiceParticipantSpeakingAvatarStack)
 
 use super::voice_participant_avatar_entries::{display_name, open_entry_menu, VoiceParticipantAvatarEntry};
-use crate::awaiting::with_user_popout;
+use crate::control_menus::with_user_popout;
 use base::{tr, Id};
 use css::VoiceParticipantAvatarList as styles;
-use shared::avatar_stack::AvatarStack;
-use shared::avatar_with_presence::AvatarWithPresence;
+use shared::avatars::AvatarStack;
+use shared::avatars::AvatarWithPresence;
 use std::rc::Rc;
 use ::state::User;
 use ui_base::floating::Placement;
@@ -23,7 +23,7 @@ fn VoiceParticipantPopoutRow(entry: VoiceParticipantAvatarEntry, guild: Option<I
             aria-label={tr!("View profile for {displayName}", displayName = &name)}
             data-flx="voice.voice-participant-avatar-list.voice-participant-popout-row.popout-row.context-menu">
             <div className={styles::popoutRowAvatar} data-flx="voice.voice-participant-avatar-list.voice-participant-popout-row.popout-row-avatar">
-                <AvatarWithPresence user={entry.user} size={24} speaking={entry.speaking} muted={entry.self_mute} deafened={entry.self_deaf}
+                <AvatarWithPresence user={entry.user} size={24.0} speaking={entry.speaking} muted={entry.self_mute} deafened={entry.self_deaf}
                     guildId={guild} />
             </div>
             <span className={styles::popoutRowName} data-flx="voice.voice-participant-avatar-list.voice-participant-popout-row.popout-row-name">
@@ -73,7 +73,7 @@ pub fn VoiceParticipantSpeakingAvatarStack(
             <div className={cx![styles::stackAvatar, entry.speaking.then_some(styles::stackAvatarSpeaking)]}
                 data-speaking={if entry.speaking { "true" } else { "false" }}
                 data-flx="voice.voice-participant-avatar-list.render-avatar.stack-avatar">
-                <AvatarWithPresence user={user} size={size} speaking={entry.speaking} muted={entry.self_mute} deafened={entry.self_deaf} guildId={guild} />
+                <AvatarWithPresence user={user} size={f64::from(size)} speaking={entry.speaking} muted={entry.self_mute} deafened={entry.self_deaf} guildId={guild} />
             </div>
         }
     }));

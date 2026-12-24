@@ -2,7 +2,7 @@
 // From fluxer_app/src/features/expressions/commands/GifCommands.ts
 
 use crate::app::endpoints;
-use crate::channel::shared_work::LogError;
+use crate::log_error::LogError;
 use crate::expressions::favorite_gif_types::{null_is_nothing, GifMedia};
 use crate::runtime_config;
 use crate::user::locale_utils::get_current_locale;

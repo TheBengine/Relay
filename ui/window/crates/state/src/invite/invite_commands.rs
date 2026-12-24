@@ -5,7 +5,7 @@
 
 use crate::app::active_instance_product_name::get_active_instance_product_name;
 use crate::app::endpoints;
-use crate::channel::shared_work::LogError;
+use crate::log_error::LogError;
 use crate::messaging::tasks::spawn;
 use crate::navigation::navigation::NavigationMode;
 use crate::navigation::navigation_commands::select_channel;

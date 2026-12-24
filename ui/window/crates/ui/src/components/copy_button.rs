@@ -10,7 +10,7 @@ use view::prelude::*;
 const COPIED_FEEDBACK_DURATION_MS: i32 = 2000;
 
 pub(crate) fn stop_propagation_on_enter_space(e: KeyboardEvent) {
-    if matches!(e.key().as_str(), "Enter" | " " | "Space" | "Spacebar") {
+    if ui_base::utils::keyboard_utils::is_keyboard_activation_key(&e.key()) {
         e.stop_propagation();
     }
 }

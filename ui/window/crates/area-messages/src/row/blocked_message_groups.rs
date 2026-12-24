@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/channel/components/BlockedMessageGroups.tsx
 
+use ui_base::accessibility::focus_without_scrolling;
 use super::channel_divider::ChannelDivider;
 use super::channel_message::MessageBehaviorOverrides;
 use super::message_group::{MessageGroup, MessageGroupRenderWrapper};
@@ -21,12 +22,6 @@ const SCROLLER_BOTTOM_EPSILON: f64 = 1.0;
 pub enum CollapsedVariant {
     Blocked,
     Spammer,
-}
-
-fn focus_without_scrolling(element: &HtmlElement) {
-    let options = web::FocusOptions::new();
-    options.set_prevent_scroll(true);
-    let _ = element.focus_with_options(&options);
 }
 
 /// The messages of blocked people or of spammers, folded into one line that opens.

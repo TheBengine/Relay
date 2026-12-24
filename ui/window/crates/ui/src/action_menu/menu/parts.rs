@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // After @base-ui/react/menu/{portal,backdrop,positioner,popup} and FloatingFocusManager
 
-use super::focus::{self, focus_quietly, tabbable};
+use ui_base::accessibility::focus_without_scrolling;
+use super::focus::{self, tabbable};
 use super::outside_press::{close_on_outside_press, Inside};
 use super::placing::{place, Avoid, Placed, Rect, Sides, Wish};
 use super::state::{use_menu_id, is_rtl, logical_side, MenuRef, ShownAt, MENU};
@@ -351,7 +352,7 @@ fn guard_moves(menu: &MenuRef, popup: Ref<Option<HtmlElement>>, guards: Option<G
         if from_outside(&from) {
             focus::focus_next_tabbable(-1, trigger.clone());
         } else if let Some(guard) = guards.and_then(|guards| guards.last.get()) {
-            focus_quietly(&guard);
+            focus_without_scrolling(&guard);
         }
     };
     (Callback::new(to_first), Callback::new(to_last))

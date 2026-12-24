@@ -13,7 +13,6 @@ use host::http::{self, Error};
 use host::log::Logger;
 use indexmap::IndexMap;
 use std::rc::Rc;
-#[allow(unused_imports)]
 
 const LOGGER: Logger = Logger::new("Mentions");
 

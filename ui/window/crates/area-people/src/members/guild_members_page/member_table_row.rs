@@ -3,11 +3,11 @@
 
 use super::roles_filter_menu_content::role_dot_color;
 use super::search_api::MemberDisplayData;
-use crate::members::awaiting::open_role_context_menu;
+use crate::members::parts::open_role_context_menu;
 use base::{tr, Id};
 use css::GuildMembersPage as styles;
 use icons::{CrownIcon, DotsThreeVerticalIcon};
-use shared::avatar::StatusAwareAvatar;
+use shared::avatars::StatusAwareAvatar;
 use state::input::keyboard_utils::is_keyboard_activation_key;
 use state::theme::color_utils::int2rgb;
 use state::user::{avatar_utils, nickname_utils};

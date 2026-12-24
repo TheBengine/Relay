@@ -142,14 +142,10 @@ async fn upload_part(
         LOGGER.debug(format!("Part {number} attempt {attempt} failed, retrying in {}ms: {error}", delay.round()));
         progress.set(index, 0.0);
         sleep(delay).await;
-        while !is_online() {
+        while !host::http::is_online() {
             sleep(ONLINE_LOOK_MS).await;
         }
     }
-}
-
-fn is_online() -> bool {
-    cfg!(not(target_arch = "wasm32")) || view::dom::window().navigator().on_line()
 }
 
 #[cfg(test)]

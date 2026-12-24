@@ -2,7 +2,7 @@
 // From fluxer_app/src/features/messaging/components/markdown/renderers/TimestampRenderer.tsx
 
 use crate::lookup::lookup;
-use crate::pending::{keep_ticking, now_second};
+use crate::tick::{keep_ticking, now_second};
 use crate::text::{date_from_unix_seconds, date_time_with_seconds, format_timestamp, relative_to_now};
 use css::{Markup as styles, TimestampRenderer};
 use markdown_ast::TimestampStyle;

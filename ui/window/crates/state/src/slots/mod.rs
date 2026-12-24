@@ -92,5 +92,4 @@ mod read;
 mod sending;
 mod synced;
 mod user;
-#[allow(unused_imports)] // a part may have none
 pub use {app::*, areas::*, channel::*, keys::*, messages::*, read::*, sending::*, synced::*, user::*};

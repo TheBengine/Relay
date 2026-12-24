@@ -3,6 +3,7 @@
 
 //! What the browser says is being typed: done by the field itself, or left to the browser and read back.
 
+pub(super) use ui_base::utils::js::now;
 use super::commands::*;
 use super::dom::{self, Points};
 use super::editor::Editor;
@@ -48,10 +49,6 @@ pub struct InputState {
     pub(super) drag: RefCell<Option<Drag>>,
     /// Text that the browser was left to write, until it says it did.
     pub(super) unprocessed: RefCell<Option<Wide>>,
-}
-
-pub(super) fn now() -> f64 {
-    view::dom::window().performance().map_or(0.0, |performance| performance.now())
 }
 
 impl InputState {

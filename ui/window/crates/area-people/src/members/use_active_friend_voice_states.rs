@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/channel/components/active_now/useActiveFriendVoiceStates.ts
 
-use super::awaiting::all_voice_states;
+use super::parts::all_voice_states;
 use base::constants::user_constants::relationship_types;
 use base::{Id, Str};
 use rustc_hash::FxHashSet;

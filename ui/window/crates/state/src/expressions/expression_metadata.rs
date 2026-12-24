@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/expressions/state/ExpressionMetadata.ts
 
-use crate::channel::shared_work::SharedWork;
+use crate::messaging::tasks::Shared;
 use crate::expressions::expression_metadata_commands::{fetch_metadata, ExpressionKind, ExpressionMetadata};
 use base::Id;
 use host::http::Error;
@@ -24,7 +24,7 @@ pub struct ExpressionMetadataRequestState {
 #[derive(Default)]
 pub struct ExpressionMetadataStore {
     metadata: ObsMap<Key, ExpressionMetadataRequestState>,
-    pending: RefCell<HashMap<Key, SharedWork<Fetched>>>,
+    pending: RefCell<HashMap<Key, Shared<Fetched>>>,
 }
 
 rx::store!(pub fn expression_metadata() -> ExpressionMetadataStore = ExpressionMetadataStore::default(););
@@ -53,7 +53,7 @@ impl ExpressionMetadataStore {
             return Ok(data);
         }
         self.metadata.insert_always(key, ExpressionMetadataRequestState { loading: true, ..Default::default() });
-        let work = SharedWork::start(async move {
+        let work = Shared::start(async move {
             let fetched = fetch_metadata(key.0, key.1).await.map(Rc::new);
             self.pending.borrow_mut().remove(&key);
             let (data, error) = match fetched.clone() {

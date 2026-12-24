@@ -4,7 +4,8 @@
 
 pub mod highlight;
 pub mod lookup;
-mod pending;
+mod external_url;
+mod tick;
 pub mod render;
 mod stores;
 pub mod text;
@@ -12,5 +13,5 @@ pub mod text;
 pub mod guild_acronym;
 pub use markdown_ast::MarkdownContext;
 pub use render::{MarkdownOptions, SafeMarkdown};
-pub use pending::{is_activation_key, open_external_url};
+pub use external_url::open_external_url;
 pub use stores::start;

@@ -6,7 +6,7 @@
 use super::mention::channel_icon;
 use crate::guild_acronym::GuildAcronym;
 use crate::lookup::{lookup, AppLink, Channel, Guild};
-use crate::pending::open_external_url;
+use crate::external_url::open_external_url;
 use base::constants::channel_constants::channel_types;
 use base::{tr, Id};
 use css::{DirectionalIcons, Markup as styles, MessageJumpLink as pill};

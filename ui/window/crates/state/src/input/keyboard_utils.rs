@@ -1,11 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/input/utils/KeyboardUtils.ts, KeybindComboUtils.ts, GamepadButtonUtils.ts and TextEntryElementPolicy.ts
 
+pub use ui_base::utils::keyboard_utils::is_keyboard_activation_key;
 use ui::keybind_hint::KeyCombo;
-
-pub fn is_keyboard_activation_key(key: &str) -> bool {
-    matches!(key, "Enter" | " " | "Space" | "Spacebar")
-}
 
 /// `stopPropagationOnEnterSpace`
 pub fn stop_propagation_on_enter_space(event: &view::web::KeyboardEvent) {

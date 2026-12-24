@@ -2,14 +2,14 @@
 // From fluxer_app/src/features/voice/components/{StreamSpectatorsPopout.tsx, useStreamSpectators.ts}
 
 use super::hover_popout::HoverPopoutSurface;
-use crate::awaiting::with_user_popout;
+use crate::control_menus::with_user_popout;
 use crate::engine::connection::connection;
 use crate::menus::{open_voice_participant_menu, MenuSource, MenuSurface, VoiceParticipantMenu};
 use base::time::local_number;
 use base::{tr, Id};
 use css::StreamSpectatorsPopout as styles;
 use icons::{DesktopIcon, DeviceMobileIcon, Weight};
-use shared::avatar_with_presence::AvatarWithPresence;
+use shared::avatars::AvatarWithPresence;
 use std::rc::Rc;
 use ::state::user::locale_utils::get_formatting_locale;
 use ::state::user::nickname_utils::get_nickname;
@@ -138,7 +138,7 @@ fn SpectatorRow(spectator: Spectator, guild: Option<Id>, channel: Option<Id>, on
         <div className={styles::spectatorRow} role="button" tabIndex={0} onContextMenu={menu}
             aria-label={tr!("View profile for {displayName}", displayName = name.clone())}
             data-flx="voice.stream-spectators-popout.spectator-row.spectator-row.context-menu">
-            <AvatarWithPresence user={user} size={24} muted={muted} deafened={deafened} guildId={guild} />
+            <AvatarWithPresence user={user} size={24.0} muted={muted} deafened={deafened} guildId={guild} />
             <span className={styles::spectatorName} data-flx="voice.stream-spectators-popout.spectator-row.spectator-name">{name}</span>
             <span className={styles::spectatorDevice} data-flx="voice.stream-spectators-popout.spectator-row.spectator-device">
                 {if is_mobile {

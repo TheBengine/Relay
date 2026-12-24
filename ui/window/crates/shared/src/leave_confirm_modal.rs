@@ -14,13 +14,15 @@ use view::prelude::*;
 
 const LOG: Logger = Logger::new("LeaveConfirmModal");
 
+pub type Leaving = Pin<Box<dyn Future<Output = Result<(), Error>>>>;
+
 /// `error_modal` tells why it did not work.
 #[component]
 pub fn LeaveConfirmModal(
     title: Str,
     body: Node,
     extra_switches: Node,
-    on_leave: Callback<(), Pin<Box<dyn Future<Output = Result<(), Error>>>>>,
+    on_leave: Callback<(), Leaving>,
     error_modal: Callback<(), ErrorDialog>,
     toast_text: Str,
     confirm_label: Option<Str>,

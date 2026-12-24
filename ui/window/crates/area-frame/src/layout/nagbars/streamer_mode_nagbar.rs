@@ -5,7 +5,7 @@ use super::nagbar::Nagbar;
 use super::nagbar_button::NagbarButton;
 use super::nagbar_content::NagbarContent;
 use super::nagbar_tones;
-use crate::awaiting::user_area::{disable_streamer_mode, dismiss_streamer_mode_bar};
+use crate::stores::user_area::{disable_streamer_mode, dismiss_streamer_mode_bar};
 use base::tr;
 use view::prelude::*;
 

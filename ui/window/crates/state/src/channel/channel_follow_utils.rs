@@ -2,7 +2,7 @@
 // From fluxer_app/src/features/channel/utils/ChannelFollowUtils.ts
 
 use crate::channel::channel::Channel;
-use crate::channel::content_warning_utils::{get_effective_channel_content_warning, get_effective_channel_mature_content};
+use crate::messaging::content_warning_utils::{get_effective_channel_content_warning, get_effective_channel_mature_content};
 use crate::permissions::permission::On;
 use crate::{channels, guilds, permission, Guild};
 use base::constants::channel_constants::CHANNEL_FOLLOW_TARGET_TYPES;

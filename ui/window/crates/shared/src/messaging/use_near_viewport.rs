@@ -21,11 +21,7 @@ thread_local! {
 /// Answers the element that scrolls. Around what is drawn inside: `NEAR_VIEWPORT_SURFACE.provide(resolve, ...)`.
 pub type ScrollSurfaceResolver = Callback<(), Option<Element>>;
 
-pub use ui::hooks_shared::NEAR_VIEWPORT_SURFACE;
-
-pub fn resolve_observer_root(resolve: Option<&ScrollSurfaceResolver>, element: &Element) -> Option<Element> {
-    resolve?.run().filter(|surface| surface != element && surface.contains(Some(element)))
-}
+pub use ui::hooks_shared::{resolve_observer_root, NEAR_VIEWPORT_SURFACE};
 
 fn is_remembered(key: &Str) -> bool {
     REMEMBERED.with_borrow_mut(|all| all.get(key).is_some())
@@ -54,10 +50,16 @@ impl Default for NearViewportOptions {
     }
 }
 
+#[derive(Clone, PartialEq)]
 pub struct NearViewport {
     /// `ref={near.node}`
     pub node: Callback<Option<Element>>,
     pub is_near_viewport: bool,
+}
+
+/// With the address as its key alone, as pictures and films ask.
+pub fn use_near_viewport_of(address: Str) -> NearViewport {
+    use_near_viewport(NearViewportOptions { remember_key: Some(address), ..Default::default() })
 }
 
 pub fn use_near_viewport(options: NearViewportOptions) -> NearViewport {

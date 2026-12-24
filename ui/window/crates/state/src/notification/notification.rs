@@ -119,7 +119,7 @@ fn notification_title(message: &Message, channel: &Channel) -> Str {
         | channel_types::GUILD_ANNOUNCEMENT
         | channel_types::GUILD_VOICE
         | channel_types::GUILD_STAGE_VOICE => {
-            let is_voice = super::auto_ack_visibility::is_guild_voice_like_channel_type(channel.kind);
+            let is_voice = base::rules::guild::is_voice_like(channel.kind);
             let label = format!("{}{name}", if is_voice { "" } else { "#" });
             guild().map_or(label.clone(), |guild| format!("{label}, {guild}")).into()
         }

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/channel/components/{GuildJoin,PinSystem,RecipientAdd,RecipientRemove,ChannelNameChange,ChannelIconChange,Call}Message.tsx
 
+use super::system_message_utils::first_mentioned;
 use super::system_message::{system_message_data, SystemMessage, SystemMessageData, SystemMessageUsername};
 use super::system_message_utils::get_guild_join_message;
 use base::constants::channel_constants::channel_types;
@@ -22,12 +23,6 @@ use view::prelude::*;
 
 fn name(message: &Rc<Message>, guild: Option<Id>, user: &Rc<User>) -> Node {
     jsx!(<SystemMessageUsername key={user.id.to_string()} author={user} guildId={guild} message={message} />)
-}
-
-/// The first person mentioned: who was added or removed.
-fn mentioned(message: &Message) -> (Option<Id>, Option<Rc<User>>) {
-    let id = message.mentions.first().map(|user| user.id);
-    (id, id.and_then(|id| users().get_user(id)))
 }
 
 #[component]
@@ -76,7 +71,7 @@ pub fn PinSystemMessage(message: Rc<Message>) -> Node {
 pub fn RecipientAddMessage(message: Rc<Message>) -> Node {
     let Some(SystemMessageData { author, guild, .. }) = system_message_data(&message) else { return Node::Empty };
     let who = name(&message, guild, &author);
-    let content = match mentioned(&message).1 {
+    let content = match first_mentioned(&message).1 {
         Some(added) => jsx! {
             <>
                 {who}<Trans>{tr!(" added ")}</Trans>{name(&message, guild, &added)}<Trans>{tr!(" to the group.")}</Trans>
@@ -94,7 +89,7 @@ pub fn RecipientAddMessage(message: Rc<Message>) -> Node {
 pub fn RecipientRemoveMessage(message: Rc<Message>) -> Node {
     let Some(SystemMessageData { author, guild, .. }) = system_message_data(&message) else { return Node::Empty };
     let who = name(&message, guild, &author);
-    let content = match mentioned(&message) {
+    let content = match first_mentioned(&message) {
         (Some(id), _) if id == author.id => jsx!(<>{who}<Trans>{tr!(" has left the group.")}</Trans></>),
         (_, Some(removed)) => jsx! {
             <>

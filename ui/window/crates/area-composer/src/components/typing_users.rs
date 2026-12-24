@@ -2,12 +2,12 @@
 // From fluxer_app/src/features/channel/components/TypingUsers.tsx
 
 use super::avatar_slot::{animate_avatar_slot_change, snapshot_avatar_slot, AvatarSlotLayout, AvatarSlotSnapshot};
-use super::channel_typing::Typing;
+use shared::messaging::typing::Typing;
 use super::typing_text_fit::{measure_typing_text_fit, TypingTextFit};
 use crate::typing::rolling_typing_text::{get_rolling_typing_announcement, get_rolling_typing_text};
 use base::time::local_number;
 use css::{Message as message_styles, TypingUsers as styles};
-use shared::avatar_stack::{resolve_avatar_stack_geometry, AvatarStack};
+use shared::avatars::{avatar_stack_geometry::resolve_avatar_stack_geometry, AvatarStack};
 use state::user::locale_utils::get_formatting_locale;
 use state::{rolling_typing, users, Channel, User};
 use std::rc::Rc;

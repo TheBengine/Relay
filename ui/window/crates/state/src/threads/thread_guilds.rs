@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/threads/state/ThreadGuilds.ts
 
-#[allow(unused_imports)]
 use crate::channel::channel_delete::cleanup_channel_local_state;
 use crate::navigation::{router_utils, routes};
 use crate::{channel_threads, channels, forum_posts, forum_read_state, messaging_messages, navigation, slots, thread_panel};

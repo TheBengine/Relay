@@ -8,6 +8,7 @@ pub mod editable_element;
 pub mod futures;
 pub mod input_focus;
 pub mod js;
+pub mod keyboard_utils;
 pub mod json;
 pub mod later;
 pub mod pointer_activation_focus;

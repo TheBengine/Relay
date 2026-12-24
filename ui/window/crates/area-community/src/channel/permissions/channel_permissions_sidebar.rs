@@ -15,7 +15,7 @@ use state::users;
 use ui::action_menu::context_menu_icons::DeleteIcon;
 use ui::action_menu::{MenuGroup, MenuItem};
 use ui::commands::context_menu_commands;
-use shared::avatar::Avatar;
+use shared::avatars::Avatar;
 use ui::{Button, ButtonVariant};
 use ui_base::floating::{
     offset, use_click, use_dismiss, use_floating, use_interactions, use_role, Dismiss, Flip, FloatingFocusManager, FloatingOptions,

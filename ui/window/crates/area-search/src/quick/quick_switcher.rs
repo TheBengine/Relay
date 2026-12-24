@@ -9,7 +9,7 @@ use super::generators::*;
 use super::quick_switcher_modal::QuickSwitcherModal;
 use base::{tr, Id, Str};
 use rx::{Disposer, Obs};
-use shared::destination_search_sources::{build_forward_search_candidates, ForwardSearchCandidates};
+use state::search::destination_search_sources::{forward_search_candidates, ForwardSearchCandidates};
 use state::member::member_search::{member_search, SearchContext as MemberSearchContext};
 use state::navigation::app_links::{is_app_protocol_url, is_internal_channel_host, parse_channel_link};
 use state::{channels, guild_members, users, GuildMember};
@@ -118,7 +118,7 @@ impl QuickSwitcher {
 
     fn context(&self) -> SearchContext {
         let sets = self.sets.borrow_mut().get_or_insert_with(|| Rc::new(build_candidate_sets())).clone();
-        let sources = || Rc::new(build_forward_search_candidates(true));
+        let sources = || Rc::new(forward_search_candidates(true));
         SearchContext { sets, sources: self.sources.borrow_mut().get_or_insert_with(sources).clone() }
     }
 

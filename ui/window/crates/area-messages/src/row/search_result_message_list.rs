@@ -2,6 +2,8 @@
 // From fluxer_app/src/features/channel/components/SearchResultMessageList.tsx
 
 use super::blocked_message_groups::{BlockedMessageGroups, CollapsedVariant};
+use super::channel_message::MessageBehaviorOverrides;
+use super::message_group::MessageGroupRenderWrapper;
 use super::message_grouping_utils::{
     get_collapsed_group_type, is_new_message_group, ChannelStreamItem, ChannelStreamType, StreamContent,
 };
@@ -40,7 +42,12 @@ fn build_search_result_list_items(messages: &[Rc<Message>]) -> Vec<ListItem> {
 }
 
 #[component]
-pub fn SearchResultMessageList(list: slots::MessageResults) -> Node {
+pub fn SearchResultMessageList(
+    list: slots::MessageResults,
+    behavior: Option<MessageBehaviorOverrides>,
+    /// Around a message of a folded group.
+    wrapper: Option<Callback<MessageGroupRenderWrapper, Node>>,
+) -> Node {
     let items = build_search_result_list_items(&list.messages);
     let rows = items.into_iter().map(|item| match item {
         ListItem::Message(message) => {
@@ -64,6 +71,8 @@ pub fn SearchResultMessageList(list: slots::MessageResults) -> Node {
                     variant={variant}
                     className={list.collapsed_class_name.clone()}
                     messagePreviewContext={MessagePreviewContext::ListPopout}
+                    messageBehaviorOverrides={behavior.clone()}
+                    renderMessageWrapper={wrapper.clone()}
                     messageActionsClassName={list.message_actions_class_name.clone()}
                     renderMessageActions={list.render_message_actions.clone()}
                 />

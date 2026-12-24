@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/channel/components/MessageAuthorInfo.tsx
 
-use super::timestamp_with_tooltip::TimestampWithTooltip;
+use shared::timestamp_with_tooltip::TimestampWithTooltip;
 use css::Message as styles;
 use state::user::date_formatting::get_formatted_time;
 use state::Message;

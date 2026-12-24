@@ -176,6 +176,7 @@ scene('controls/stepped-carousel', () => {
 				{Array.from({length: lines}, (_, line) => <p key={line}>Line</p>)}
 			</SteppedCarousel>
 			<SteppedCarousel step={step} steps={steps} data-flx="own"><p>Again {step}</p></SteppedCarousel>
+			<button type="button" onClick={() => setLines(lines + 1)}>More</button>
 			{steps.map((name) => <button key={name} type="button" id={name} onClick={show(name)}>{name}</button>)}
 		</Later>
 	);

@@ -3,9 +3,9 @@
 
 use css::MessageContextPrefix as styles;
 use icons::{CaretRightIcon, Weight};
-use shared::avatar::Avatar;
+use shared::avatars::Avatar;
 use shared::controls::group_dm_avatar_without_status;
-use shared::guild_icon::GuildIcon;
+use shared::avatars::GuildIcon;
 use state::channel::channel_utils;
 use state::{guilds, slots, users, Channel};
 use std::rc::Rc;

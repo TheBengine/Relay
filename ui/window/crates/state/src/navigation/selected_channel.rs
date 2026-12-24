@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/navigation/state/SelectedChannel.ts
 
-#[allow(unused_imports)]
 use crate::navigation::navigation::{navigation, NavigationMode};
 use crate::navigation::router_utils;
 use crate::{channels, favorites};

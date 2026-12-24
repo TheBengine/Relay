@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/ui/popover/PopoverPopout.tsx
 
+use crate::utils::keyboard_utils::is_keyboard_activation_key;
 use super::popover_utils::*;
 use super::*;
 use crate::state::{keyboard_mode, popouts};
@@ -34,10 +35,6 @@ fn schedule_menu_item_focus(key: Str, last: bool, document: web::Document) {
             });
         }
     });
-}
-
-fn is_activation_key(key: &str) -> bool {
-    matches!(key, "Enter" | " " | "Space" | "Spacebar")
 }
 
 /// The options as of the last render, and what goes on.
@@ -183,7 +180,7 @@ impl Opener {
     fn activation_key(self, e: &KeyboardEvent) {
         let is_plain = !(e.meta_key() || e.alt_key() || e.ctrl_key() || e.shift_key());
         let is_native = e.current_target().matches("button,a,input,textarea,summary").unwrap_or(false);
-        if !e.default_prevented() && is_activation_key(&e.key()) && is_plain && !is_native {
+        if !e.default_prevented() && is_keyboard_activation_key(&e.key()) && is_plain && !is_native {
             e.prevent_default();
             e.stop_propagation();
             self.toggle();

@@ -13,7 +13,7 @@ use base::{texts, tr, Id};
 use css::{AuthPageStyles as auth_styles, InviteAcceptModal as styles};
 use icons::QuestionIcon;
 use shared::controls::GuildBadge;
-use shared::guild_icon::GuildIcon;
+use shared::avatars::GuildIcon;
 use state::app::active_instance_product_name::get_active_instance_product_name;
 use state::invite::invite_commands;
 use state::invite::invites::InviteSlot;

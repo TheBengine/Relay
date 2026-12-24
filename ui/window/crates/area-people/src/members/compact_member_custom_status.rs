@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/channel/components/CompactMemberCustomStatus.tsx
 
-use super::awaiting::with_tooltip;
+use super::parts::with_tooltip;
 use state::expressions::custom_emoji_image_url::build_custom_emoji_url;
 use state::expressions::emoji_utils::get_emoji_url;
 use base::Id;

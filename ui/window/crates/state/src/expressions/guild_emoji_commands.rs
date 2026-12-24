@@ -2,7 +2,7 @@
 // From fluxer_app/src/features/expressions/commands/GuildEmojiCommands.ts
 
 use crate::app::endpoints;
-use crate::channel::shared_work::LogError;
+use crate::log_error::LogError;
 use base::wire::Emoji;
 use base::{Id, Str};
 use host::http::{self, Abort, Error};

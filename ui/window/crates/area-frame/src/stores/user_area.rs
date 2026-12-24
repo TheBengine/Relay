@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-//! What the user area, the bars, the hooks and the alerts ask of stores and controls that are not there yet.
+//! What the user area, the bars, the hooks and the alerts ask of the stores and of other areas.
 
 use base::Id;
 use state::input::keybind_commands::KeybindCommand;
@@ -91,12 +91,12 @@ pub fn open_context_menu(event: &MouseEvent, render: impl Fn(Callback) -> Node +
 }
 
 pub use shared::notification_dot::NotificationDot;
-pub use shared::typing::Typing;
+pub use shared::messaging::typing::Typing;
 
 // ---- layers ----
 
 pub use ui_base::popover::{Popout, Popouts};
-pub use shared::avatar::StatusAwareAvatar;
+pub use shared::avatars::StatusAwareAvatar;
 pub use ui::action_menu::ContextMenu;
 pub use ui::toast::Toasts;
 /// features/voice/components/LazyVoiceComponents.tsx `LazyPiPOverlay` and `LazyVoicePopoutHost`, once voice runs

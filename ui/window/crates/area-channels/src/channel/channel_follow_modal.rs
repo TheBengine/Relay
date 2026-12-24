@@ -9,7 +9,7 @@ use base::{tr, Id, Str};
 use css::ChannelFollowModal as styles;
 use shared::avatars::GuildIcon;
 use shared::form_errors::form_submit;
-use shared::controls::GuildAcronym;
+use shared::avatars::GuildAcronym;
 use state::channel::channel_follow_commands::follow_channel;
 use state::channel::channel_follow_utils::{
     follow_descriptor, get_channel_follow_source_restriction, get_follow_target_channels, get_follow_target_guilds, ChannelFollowTarget,
@@ -42,7 +42,7 @@ fn guild_row(guilds: &[Rc<Guild>], option: &ComboboxOption) -> Node {
         }
         None => jsx! {
             <div className={styles::guildAvatarPlaceholder} aria-hidden="true" data-flx="app.guild-combobox-renderers.render-row.avatar-placeholder">
-                <GuildAcronym name={option.label.clone()} data-flx="app.guild-combobox-renderers.render-row.avatar-placeholder-acronym" />
+                <GuildAcronym name={option.label.clone()} dataFlx={Some("app.guild-combobox-renderers.render-row.avatar-placeholder-acronym".into())} />
             </div>
         },
     };

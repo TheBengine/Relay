@@ -4,7 +4,7 @@
 use super::surface_geometry::{popout_banner_avatar_cutout, POPOUT_BANNER_HEIGHT, POPOUT_HEADER_HEIGHT};
 use base::tr;
 use css::ProfileCardBanner as styles;
-use shared::avatar::StatusAwareAvatar;
+use shared::avatars::StatusAwareAvatar;
 use shared::gif_indicator::GifIndicator;
 use shared::use_animated_image_url::use_animated_image_url;
 use shared::use_should_animate::ShouldAnimateKind;

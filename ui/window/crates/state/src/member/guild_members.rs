@@ -3,6 +3,7 @@
 
 pub(crate) mod later;
 
+use crate::user::user_guild_settings_commands::unique;
 use crate::member::guild_member::GuildMember;
 use crate::{selected_guild, users};
 use base::wire::{self, GuildReady};
@@ -72,11 +73,6 @@ fn generate_member_nonce() -> Str {
 
 fn user_id(member: &wire::Member) -> Option<Id> {
     member.user.value().map(|user| user.id)
-}
-
-fn unique(ids: &[Id]) -> Vec<Id> {
-    let mut seen = FxHashSet::default();
-    ids.iter().copied().filter(|id| seen.insert(*id)).collect()
 }
 
 fn cache_guild_member_users<'a>(members: impl IntoIterator<Item = &'a wire::Member>) {

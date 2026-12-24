@@ -3,8 +3,9 @@
 
 //! Which channels are read as their messages come: the open one, looked at and scrolled to its end.
 
+use base::rules::guild::is_voice_like;
 use crate::notification::auto_ack_visibility::{
-    is_guild_voice_like_channel_type, is_text_chat_visible_for_auto_ack, TextChatVisibleForAutoAckOptions,
+    is_text_chat_visible_for_auto_ack, TextChatVisibleForAutoAckOptions,
 };
 use crate::notification::notification_auto_ack_state_machine::{
     transition_auto_ack_window_snapshot, AutoAckWindowCommand, AutoAckWindowConditions, AutoAckWindowSnapshot,
@@ -50,7 +51,7 @@ fn window_conditions() -> AutoAckWindowConditions {
     let Some(id) = channel_id else { return AutoAckWindowConditions::default() };
     let is_at_bottom = dimension().channel_pinned_to_end(id);
     let channel_type = channels().get_channel(id).map(|channel| channel.kind);
-    let is_guild_voice_call_expanded = channel_type.is_some_and(is_guild_voice_like_channel_type)
+    let is_guild_voice_call_expanded = channel_type.is_some_and(is_voice_like)
         && (!slots::GUILD_VOICE_CALL_IS_EXPANDED.is_filled() || slots::GUILD_VOICE_CALL_IS_EXPANDED.call(id));
     let scope_key =
         if slots::CALL_FULLSCREEN_SCOPE_KEY.is_filled() { slots::CALL_FULLSCREEN_SCOPE_KEY.call(()) } else { None };

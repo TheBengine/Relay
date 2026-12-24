@@ -115,5 +115,5 @@ pub fn open_in_browser_on_middle_click(url: Str, enabled: bool) -> Callback<Mous
 
 /// `isKeyboardActivationKey`
 pub fn is_activation(event: &KeyboardEvent) -> bool {
-    markdown::is_activation_key(&event.key())
+    ui_base::utils::keyboard_utils::is_keyboard_activation_key(&event.key())
 }

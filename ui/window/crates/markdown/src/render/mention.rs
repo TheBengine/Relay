@@ -3,7 +3,7 @@
 
 use super::Drawing;
 use crate::lookup::{lookup, Channel};
-use crate::pending::is_activation_key;
+use ui_base::utils::keyboard_utils::is_keyboard_activation_key;
 use crate::text::command_name;
 use base::constants::channel_constants::channel_types;
 use base::{tr, Id};
@@ -64,7 +64,7 @@ fn InteractiveMention(
                     on_activate.call(e.shift_key());
                 }}
                 onKeyDown={move |e: KeyboardEvent| {
-                    if is_activation_key(&e.key()) {
+                    if is_keyboard_activation_key(&e.key()) {
                         e.prevent_default();
                         e.stop_propagation();
                         by_key.call(e.shift_key());
@@ -162,7 +162,7 @@ fn user(id: &str, with: &Drawing) -> Node {
                 tabIndex={0}
                 className={cx![styles::mention, styles::interactive]}
                 onClick={|e: MouseEvent| e.stop_propagation()}
-                onKeyDown={|e: KeyboardEvent| if is_activation_key(&e.key()) {
+                onKeyDown={|e: KeyboardEvent| if is_keyboard_activation_key(&e.key()) {
                     e.prevent_default();
                     e.stop_propagation();
                 }}

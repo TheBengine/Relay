@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/channel/components/embeds/media/EmbedImage.tsx
 
+use shared::messaging::use_near_viewport::use_near_viewport_of;
 use super::hooks::{
     is_activation, media_button_visibility, open_in_browser_on_middle_click, use_media_favorite, use_media_viewer_hover_warm,
 };
@@ -24,7 +25,7 @@ use state::messaging::media_proxy_utils::{build_static_gif_preview_url, strip_me
 use state::slots::FavoriteGifMedia;
 use std::rc::Rc;
 use ui::accessibility::accessibility;
-use ui::hooks_shared::{use_media_loading, use_near_viewport};
+use ui::hooks_shared::use_media_loading;
 use ui::motion::{self, AnimatePresence, Transition};
 use ui::theme::rem_from_px;
 use ui::utils::dimension_utils::{contain_media, preserve_media, MediaDimensions};
@@ -154,8 +155,8 @@ pub fn EmbedImage(
         Some(items.swap_remove(find_viewer_item_index(&items, place.attachment_id)))
     };
     let (enter, leave) = use_media_viewer_hover_warm(warm_item, should_animate, !mature.should_blur);
-    let near = use_near_viewport(effective_src.clone());
-    let should_load = near.is_near && !mature.should_blur;
+    let near = use_near_viewport_of(effective_src.clone());
+    let should_load = near.is_near_viewport && !mature.should_blur;
     let picture = use_media_loading(static_src.clone(), placeholder.as_ref(), should_load);
     let moving_src = if is_moving && should_animate && should_load && effective_src == src { src.clone() } else { Str::default() };
     let moving = use_media_loading(moving_src.clone(), placeholder.as_ref(), !moving_src.is_empty());
@@ -176,7 +177,7 @@ pub fn EmbedImage(
     let row = cx![styles::rowContainer, (is_inline, styles::justifyEnd)];
     if mature.should_blur {
         return jsx! {
-            <div ref={near.element} className={styles::blurContainer} data-flx="channel.embeds.media.embed-image.blur-container">
+            <div ref={near.node} className={styles::blurContainer} data-flx="channel.embeds.media.embed-image.blur-container">
                 <div className={row} data-flx="channel.embeds.media.embed-image.row-container">
                     <div className={styles::innerContainer} data-flx="channel.embeds.media.embed-image.inner-container">
                         <div className={styles::imageWrapper} style={style} data-flx="channel.embeds.media.embed-image.image-wrapper">
@@ -215,7 +216,7 @@ pub fn EmbedImage(
         <div className={styles::container} data-flx="channel.embeds.media.embed-image.container">
             <div className={row} data-flx="channel.embeds.media.embed-image.row-container--2">
                 <MediaContainer
-                    ref={near.element}
+                    ref={near.node}
                     className={cx![styles::mediaContainer, styles::cursorPointer]}
                     style={style}
                     favorite={shows_favorite.then_some(favorite)}

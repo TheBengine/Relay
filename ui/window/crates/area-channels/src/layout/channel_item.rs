@@ -5,7 +5,7 @@ use super::channel_item_content::{ChannelItemContent, ChannelItemIcon};
 use super::channel_unread_state::{get_channel_unread_state, ChannelUnreadState, ChannelUnreadStateInput};
 use super::generic_channel_item::GenericChannelItem;
 use super::use_channel_item_drag_and_drop::use_channel_item_drag_and_drop;
-use crate::awaiting;
+use crate::from_slots;
 use crate::channel::channel_create_modal;
 use crate::channel::channel_icon::ChannelIcon;
 use crate::invite::{invite_modal, invite_utils};
@@ -18,7 +18,7 @@ use icons::{CaretDownIcon, ChatTeardropIcon, GearIcon, PlusIcon, UserPlusIcon};
 use shared::controls::{AvatarStack, SmallMentionBadge};
 use shared::direct_selection_origin::{mark_direct_selection, peek_direct_selection, DirectSelectionSurface};
 use shared::dnd_types::{DragItem, DragItemType, DropResult};
-use shared::typing::Typing;
+use shared::messaging::typing::Typing;
 use shared::use_channel_hover_preload::use_channel_hover_preload;
 use shared::use_context_menu_hover_state::use_context_menu_hover_state;
 use state::user::user_guild_settings_commands::toggle_channel_collapsed;
@@ -144,7 +144,7 @@ pub fn ChannelItem(
     let reveal_buttons = keyboard || action_modal_open.get();
     let button_tab_index = if reveal_buttons { 0 } else { -1 };
 
-    let voice = if is_voice { awaiting::voice_connection() } else { Default::default() };
+    let voice = if is_voice { from_slots::voice_connection() } else { Default::default() };
     let is_voice_selected = is_voice && voice.guild == Some(guild_id) && voice.channel == Some(id);
     let is_selected = is_voice_selected || is_selected_by_path;
     let shows_selected = !is_category && is_selected && (!is_voice || is_selected_by_path);
@@ -155,7 +155,7 @@ pub fn ChannelItem(
         _ => None,
     };
     let shows_typing = !is_category && accessibility().channel_typing_indicator_mode() != ChannelTypingIndicatorMode::Hidden;
-    let typing_users = if shows_typing { awaiting::typing_users(id) } else { Vec::new() };
+    let typing_users = if shows_typing { from_slots::typing_users(id) } else { Vec::new() };
     let dnd = use_channel_item_drag_and_drop(guild_id, &channel, can_manage, on_channel_drop, on_drag_state_change);
 
     let double_click_joins = accessibility().voice_channel_join_requires_double_click();
@@ -295,7 +295,7 @@ pub fn ChannelItem(
             {(!is_category && !is_selected && unread.has_mentions && !hovering).then(|| jsx! { <SmallMentionBadge mentionCount={mention_count} /> })}
             {shown_limit.map(|limit| jsx! {
                 <div className={styles::voiceUserCount} data-flx="app.channel-item.voice-user-count">
-                    <VoiceChannelUserCount currentUserCount={awaiting::voice_user_count(VoiceChannel { guild: guild_id, channel: id })} userLimit={limit} />
+                    <VoiceChannelUserCount currentUserCount={from_slots::voice_user_count(VoiceChannel { guild: guild_id, channel: id })} userLimit={limit} />
                 </div>
             })}
             {shows_chat.then(|| jsx! {

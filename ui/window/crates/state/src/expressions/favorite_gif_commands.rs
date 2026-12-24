@@ -2,7 +2,7 @@
 // From fluxer_app/src/features/expressions/commands/FavoriteGifCommands.ts
 
 use crate::app::endpoints;
-use crate::channel::shared_work::SharedWork;
+use crate::messaging::tasks::Shared;
 use crate::expressions::favorite_gif_types::*;
 use crate::expressions::gif_slug_utils::is_provider_page_url;
 use crate::favorite_gif;
@@ -22,7 +22,7 @@ static LOGGER: Logger = Logger::new("FavoriteGifs");
 
 thread_local! {
     static LAST_PREVIEW_REFRESH_SIGNATURE: RefCell<String> = const { RefCell::new(String::new()) };
-    static PREVIEW_REFRESH: RefCell<Option<SharedWork<()>>> = const { RefCell::new(None) };
+    static PREVIEW_REFRESH: RefCell<Option<Shared<()>>> = const { RefCell::new(None) };
 }
 
 #[derive(Clone, Debug, Default)]
@@ -113,7 +113,7 @@ pub async fn refresh_favorite_gif_previews() {
     if signature.is_empty() || LAST_PREVIEW_REFRESH_SIGNATURE.with_borrow(|last| *last == signature) {
         return;
     }
-    let work = SharedWork::start(async move {
+    let work = Shared::start(async move {
         match resolve_gif_urls(&candidates).await {
             Ok(resolved) if !resolved.is_empty() => {
                 replace_previews(&candidates, resolved);

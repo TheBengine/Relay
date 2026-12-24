@@ -33,7 +33,7 @@ fn get_update_key(guild_id: Option<Id>) -> Id {
     guild_id.unwrap_or(Id::ME)
 }
 
-fn unique<T: Copy + Eq + Hash>(ids: &[T]) -> Vec<T> {
+pub(crate) fn unique<T: Copy + Eq + Hash>(ids: &[T]) -> Vec<T> {
     let mut seen = FxHashSet::default();
     ids.iter().copied().filter(|id| seen.insert(*id)).collect()
 }

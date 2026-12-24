@@ -14,7 +14,7 @@ use crate::place::MediaPlace;
 use base::constants::channel_constants::message_embed_types::{ARTICLE, IMAGE};
 use base::wire::Embed;
 use css::{ChannelEmbed as styles, Markup};
-use markdown::text::message_copy_text::embed_allows_markdown;
+use shared::messaging::message_copy_text_utils::embed_allows_markdown;
 use view::prelude::*;
 
 fn is_youtube(embed: &Embed) -> bool {

@@ -5,7 +5,7 @@ use super::nagbar::Nagbar;
 use super::nagbar_button::NagbarButton;
 use super::nagbar_content::NagbarContent;
 use super::nagbar_tones;
-use crate::awaiting::user_area::{clear_voice_snapshot, dm_display_name, product_name, restore_voice_session, voice_snapshot};
+use crate::stores::user_area::{clear_voice_snapshot, dm_display_name, product_name, restore_voice_session, voice_snapshot};
 use base::constants::channel_constants::channel_types::{DM, GROUP_DM};
 use base::tr;
 use state::slots::ACTIVE_CALL;

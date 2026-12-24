@@ -3,7 +3,7 @@
 
 use base::{tr, Id};
 use css::PersonalNotesWelcomeSection as styles;
-use shared::avatar::StatusAwareAvatar;
+use shared::avatars::StatusAwareAvatar;
 use state::users;
 use ui::Trans;
 use view::prelude::*;

@@ -39,7 +39,7 @@ pub fn reconcile_root(prev: &State, next: &State, editor: &Editor) {
     work.reconcile(ROOT, None);
 }
 
-fn children(state: &State, node: &NodeData) -> Vec<Key> {
+pub(super) fn children(state: &State, node: &NodeData) -> Vec<Key> {
     let first = node.element().and_then(|element| element.first);
     std::iter::successors(first, |key| state.node(*key)?.next).collect()
 }

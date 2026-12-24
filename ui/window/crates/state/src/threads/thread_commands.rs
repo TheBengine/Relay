@@ -3,7 +3,7 @@
 
 use crate::app::endpoints;
 use crate::channel::channel::Channel;
-use crate::channel::shared_work::SharedWork;
+use crate::messaging::tasks::Shared;
 use crate::threads::channel_threads::members_by_thread;
 use crate::{channel_threads, channels, thread_guilds, thread_memberships};
 use base::constants::channel_constants::channel_types;
@@ -203,7 +203,7 @@ pub async fn ensure_thread_loaded(guild_id: Id, thread_id: Id) -> bool {
 const MAX_THREAD_LOOKUPS_PER_BATCH: usize = 25;
 thread_local! {
     static NON_THREAD_CHANNEL_IDS: RefCell<HashSet<Id>> = RefCell::default();
-    static UNKNOWN_THREAD_LOOKUPS: RefCell<HashMap<Id, SharedWork<()>>> = RefCell::default();
+    static UNKNOWN_THREAD_LOOKUPS: RefCell<HashMap<Id, Shared<()>>> = RefCell::default();
 }
 
 /// `messages`: the channel of each and its community, if it is told.
@@ -226,17 +226,17 @@ pub async fn load_threads_for_messages(messages: &[(Id, Option<Id>)]) {
         }
         pending
     });
-    let lookups: Vec<SharedWork<()>> = pending.into_iter().map(load_unknown_thread_once).collect();
+    let lookups: Vec<Shared<()>> = pending.into_iter().map(load_unknown_thread_once).collect();
     for lookup in lookups {
         lookup.wait().await;
     }
 }
 
-fn load_unknown_thread_once(channel_id: Id) -> SharedWork<()> {
+fn load_unknown_thread_once(channel_id: Id) -> Shared<()> {
     if let Some(existing) = UNKNOWN_THREAD_LOOKUPS.with_borrow(|lookups| lookups.get(&channel_id).cloned()) {
         return existing;
     }
-    let lookup = SharedWork::start(async move {
+    let lookup = Shared::start(async move {
         load_unknown_thread(channel_id).await;
         UNKNOWN_THREAD_LOOKUPS.with_borrow_mut(|lookups| lookups.remove(&channel_id));
     });

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/channel/components/ChannelIcon.tsx
 
-use crate::awaiting;
+use crate::from_slots;
 use base::constants::channel_constants::channel_types;
 use base::{Id, Permissions};
 use icons::{Icon as Sign, *};
@@ -82,10 +82,10 @@ fn pick_text(kind: u32, pick: impl Fn(IconRef, IconRef, IconRef) -> IconRef) -> 
 
 fn derive_state(channel: Option<&Channel>) -> ChannelIconState {
     let Some(channel) = channel.filter(|channel| channel.is_voice_like()) else { return ChannelIconState::default() };
-    let voice = awaiting::voice_connection();
+    let voice = from_slots::voice_connection();
     ChannelIconState {
         no_connect: !permission().can(Permissions::CONNECT, channel),
-        e2ee: voice.connected && voice.channel == Some(channel.id) && awaiting::call_encrypted(channel.id),
+        e2ee: voice.connected && voice.channel == Some(channel.id) && from_slots::call_encrypted(channel.id),
         live: false,
     }
 }

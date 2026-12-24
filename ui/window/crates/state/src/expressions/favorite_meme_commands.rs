@@ -2,7 +2,7 @@
 // From fluxer_app/src/features/expressions/commands/FavoriteMemeCommands.tsx
 
 use crate::app::endpoints;
-use crate::channel::shared_work::LogError;
+use crate::log_error::LogError;
 use crate::expressions::favorite_gif_types::GifMedia;
 use crate::expressions::favorite_meme::FavoriteMeme;
 use crate::slots::{ErrorDialog, Toast, ERROR_DIALOG, TOAST};

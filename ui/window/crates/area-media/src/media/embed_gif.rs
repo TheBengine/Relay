@@ -2,6 +2,7 @@
 // From fluxer_app/src/features/channel/components/embeds/media/EmbedGifv.tsx, the part for pictures. Relay's server says
 // of no video that it is a GIF, so `EmbedGifv` itself is left out.
 
+use shared::messaging::use_near_viewport::use_near_viewport_of;
 use super::hooks::{
     is_activation, media_button_visibility, open_in_browser_on_middle_click, should_show_overlays, use_media_favorite,
     use_media_viewer_hover_warm,
@@ -24,7 +25,7 @@ use state::messaging::media_proxy_utils::{
 };
 use state::slots::FavoriteGifMedia;
 use ui::accessibility::accessibility;
-use ui::hooks_shared::{use_media_loading, use_near_viewport, use_viewport_playback};
+use ui::hooks_shared::{use_media_loading, use_viewport_playback};
 use ui::theme::rem_from_px;
 use ui::utils::dimension_utils::{contain_media, MediaDimensions};
 use ui::utils::image_cache_utils::pin_image;
@@ -69,12 +70,12 @@ pub fn EmbedGif(
     let container = use_state(|| None::<web::Element>);
     let (is_hovering, is_focused) = use_surface_interaction(container.get());
     let mature = use_mature_media(place.nsfw, place.channel_id());
-    let near = use_near_viewport(proxy_url.clone());
+    let near = use_near_viewport_of(proxy_url.clone());
     let is_in_viewport = use_viewport_playback(container.get());
-    let should_load = near.is_near && !mature.should_blur;
-    let set_container = use_callback(near.element.clone(), with!((near) move |node: Option<web::Element>| {
+    let should_load = near.is_near_viewport && !mature.should_blur;
+    let set_container = use_callback(near.node.clone(), with!((near) move |node: Option<web::Element>| {
         container.set(node.clone());
-        near.element.call(node);
+        near.node.call(node);
     }));
     let bounds = bounds.unwrap_or(EMBED_DIMENSIONS);
     let (dimensions, _) = contain_media(natural, bounds.width, bounds.height, true);
@@ -139,7 +140,7 @@ pub fn EmbedGif(
     let frame = style! { "max-width" => "100%", "width" => rem_from_px(dimensions.width) }.merge(ratio.clone());
     if mature.should_blur {
         return jsx! {
-            <div ref={near.element} className={styles::blurContainer} data-flx="channel.embeds.media.embed-gifv.embed-gif.blur-container">
+            <div ref={near.node} className={styles::blurContainer} data-flx="channel.embeds.media.embed-gifv.embed-gif.blur-container">
                 <div className={styles::blurContent} style={frame} data-flx="channel.embeds.media.embed-gifv.embed-gif.blur-content">
                     <div className={styles::blurInnerContainer} data-flx="channel.embeds.media.embed-gifv.embed-gif.blur-inner-container">
                         {picture.thumb_hash_url.map(|url| jsx! {

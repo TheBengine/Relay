@@ -5,7 +5,7 @@ use super::nagbar::Nagbar;
 use super::nagbar_button::NagbarButton;
 use super::nagbar_content::NagbarContent;
 use super::nagbar_tones;
-use crate::awaiting::user_area::set_custom_css_off;
+use crate::stores::user_area::set_custom_css_off;
 use base::tr;
 use view::prelude::*;
 

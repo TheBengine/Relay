@@ -2,9 +2,9 @@
 // From fluxer_app/src/features/app/components/layout/GuildsLayout.tsx (`GuildsLayout`, without the panes of phones)
 
 use super::GuildList;
-use crate::awaiting::user_area::current_user;
+use crate::stores::user_area::current_user;
 use crate::layout::nagbars::app_layout_hooks::use_active_nagbars;
-use crate::layout::nagbars::top_nagbar_context::TOP_NAGBAR_CONTEXT;
+use shared::top_nagbar_context::TOP_NAGBAR_CONTEXT;
 use crate::layout::{NagbarContainer, OutlineFrame, UserArea};
 use css::GuildsLayout as styles;
 use state::slots;

@@ -3,6 +3,7 @@
 
 //! `getMarkableUnreadChannels` is in `state::notification::inbox_commands`.
 
+use ui_base::accessibility::focus_without_scrolling;
 use super::is_near_end;
 use super::recent_mentions_content::group_label;
 use super::unread_channel_card::UnreadChannelCard;
@@ -25,7 +26,7 @@ use ui::unread_indicators::unread_channel_order::{use_frozen_unread_order, Froze
 use ui_base::accessibility::accessibility;
 use ui_base::scroller::{use_scroller, Scroller, ScrollerHandle};
 use view::prelude::*;
-use view::web::{Element, FocusOptions, ScrollBehavior, ScrollIntoViewOptions, ScrollLogicalPosition};
+use view::web::{Element, ScrollBehavior, ScrollIntoViewOptions, ScrollLogicalPosition};
 
 const INITIAL_VISIBLE_CHANNELS: usize = 10;
 const LOAD_MORE_CHUNK: usize = 10;
@@ -95,9 +96,7 @@ fn go_through_channels(scroller: ScrollerHandle, event: &web::KeyboardEvent) {
     event.prevent_default();
     event.stop_propagation();
     let Some(section) = sections.get(next) else { return };
-    let options = FocusOptions::new();
-    options.set_prevent_scroll(true);
-    let _ = section.focus_with_options(&options);
+    focus_without_scrolling(&section);
     let options = ScrollIntoViewOptions::new();
     options.set_block(ScrollLogicalPosition::Start);
     let is_smooth = untracked(|| accessibility().use_smooth_scrolling());

@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-//! What the rail asks of stores and controls that are still being written.
+//! What the rail as a whole asks of the stores; what its rows ask is in `rail_items`.
 
-use crate::rail_preferences::{guild_folder_expanded, sidebar_preferences};
+pub use super::rail_items::is_dm_directly_muted as is_private_channel_muted;
+pub use super::rail_items::{
+    direct_messages_disabled, guild_is_unread, inline_dms_collapsed, mention_count_for_guild, single_community_enabled,
+};
+use crate::rail_preferences::guild_folder_expanded;
 use base::{wire, Id};
 use host::log::Logger;
 pub use state::user::user_settings::GuildFolder;
@@ -55,14 +59,6 @@ pub fn total_unavailable_guilds() -> usize {
 pub fn expanded_folder_ids() -> Vec<i64> {
     guild_folder_expanded().expanded_folder_ids()
 }
-// features/guild/state/GuildReadState.ts: `mentionCountForGuild(id)`
-pub fn mention_count_for_guild(guild: Id) -> u32 {
-    super::rail_items::mention_count_for_guild(guild)
-}
-// features/guild/state/GuildReadState.ts: `guildIsUnread(id)`
-pub fn guild_is_unread(guild: Id) -> bool {
-    super::rail_items::guild_is_unread(guild)
-}
 // features/read_state/state/ReadStates.ts: `privateChannelVersion`
 pub fn private_channel_version() -> u32 {
     state::read_states().private_channel_version()
@@ -74,22 +70,6 @@ pub fn has_unread_private_channel(channel: Id) -> bool {
 // features/read_state/state/ReadStates.ts: `getPrivateChannelMentionCount(id)`
 pub fn private_channel_mention_count(channel: Id) -> u32 {
     state::read_states().get_private_channel_mention_count(channel)
-}
-// features/user/state/UserGuildSettings.ts: `isChannelDirectlyMuted(null, id)`
-pub fn is_private_channel_muted(channel: Id) -> bool {
-    state::user_guild_settings().is_channel_directly_muted(None, channel)
-}
-// features/ui/state/SidebarPreferences.ts: `inlineDmsCollapsed`
-pub fn inline_dms_collapsed() -> bool {
-    sidebar_preferences().inline_dms_collapsed.get()
-}
-// features/app/state/RuntimeConfig.ts: `directMessagesDisabled`
-pub fn direct_messages_disabled() -> bool {
-    state::runtime_config().direct_messages_disabled()
-}
-// features/app/state/RuntimeConfig.ts: `singleCommunityEnabled`
-pub fn single_community_enabled() -> bool {
-    state::runtime_config().single_community_enabled()
 }
 // features/guild/state/HiddenGuildListButtons.ts: `helpButtonHidden`
 pub fn help_button_hidden() -> bool {

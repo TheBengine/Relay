@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/app/components/layout/GuildsLayout.tsx (GuildList)
 
+use ui_base::hooks::{use_roving_focus_list, RovingFocus};
 use super::dm_visibility::{
     dm_list_rows, resolve_pinned_call_channel, unread_dm_channels, use_dm_channel_visibility, Channels,
 };
@@ -17,7 +18,7 @@ use super::rows::{GuildDragItem, GuildDropResult};
 use super::scroll_targets::{
     create_guild_target_rows, resolve_guild_target_bounds, GuildScrollIndicators, GUILD_LIST_SCROLLER_IDENTITY,
 };
-use crate::awaiting::rail;
+use crate::stores::rail;
 use crate::hooks::navigation_list::{
     use_navigation_list, NavigationAlignment, NavigationList, NavigationListOptions, NavigationRow,
 };
@@ -29,7 +30,7 @@ use rustc_hash::FxHashSet;
 use std::rc::Rc;
 use ui::accessibility::accessibility;
 use ui::hooks_shared::{
-    use_hover_deferred_ordered_items, use_roving_focus_list, HoverDeferredOrder, RovingFocus, Shared,
+    use_hover_deferred_ordered_items, HoverDeferredOrder, Shared,
 };
 use ui::scroller::{use_scroller, Reveal, Scroller, ScrollerHandle};
 use ui::unread_indicators::{use_floating_unread_target_registry, FloatingUnreadTarget, VerticalEdge};

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-//! What the rows of the rail and the hooks beside them still wait for.
+//! What the rows of the rail and the hooks beside them ask of the stores.
 
+pub use ui_base::utils::keyboard_utils::is_keyboard_activation_key;
 pub use shared::controls::*;
 pub use shared::use_hover::use_hover;
 
@@ -193,16 +194,10 @@ pub fn is_light_theme() -> bool {
 pub fn combo_of_action(action: &str) -> Option<KeyCombo> {
     super::user_area::shortcut(action)
 }
-/// state: KeyboardUtils.isKeyboardActivationKey
-pub fn is_keyboard_activation_key(key: &str) -> bool {
-    matches!(key, "Enter" | " " | "Space" | "Spacebar")
-}
 /// state: DateFormatting.getFormattedDateTime, which follows the chosen clock
 pub fn formatted_date_time(at: f64) -> Str {
     state::user::date_formatting::get_formatted_date_time(at)
 }
-// ---- messages ----
-
 // ---- calls ----
 
 pub type VoiceStates = Rc<[Rc<VoiceState>]>;

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/messaging/utils/MediaViewerItemUtils.ts and the item of ui/state/MediaViewer.ts
 
+use crate::attachments::attachment_utils::is_type;
 use base::constants::channel_constants::message_attachment_flags::IS_ANIMATED;
 use base::wire::Attachment;
 use base::{Id, Str};
@@ -36,17 +37,13 @@ pub struct MediaViewerItem {
     pub initial_time: Option<f64>,
 }
 
-fn is_of(attachment: &Attachment, kind: &str) -> bool {
-    attachment.content_type.value().is_some_and(|known| known.starts_with(kind))
-}
-
 pub fn determine_media_type(attachment: &Attachment) -> MediaKind {
     let animated = attachment.flags & IS_ANIMATED != 0;
     match () {
-        _ if is_of(attachment, "audio/") => MediaKind::Audio,
-        _ if is_of(attachment, "video/") && animated => MediaKind::Gifv,
+        _ if is_type(attachment, "audio/") => MediaKind::Audio,
+        _ if is_type(attachment, "video/") && animated => MediaKind::Gifv,
         _ if animated || attachment.content_type.value().is_some_and(|kind| **kind == *"image/gif") => MediaKind::Gif,
-        _ if is_of(attachment, "video/") => MediaKind::Video,
+        _ if is_type(attachment, "video/") => MediaKind::Video,
         _ => MediaKind::Image,
     }
 }

@@ -27,6 +27,13 @@ pub fn is_tabbable(element: &Element) -> bool {
     is_focusable(element) && element.unchecked_ref::<HtmlElement>().tab_index() >= 0
 }
 
+/// Gives it the focus and leaves what is around it where it stands.
+pub fn focus_without_scrolling(element: &HtmlElement) {
+    let options = view::web::FocusOptions::new();
+    options.set_prevent_scroll(true);
+    let _ = element.focus_with_options(&options);
+}
+
 /// `querySelectorAll(FOCUSABLE_SELECTOR)` as a list.
 pub(super) fn listed(found: Result<NodeList, JsValue>) -> Vec<HtmlElement> {
     let Ok(found) = found else { return Vec::new() };

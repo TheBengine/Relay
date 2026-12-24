@@ -8,7 +8,7 @@ use super::guild_list_item_props::{OnGuildDrop, ScrollTargetRef};
 use super::use_guild_list_item_drag_and_drop::use_rail_drag_and_drop;
 use super::use_guild_list_item_state::mention_count_aria;
 use super::voice_badge::VoiceBadge;
-use crate::awaiting::rail_items::{
+use crate::stores::rail_items::{
     guild_folder_context_menu, guild_is_unread, is_folder_expanded, is_keyboard_activation_key, is_light_theme,
     mention_count_for_guild, open_context_menu_from_event, toggle_folder_expanded, use_hover,
     MentionBadgeAnimated, FLX,

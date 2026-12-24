@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/forum/components/settings/ForumTagSettings.tsx and ForumTagEditModal.tsx
 
-use super::forum_tag_pill::{EmojiField, EmojiFieldNames, ForumEmoji};
+use shared::forum_emoji::ForumEmoji;
+use super::forum_tag_pill::{EmojiField, EmojiFieldNames};
 use crate::channel::tabs::channel_overview_tab::settings_control_row::SettingsControlRow;
 use crate::channel::tabs::channel_overview_tab::shared::ForumEmojiRef;
 use base::constants::thread_constants::{FORUM_TAG_NAME_MAX_LENGTH, MAX_FORUM_TAGS_PER_CHANNEL};
@@ -127,7 +128,7 @@ pub fn ForumTagSettings(forum: Rc<Channel>) -> Node {
         jsx! {
             <div key={id} className={styles::tagListItem} data-flx="forum.settings.forum-tag-settings.tag-list-item">
                 <span className={styles::tagListEmoji} data-flx="forum.settings.forum-tag-settings.tag-list-emoji">
-                    <ForumEmoji emojiId={tag.emoji_id.cloned()} emojiName={tag.emoji_name.cloned()} />
+                    <ForumEmoji id={tag.emoji_id.cloned()} name={tag.emoji_name.cloned()} />
                 </span>
                 <span className={styles::tagListName} data-flx="forum.settings.forum-tag-settings.tag-list-name">{&tag.name}</span>
                 {tag.moderated.then(|| jsx! {

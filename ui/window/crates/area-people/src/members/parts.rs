@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-//! Stands in for what other crates do not have yet, each with the file of the source it comes from. The same
-//! elements; each goes as soon as the real one is there.
+//! Small parts that the member list and the members page share.
 
 use base::wire::VoiceState;
 use base::Id;

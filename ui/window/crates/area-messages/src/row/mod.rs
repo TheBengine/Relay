@@ -30,7 +30,6 @@ pub mod system_message;
 pub mod system_message_utils;
 pub mod system_messages;
 pub mod thread_system_messages;
-pub mod timestamp_with_tooltip;
 pub mod unknown_message;
 pub mod unread_divider_slot;
 pub mod user_message;

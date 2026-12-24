@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-//! Slots that nobody may have filled yet: asked here, so that they do not warn on every drawing.
+//! What other areas put into the channel list. A page with the list alone (the gallery) fills none of these slots; asked
+//! here, they do not warn on every drawing then.
 
 use base::Id;
 use state::slots::{self, SidebarThreads, VoiceChannel, VoiceConnection};

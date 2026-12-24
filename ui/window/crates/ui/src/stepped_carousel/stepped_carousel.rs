@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/ui/stepped_carousel/SteppedCarousel.tsx
 
+use ui_base::accessibility::focus_without_scrolling;
 use super::stepped_carousel_state_machine::{resolve_height, Event, Given, Height, Snapshot};
 use css::SteppedCarousel as styles;
 use ui_base::motion::{self, AnimatePresence, Ease, PresenceMode, Target, Transition, Val, Variants};
@@ -63,9 +64,7 @@ fn Pane(
             if !element.contains(dom::document().active_element().as_deref()) {
                 let inside = element.query_selector(FOCUSABLE).ok().flatten();
                 let target = inside.and_then(|inside| inside.dyn_into().ok()).unwrap_or_else(|| element.clone());
-                let options = web::FocusOptions::new();
-                options.set_prevent_scroll(true);
-                let _ = target.focus_with_options(&options);
+                focus_without_scrolling(&target);
             }
         }
         on_step_shown.call(step);
