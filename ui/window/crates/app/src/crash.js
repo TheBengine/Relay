@@ -7,17 +7,9 @@
 (() => {
 	// Taken now: `dom::protect_storage` removes the names from the page.
 	const {localStorage, indexedDB} = window;
-	const sockets = new Set();
+	// The connections to Relay's core, put here by crates/host/src/gateway/transport.rs.
+	const sockets = window.__relaySockets = new Set();
 	let crashed = false;
-	window.WebSocket = new Proxy(window.WebSocket, {
-		construct(target, args) {
-			if (crashed) throw new DOMException('The app crashed.', 'InvalidStateError');
-			const socket = Reflect.construct(target, args);
-			sockets.add(socket);
-			socket.addEventListener('close', () => sockets.delete(socket));
-			return socket;
-		},
-	});
 
 	const make = (tag, attributes, ...children) => {
 		const svg = tag === 'svg' || tag === 'rect' || tag === 'path';

@@ -31,6 +31,7 @@ pub(super) fn open(url: &str, hear: Rc<dyn Fn(Heard)>) -> Result<Rc<dyn Transpor
 mod browser {
     use super::{Heard, Rc, Transport};
     use view::Listener;
+    use wasm_bindgen::JsCast;
     use web_sys::{CloseEvent, Event, MessageEvent, WebSocket};
 
     pub struct Socket {
@@ -41,6 +42,8 @@ mod browser {
     impl Socket {
         pub fn open(url: &str, hear: Rc<dyn Fn(Heard)>) -> Result<Self, String> {
             let socket = WebSocket::new(url).map_err(|error| format!("{error:?}"))?;
+            let kept = kept_sockets();
+            kept.iter().for_each(|kept| drop(kept.add(&socket)));
             let hears = || hear.clone();
             let (open, text, close, error) = (hears(), hears(), hears(), hears());
             let listeners = [
@@ -70,8 +73,16 @@ mod browser {
         }
     }
 
+    /// Where crash.js finds what it must close after a panic.
+    fn kept_sockets() -> Option<js_sys::Set> {
+        js_sys::Reflect::get(&view::dom::window(), &"__relaySockets".into()).ok()?.dyn_into().ok()
+    }
+
     impl Drop for Socket {
         fn drop(&mut self) {
+            kept_sockets().iter().for_each(|kept| {
+                kept.delete(&self.socket);
+            });
             if self.socket.ready_state() <= WebSocket::OPEN {
                 let _ = self.socket.close();
             }

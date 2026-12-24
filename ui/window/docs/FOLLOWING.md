@@ -61,3 +61,5 @@ the reply mention preference across a reload.
 | `RelayAudioSettings.ts`: the live meter of the microphone (PR 106) | the same |
 | Scrolling forward after a jump (PR 108), channels land where they are dropped, who reacted or voted, reply mention preference (PR 100, 101) | in the bridge; tried with ours |
 | Groups of friends load and send (PR 97), typing and reactions in encrypted chats | in the bridge, nothing to do in the window |
+| `RelayCallNotices.ts`: whoever rings hears that nobody answered, also before their first call (PR 113) | slot `START_CALL_NOTICES` |
+| Channels never read on this PC are marked as read (PR 116), the window waits for this PC's own server (PR 115) | in the bridge |

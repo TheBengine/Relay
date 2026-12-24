@@ -29,6 +29,7 @@ pub fn start_relay() {
     STARTED.set(true);
     super::settings::relay_restart::watch_restart();
     relay_connection().start();
+    ::state::slots::START_CALL_NOTICES.call(());
     std::mem::forget(relay::on_topic("screens", |_| take()));
     take();
 }

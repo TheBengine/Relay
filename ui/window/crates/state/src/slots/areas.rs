@@ -402,6 +402,8 @@ crate::slots! {
     // P16 area-relay
     /// What stands on `/login`, with its own card, title bar and background.
     pub START_PAGE(()) -> Node;
+    /// `startCallNotices`: whoever rings before their first call must also learn that nobody answered.
+    pub START_CALL_NOTICES(());
     /// Rows above the window that say which community cannot be reached.
     pub RELAY_CONNECTION_BAR(()) -> Node;
     pub RELAY_CONNECTION_ROWS(()) -> usize;
