@@ -7,6 +7,10 @@ use std::collections::BTreeMap;
 
 /// How long the page's sign-in waits for servers that have not answered yet.
 pub(super) const GREETING_WAIT_MS: u64 = 2_500;
+/// How long it waits for the server on this PC, which starts together with
+/// Relay. A page let in before that loses the picture it kept from last time
+/// (a server without channels takes its place), and starts over a moment later.
+pub(super) const OWN_SERVER_WAIT_MS: u64 = 10_000;
 /// A connection that comes back sooner than this is not worth a notice.
 const NOTICE_AFTER_MS: u64 = 3_000;
 
@@ -297,7 +301,10 @@ impl Keeper {
         if servers > 0 && active && !first {
             return Greeting::Ready;
         }
-        if hope && waited < GREETING_WAIT_MS && (first || servers > 0) {
+        let own_starts = servers == 0
+            && self.entries.keys().any(|url| crate::local_host::is_local_url(url) && self.is_new(url));
+        let limit = if own_starts { OWN_SERVER_WAIT_MS } else { GREETING_WAIT_MS };
+        if hope && waited < limit && (first || servers > 0) {
             return Greeting::Wait;
         }
         if servers > 0 || hope {
@@ -423,6 +430,22 @@ mod tests {
         assert_eq!(keeper.greeting(1, true, GREETING_WAIT_MS), Greeting::Ready);
         keeper.reopened(B, &Reopen::Failed(AWAY.into()), 400);
         assert_eq!(keeper.greeting(1, true, 500), Greeting::Ready);
+    }
+
+    #[test]
+    fn a_page_waits_longer_for_the_server_that_starts_on_this_pc() {
+        const OWN: &str = "http://127.0.0.1:4580";
+        let mut keeper = two();
+        keeper.keep(OWN, "own", 0);
+        assert_eq!(keeper.greeting(0, false, GREETING_WAIT_MS), Greeting::Wait);
+        assert_eq!(keeper.greeting(0, false, OWN_SERVER_WAIT_MS), Greeting::Ready);
+        // With another server there is something to show.
+        keeper.reopened(A, &Reopen::Open, 100);
+        assert_eq!(keeper.greeting(1, true, GREETING_WAIT_MS), Greeting::Ready);
+        let mut keeper = Keeper::default();
+        keeper.keep(OWN, "own", 0);
+        keeper.reopened(OWN, &Reopen::Failed(AWAY.into()), 10);
+        assert_eq!(keeper.greeting(0, false, 20), Greeting::Ready);
     }
 
     #[test]
