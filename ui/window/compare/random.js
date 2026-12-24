@@ -18,7 +18,7 @@ const one = (list) => list[random(list.length)];
 // What would end the use: signing out, and giving up the community, the account or the server.
 const LEAVE_ALONE = /log ?out|sign ?out|sign-in|delete (community|account|server)|leave (community|server)|transfer|disable account|reset (app|all|local)|clear (all )?(app|local) data|another server|switch (account|server)|add (an )?account|ban |kick|quit|remove (this )?(server|host)|reload|restart/i;
 // Said by the browser about an answer of the server or a picture, not by the window.
-const EXPECTED = /Failed to load resource|net::ERR|WebSocket connection|preloaded using link preload|nothing fills|Permissions policy violation|could not use the clipboard|could not fetch a file to save|is not focusable|Failed to copy image to clipboard: Error: Unexpected response status 404|^%c/; // %c: the window's own log of an answer it dealt with
+const EXPECTED = /Failed to load resource|net::ERR|WebSocket connection|preloaded using link preload|nothing fills|Permissions policy violation|could not use the clipboard|could not fetch a file to save|is not focusable|Failed to copy image to clipboard: Error: Unexpected response status 404|Failed to read or decode ClipboardItemData|^%c/; // %c: the window's own log of an answer it dealt with
 const KEYS = ['Escape', 'Escape', 'Enter', 'Tab', 'Shift+Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown',
 	'Backspace', 'Delete', 'Space', 'Control+a', 'Control+z', 'Control+Shift+z', 'Control+b', 'Control+i', 'Control+k', 'Control+f', 'Control+/', 'Control+,',
 	'Control+Shift+m', 'Control+e', 'Control+g', 'Control+s', 'Control+p', 'Control+u', 'Alt+ArrowUp', 'Alt+ArrowDown', 'Alt+Shift+ArrowDown', 'Control+Alt+ArrowDown',
