@@ -127,7 +127,7 @@ grey_window = kept_script('const mr=()=>', [
     ('if(document.documentElement.getAttribute("data-boot-state")!=="expected"){mr();return}',
      'window.__FLUXER_BOOT_SHELL__=()=>mr(1)||"";if(document.documentElement.getAttribute("data-boot-state")!=="expected"){mr();return}'),
 ])
-head = re.sub(r'<script\b.*?</script>|<link (?:crossorigin )?data-fluxer-entry[^>]*>|<link rel="expect"[^>]*>', '', page[:page.index('</head>')], flags=re.S)
+head = re.sub(r'<script\b.*?</script>|<link (?:crossorigin )?data-fluxer-entry[^>]*>|<link rel="expect"[^>]*>', '', page[:page.index('</head>')], flags=re.S | re.I)
 theme = '''<script nonce="{{CSP_NONCE_PLACEHOLDER}}">(()=>{const d=document.documentElement;document.hasFocus()&&d.classList.add("window-focused");try{const t=localStorage.getItem("theme");t&&d.classList.add("theme-"+t);const z=parseInt(localStorage.getItem("fluxer:accessibility:zoom-preboot"),10);z>=50&&z<=200&&d.style.setProperty("--custom-zoom",String(z))}catch{}location.pathname==="/"&&!/^#(?:.*&)?handoff=/.test(location.hash)&&history.replaceState(null,"","/channels/@me"+location.search+location.hash)})()</script>'''
 crash = open(os.path.join(os.path.dirname(libraries), 'crates/app/src/crash.js')).read()
 crash = f'<script nonce="{{{{CSP_NONCE_PLACEHOLDER}}}}">{crash}</script>'

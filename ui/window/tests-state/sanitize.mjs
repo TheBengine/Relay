@@ -5,6 +5,7 @@ import {readFileSync} from 'node:fs';
 import {createServer} from 'node:http';
 import {createRequire, registerHooks} from 'node:module';
 import {pathToFileURL} from 'node:url';
+import {inside} from '../scripts/inside.mjs';
 
 const source = process.argv[2];
 registerHooks({
@@ -44,12 +45,12 @@ const types = {html: 'text/html', js: 'text/javascript', wasm: 'application/wasm
 const server = createServer((request, answer) => {
 	const name = request.url === '/' ? 'index.html' : request.url.slice(1);
 	try {
-		const body = name === 'index.html' ? '<!doctype html>' : readFileSync(`dist/tests-state/${name}`);
+		const body = name === 'index.html' ? '<!doctype html>' : readFileSync(inside('dist/tests-state', name));
 		answer.writeHead(200, {'content-type': types[name.split('.').pop()] ?? 'text/plain'}).end(body);
 	} catch {
 		answer.writeHead(404).end();
 	}
-}).listen(0);
+}).listen(0, '127.0.0.1');
 const address = `http://127.0.0.1:${server.address().port}/`;
 const browser = await createRequire(import.meta.url)('playwright').chromium.launch();
 const page = await browser.newPage();

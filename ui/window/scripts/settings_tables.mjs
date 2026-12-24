@@ -119,7 +119,7 @@ function row(file, node, kind) {
 	parts.push(`tags: ${list('tags')}`, `added_at: ${option('addedAt')}`, `badges: ${list('badges')}`, `is_visible: ${visible}`);
 	const known = ['id', 'tabType', 'sourceTabType', 'sectionId', 'sourceSectionId', 'label', 'description', 'keywords', 'isAdvanced', 'audience', 'tags', 'addedAt', 'badges', 'isVisible'];
 	for (const name of Object.keys(got)) if (!known.includes(name)) throw new Error(`what is ${name}?`);
-	return `\t${kind} { ${parts.join(', ')} },`.replace('\t', '    ');
+	return `    ${kind} { ${parts.join(', ')} },`;
 }
 
 function write(folder, kind, order) {

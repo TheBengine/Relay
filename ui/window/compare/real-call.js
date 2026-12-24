@@ -1,11 +1,11 @@
 // A call as real as it gets without a PC: two Relay programs with a real video server between them, imitated microphones,
 // loudspeakers, cameras and screens, and both windows driven by hand. Started by scripts/real-call.sh.
-//   node compare/real-call.js --port 55200 --out <folder> [--only <regex>]
+//   node compare/real-call.js --port 55200 --out <folder> [--only <step>[,<step>]]
 // Every step keeps what both windows show (facts.json, a picture of each) and what came out of both loudspeakers.
 const {open} = require('./rig/lib.js'), {screens: S, helpers: h} = require('./screens.js'), {execSync} = require('child_process'), fs = require('fs');
 const {flx, wait, clean, home, guild, item, right, pick, openDm, settings} = h;
 const arg = (n, d) => { const i = process.argv.indexOf('--' + n); return i < 0 ? d : process.argv[i + 1]; };
-const PORT = +arg('port'), OUT = arg('out'), ONLY = new RegExp(arg('only', '.')), REAL = process.env.REAL_DIR;
+const PORT = +arg('port'), OUT = arg('out'), ONLY = arg('only', '').split(','), REAL = process.env.REAL_DIR;
 const COLOURS = {'alex camera 1': [200, 40, 40], 'alex camera 2': [40, 200, 40], 'mira camera 1': [200, 40, 200], 'mira camera 2': [40, 200, 200], 'alex screen 1': [30, 60, 180], 'alex screen 2': [200, 160, 40], 'alex drawing': [160, 40, 180], 'mira screen 1': [30, 60, 100], 'mira screen 2': [200, 160, 200], 'mira drawing': [160, 40, 100]};
 const nearest = c => { const [n, d] = Object.entries(COLOURS).map(([n, k]) => [n, Math.hypot(...k.map((v, i) => v - c[i]))]).sort((a, b) => a[1] - b[1])[0]; return d < 35 ? n : 'rgb ' + c.join(); };
 
@@ -63,7 +63,7 @@ const RINGS = () => { window.__rings = {}; let n = 0; clearInterval(window.__rin
 	const watch = async q => { const b = q.getByRole('button', {name: 'Watch stream'}).locator('visible=true').first(); if (await b.count()) await b.click(); await wait(q, 3000); };
 	const device = async (q, menu, name) => { await press(q, menu); const top = q.locator('[role=menu]:visible').first(); await top.locator('[role^=menuitem]').filter({hasText: /^(Input device|Output device|Camera|Microphone|Speaker)/}).first().hover(); await wait(q, 800); await q.locator('[role=menuitemradio]:visible').filter({hasText: name}).first().click(); await wait(q, 700); await q.keyboard.press('Escape'); await wait(q, 300); await q.keyboard.press('Escape'); await wait(q, 1000); };
 	const step = async (name, act, seconds = 5) => {
-		if (!ONLY.test(name)) return; const r = results[name] = {};
+		if (!ONLY.some(part => name.includes(part))) return; const r = results[name] = {};
 		try { await act(); } catch (e) { r.failed = String(e.message).split('\n').slice(0, 3).join(' '); await both(q => q.locator('[role=menu]:visible').count().then(n => n && clean(q)).catch(() => {})); }
 		await both(q => q.evaluate(RINGS).catch(() => {})); await wait(p, seconds * 1000 + 700);
 		await both(async (q, n) => { const f = r[n] = await q.evaluate(LOOK).catch(e => ({gone: String(e.message).slice(0, 200)})); for (const t of [...f.tiles ?? [], ...(f.loose ?? []).map(film => ({film}))]) if (t.film?.colour) t.film.colour = nearest(t.film.colour); f.rings = await q.evaluate(() => Object.fromEntries(Object.entries(window.__rings).map(([k, v]) => [k, v.share]))).catch(() => null);

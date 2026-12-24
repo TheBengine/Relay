@@ -2,6 +2,7 @@
 // npm packages of $RW_HOME/libs to compare with (`await import('@floating-ui/dom')`),
 // and the present window's files under /web/.
 import fs from 'node:fs'; import http from 'node:http'; import path from 'node:path'; import {createRequire} from 'node:module'; import {execFileSync} from 'node:child_process';
+import {inside} from '../../../scripts/inside.mjs';
 const {chromium} = createRequire(process.env.NODE_PATH ? process.env.NODE_PATH + '/' : import.meta.url)('playwright');
 const [dir, only] = [path.resolve(process.env.PAGE), process.env.ONLY], home = process.env.RW_HOME ?? '/tmp/rw/kit';
 const types = {js: 'text/javascript', mjs: 'text/javascript', wasm: 'application/wasm', html: 'text/html', css: 'text/css', svg: 'image/svg+xml', woff2: 'font/woff2'};
@@ -11,8 +12,8 @@ const imports = Object.fromEntries(Object.entries(libs).map(([name, file]) => [n
 const html = `<!doctype html><html><head><meta charset="utf-8"><script>window.process = {env: {NODE_ENV: 'production'}}</script><script type="importmap">${JSON.stringify({imports})}</script></head><body><main></main></body></html>`;
 const server = http.createServer((q, r) => {
 	const url = decodeURIComponent(q.url.split('?')[0]); if (url === '/') { r.setHeader('content-type', 'text/html'); return r.end(html); }
-	const file = url.startsWith('/oracle/') ? path.join('target', url) : url.startsWith('/libs/') ? path.join(home, url) : url.startsWith('/web/') ? path.join(home, url) : path.join(dir, url);
-	r.setHeader('content-type', types[file.split('.').pop()] ?? 'text/plain'); fs.createReadStream(file).on('error', () => r.writeHead(404).end()).pipe(r); }).listen(0);
+	const file = url.startsWith('/oracle/') ? inside('target', url) : url.startsWith('/libs/') || url.startsWith('/web/') ? inside(home, url) : inside(dir, url);
+	r.setHeader('content-type', types[file.split('.').pop()] ?? 'text/plain'); fs.createReadStream(file).on('error', () => r.writeHead(404).end()).pipe(r); }).listen(0, '127.0.0.1');
 await new Promise(r => server.on('listening', r));
 const browser = await chromium.launch(); export const page = await browser.newPage({viewport: {width: 1000, height: 700}}); const errors = [];
 page.on('pageerror', e => errors.push(e.stack)); page.on('console', m => m.type() === 'error' && errors.push(m.text()));

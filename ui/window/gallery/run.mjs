@@ -6,6 +6,7 @@ import {spawnSync} from 'node:child_process';
 import path from 'node:path';
 import {createRequire} from 'node:module';
 import {fileURLToPath, pathToFileURL} from 'node:url';
+import {inside} from '../scripts/inside.mjs';
 
 const {chromium} = createRequire(process.env.NODE_PATH + '/')('playwright');
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -22,7 +23,7 @@ const media = (u, q, r) => {
 	const id = u.split('/').pop();
 	if (texts[id]) return r.setHeader('content-type', 'text/plain'), r.end(texts[id]);
 	if (!recorded[id]) return r.setHeader('content-type', types.svg), r.end(picture);
-	const [ending, type, how] = recorded[id], file = `${dir}/${id}.${ending}`;
+	const [ending, type, how] = recorded[id], file = inside(dir, `${id}.${ending}`);
 	if (!fs.existsSync(file)) spawnSync('ffmpeg', ['-loglevel', 'error', '-y', ...how.split(' '), file]);
 	const all = fs.readFileSync(file), [, from, to] = /bytes=(\d+)-(\d*)/.exec(q.headers.range ?? '') ?? [];
 	r.setHeader('content-type', type); r.setHeader('accept-ranges', 'bytes');
@@ -52,10 +53,10 @@ const server = http.createServer((q, r) => {
 	if (/^\/media\/(attachments|previews|gifs|stickers)\/(?!404)/.test(u)) return media(u, q, r);
 	const asked = /^\/api\/v1(\/.*)/.exec(u);
 	if (asked) return answered(q, r, asked[1]);
-	const f = /^\/(original\.js|rust\/)/.test(u) ? dir + u : dir + '/page' + u;
+	const f = /^\/(original\.js|rust\/)/.test(u) ? inside(dir, u) : inside(dir + '/page', u);
 	r.setHeader('content-type', types[f.split('.').pop()] ?? 'application/octet-stream');
 	fs.createReadStream(f).on('error', () => r.writeHead(404).end()).pipe(r);
-}).listen(0);
+}).listen(0, '127.0.0.1');
 await new Promise((r) => server.on('listening', r));
 const base = `http://127.0.0.1:${server.address().port}`, browser = await chromium.launch();
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # A real call between two Relay programs on Linux, see compare/real-call.js and "A real call" in docs/COMPARED.md.
-#   REAL_BIN=<folder with relay-web and relay-server> REAL_SFU=<livekit-server> scripts/real-call.sh <name> <alex' web folder> <mira's web folder> [--only <regex>]
+#   REAL_BIN=<folder with relay-web and relay-server> REAL_SFU=<livekit-server> scripts/real-call.sh <name> <alex' web folder> <mira's web folder> [--only <step>[,<step>]]
 # relay-web is main's with compare/rig/real/imitated-devices.patch, built with the video part:
 #   scripts/prepare-linux-rtc.sh F; . F/env.sh; cargo build -p relay-client --bin relay-web --no-default-features \
 #     --features relay-client/native-rtc,relay-client/web-ui-loopback

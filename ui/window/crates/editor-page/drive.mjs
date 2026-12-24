@@ -2,6 +2,7 @@
 //   node drive.mjs <page A> [<page B>] [--seeds 1-40] [--steps 60] [--only <kind>] [--field search] [--coverage file]
 // A page is a folder made by build.sh. With one page the steps are only run (and the coverage written).
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import {createRequire} from 'node:module';
+import {inside} from '../../scripts/inside.mjs';
 const {chromium} = createRequire((process.env.NODE_PATH ?? '/opt/node22/lib/node_modules') + '/')('playwright');
 const args = process.argv.slice(2), flag = (n, d) => { const i = args.indexOf('--' + n); return i < 0 ? d : args.splice(i, 2)[1]; };
 const [from, to] = flag('seeds', '1-20').split('-').map(Number), steps = Number(flag('steps', '60')), only = flag('only'), field = flag('field'), coverage = flag('coverage'), jobs = Number(flag('jobs', '3')), show = flag('show');
@@ -9,7 +10,7 @@ const folders = args.map(f => path.resolve(f));
 const types = {js: 'text/javascript', wasm: 'application/wasm', css: 'text/css'};
 const page = `<!doctype html><link rel=stylesheet href=/page.css><main></main><script type=module src=/entry.js></script>`;
 const servers = await Promise.all(folders.map(dir => new Promise(done => { const s = http.createServer((q, r) => { if (q.url === '/') { r.setHeader('content-type', 'text/html'); return r.end(page); }
-	const f = q.url === '/page.css' ? path.join(import.meta.dirname, 'page.css') : path.join(dir, q.url); r.setHeader('content-type', types[f.split('.').pop()] ?? 'text/plain'); fs.createReadStream(f).on('error', () => r.writeHead(404).end()).pipe(r); }).listen(0, () => done(s)); })));
+	const f = q.url === '/page.css' ? path.join(import.meta.dirname, 'page.css') : inside(dir, q.url); r.setHeader('content-type', types[f.split('.').pop()] ?? 'text/plain'); fs.createReadStream(f).on('error', () => r.writeHead(404).end()).pipe(r); }).listen(0, '127.0.0.1', () => done(s)); })));
 
 // What both pages must agree on.
 const state = () => { const root = document.querySelector('[data-lexical-editor]'); if (!root) return 'no field';

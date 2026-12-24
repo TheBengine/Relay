@@ -1,10 +1,10 @@
 // Drives tests-page in headless Chromium: node tests-page/run.mjs <folder made by scripts/build.sh>
-import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import {createRequire} from 'node:module';
+import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import {createRequire} from 'node:module'; import {inside} from '../scripts/inside.mjs';
 const {chromium} = createRequire(process.env.NODE_PATH ? process.env.NODE_PATH + '/' : import.meta.url)('playwright');
 const dir = path.resolve(process.argv[2]), types = {js: 'text/javascript', wasm: 'application/wasm', html: 'text/html'};
-const server = http.createServer((q, r) => { const f = path.join(dir, q.url === '/' ? 'none' : q.url);
+const server = http.createServer((q, r) => { const f = inside(dir, q.url);
 	if (q.url === '/') return r.end('<!doctype html><body><main></main>');
-	r.setHeader('content-type', types[f.split('.').pop()] ?? 'text/plain'); fs.createReadStream(f).on('error', () => r.writeHead(404).end()).pipe(r); }).listen(0);
+	r.setHeader('content-type', types[f.split('.').pop()] ?? 'text/plain'); fs.createReadStream(f).on('error', () => r.writeHead(404).end()).pipe(r); }).listen(0, '127.0.0.1');
 await new Promise(r => server.on('listening', r));
 const browser = await chromium.launch(), page = await browser.newPage(); const errors = [];
 page.on('pageerror', e => errors.push(e.stack)); page.on('console', m => m.type() === 'error' && errors.push(m.text()));
