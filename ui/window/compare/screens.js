@@ -197,6 +197,18 @@ S['composer/emoji-autocomplete'] = async p => { await channel(p, 'planning'); aw
 S['composer/slash-commands'] = async p => { await channel(p, 'planning'); await type(p, '/'); };
 S['composer/plus-menu'] = async p => { await channel(p, 'planning'); await clearEditor(p); await p.getByRole('button', {name: 'Open menu'}).click(); await wait(p); };
 S['composer/plus-menu-customise'] = async p => { await S['composer/plus-menu'](p); await sub(p, /Customi[sz]e/); };
+const poll = async (p, question, ...answers) => {
+  await flx(p, 'messaging.poll-form.textarea.change').fill(question);
+  for (const [i, answer] of answers.entries()) await flx(p, 'messaging.poll-form.poll-answer-field.input.change').nth(i).fill(answer);
+};
+// Need a relay-web and a present window of 2.1.2 or newer: not among the saved screens (scripts/compare-live.sh).
+S['poll/open'] = async p => { await S['composer/plus-menu'](p); await pick(p, 'Create poll', 900); };
+S['poll/missing'] = async p => { await S['poll/open'](p); await poll(p, '', 'Soup', 'soup '); await p.getByRole('button', {name: 'Post'}).click(); await wait(p, 600); };
+S['poll/three-answers'] = async p => { await S['poll/open'](p); await p.getByRole('button', {name: 'Add answer'}).click(); await poll(p, 'What do we eat?', 'Soup', 'Pizza', 'Nothing'); await wait(p, 600); };
+S['poll/answer-removed'] = async p => { await S['poll/three-answers'](p); await p.getByRole('button', {name: 'Remove answer 2'}).click(); await wait(p, 600); };
+S['poll/most-answers'] = async p => { await S['poll/open'](p); const add = p.getByRole('button', {name: 'Add answer'}); while (await add.count()) await add.click(); await wait(p, 600); };
+S['poll/posted'] = async p => { await S['poll/three-answers'](p); await p.getByRole('switch').last().click(); await p.getByRole('button', {name: 'Post'}).click(); await wait(p, 1500); };
+S['poll/voted'] = async p => { await channel(p, 'planning'); await p.getByRole('checkbox', {name: 'Soup'}).last().click(); await p.getByRole('checkbox', {name: 'Nothing'}).last().click(); await p.getByRole('button', {name: 'Vote'}).last().click(); await wait(p, 900); };
 S['composer/slash-unknown-sent'] = async p => { await channel(p, 'planning'); await type(p, '/poll'); await p.keyboard.press('Enter'); await wait(p, 900); };
 S['composer/create-thread'] = async p => { await S['composer/plus-menu'](p); await pick(p, 'Create thread', 900); };
 S['composer/voice-message'] = async p => { await S['composer/plus-menu'](p); await pick(p, /voice message/i, 900); };

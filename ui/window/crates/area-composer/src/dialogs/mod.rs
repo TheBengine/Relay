@@ -2,6 +2,8 @@
 
 //! What the composer and the sending queue have to say in a window of its own.
 
+pub mod create_poll_modal;
+pub mod poll_draft;
 pub mod sending_alerts;
 pub mod upload_alerts;
 

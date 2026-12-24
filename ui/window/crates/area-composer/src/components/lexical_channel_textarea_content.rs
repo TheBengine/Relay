@@ -8,6 +8,7 @@ use super::channel_stickers_area::ChannelStickersArea;
 use super::composer_status_rail::ComposerStatusRail;
 use super::message_character_counter::MessageCharacterCounter;
 use super::slash_command_param_bar::SlashCommandParamBar;
+use crate::dialogs::create_poll_modal::show_create_poll;
 use crate::hooks::use_channel_composer_draft_focus_restore::use_channel_composer_draft_focus_restore;
 use crate::hooks::use_channel_composer_global_shortcuts::use_channel_composer_global_shortcuts;
 use crate::hooks::use_channel_composer_paste::{use_channel_composer_paste, ChannelComposerPaste};
@@ -17,7 +18,7 @@ use crate::hooks::use_composer_focus::{use_composer_focus, ComposerFocus};
 use crate::hooks::use_composer_show_all_buttons::use_composer_show_all_buttons;
 use crate::hooks::use_markdown_keybinds::use_markdown_keybinds;
 use crate::hooks::use_mention_confirmation::use_mention_confirmation;
-use crate::hooks::use_message_submission::{use_message_submission, MessageSubmission, OutgoingMessage};
+use crate::hooks::use_message_submission::{may_create_polls, use_message_submission, use_poll_submission, MessageSubmission, OutgoingMessage};
 use crate::hooks::use_slowmode::use_slowmode;
 use crate::hooks::use_textarea_draft_and_typing::{use_textarea_draft_and_typing, TextareaDraftAndTyping};
 use crate::hooks::use_textarea_expression_handlers::{use_textarea_expression_handlers, ExpressionTarget};
@@ -205,12 +206,14 @@ pub fn LexicalChannelTextareaContent(
         focus();
     }));
 
-    let send_message = use_message_submission(MessageSubmission {
+    let submission = MessageSubmission {
         account_key: account_key.clone(),
         channel: channel.clone(),
         referenced_message: referenced_message.clone(),
         reply_mentioning: replying.as_ref().map(|reply| reply.mentioning),
-    });
+    };
+    let send_poll = use_poll_submission(submission.clone());
+    let send_message = use_message_submission(submission);
     let submit_with = embedded.as_ref().map_or(send_message, |embedded| embedded.on_submit.clone());
     let send = use_latest(with!((submit_with) move |outgoing: OutgoingMessage| {
         let was_sent = submit_with.call(outgoing);
@@ -428,6 +431,14 @@ pub fn LexicalChannelTextareaContent(
                 slots::OPEN_CREATE_THREAD.call((channel.clone(), None));
             }))
         });
+        let on_create_poll = (is_channel && may_create_polls(&channel)).then(|| {
+            Callback::new(with!((send_poll) move |(): ()| {
+                context_menu_commands::close();
+                if !input_disabled {
+                    show_create_poll(send_poll.clone());
+                }
+            }))
+        });
         jsx! {
             <TextareaPlusMenu
                 on_upload_file={upload_files.clone()}
@@ -437,6 +448,7 @@ pub fn LexicalChannelTextareaContent(
                 on_upload_as_file={upload_as_file.clone()}
                 on_send_voice_message={is_channel.then(|| on_send_voice_message.clone())}
                 on_create_thread={on_create_thread}
+                on_create_poll={on_create_poll}
             />
         }
     });

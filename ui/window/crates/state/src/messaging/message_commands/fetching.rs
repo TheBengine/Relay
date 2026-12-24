@@ -64,7 +64,9 @@ struct FetchKey {
 }
 
 thread_local! {
-    static PENDING_FETCH_PROMISES: RefCell<Vec<(FetchKey, Shared<Fetched>)>> = const { RefCell::new(Vec::new()) };
+    /// With the generation each began in: an answer from before a new session is thrown away, so it must not
+    /// stand in for a new request (`RunningFetches.ts`).
+    static PENDING_FETCH_PROMISES: RefCell<Vec<(FetchKey, u32, Shared<Fetched>)>> = const { RefCell::new(Vec::new()) };
 }
 
 fn should_block_message_fetch(channel_id: Id) -> bool {
@@ -231,7 +233,11 @@ pub fn fetch_messages(
 ) -> Shared<Fetched> {
     let key = FetchKey { channel_id, before, after, limit, jump, options };
     let nothing = || Shared::ready(Ok(Rc::from([])));
-    let in_flight = PENDING_FETCH_PROMISES.with_borrow(|all| all.iter().find(|(known, _)| *known == key).map(|(_, promise)| promise.clone()));
+    let generation = messaging_messages().cache_generation();
+    let in_flight = PENDING_FETCH_PROMISES.with_borrow(|all| {
+        let same = |(known, began, _): &&(FetchKey, u32, Shared<Fetched>)| *known == key && *began == generation;
+        all.iter().find(same).map(|(_, _, promise)| promise.clone())
+    });
     let decision = rx::untracked(|| {
         resolve_message_fetch_preflight_decision(MessageFetchPreflightInput {
             has_in_flight_request: in_flight.is_some(),
@@ -261,14 +267,13 @@ pub fn fetch_messages(
         }
         MessageFetchPreflightDecision::StartFetch => {}
     }
-    let generation = messaging_messages().cache_generation();
     let work = key.clone();
     let promise = Shared::start(async move {
         let fetched = run_fetch(&work, generation).await;
-        PENDING_FETCH_PROMISES.with_borrow_mut(|all| all.retain(|(known, _)| *known != work));
+        PENDING_FETCH_PROMISES.with_borrow_mut(|all| all.retain(|(known, began, _)| *known != work || *began != generation));
         fetched
     });
-    PENDING_FETCH_PROMISES.with_borrow_mut(|all| all.push((key, promise.clone())));
+    PENDING_FETCH_PROMISES.with_borrow_mut(|all| all.push((key, generation, promise.clone())));
     promise
 }
 

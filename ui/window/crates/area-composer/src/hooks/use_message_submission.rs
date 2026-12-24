@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// From fluxer_app/src/features/messaging/hooks/useMessageSubmission.tsx; polls are left out
+// From fluxer_app/src/features/messaging/hooks/useMessageSubmission.tsx
 
 use super::use_slowmode::has_valid_rate_limit;
 use crate::typing::rolling_typing_sender;
-use base::wire::{AllowedMentions, Field};
+use base::constants::poll_constants::POLL_CHANNEL_TYPES;
+use base::wire::{AllowedMentions, Field, PollRequest};
 use base::{Id, Permissions, Str};
 use state::component_bus as bus;
 use state::emoji::sent_expression_usage::{record_expression_usage_when_sent, SentExpressions};
@@ -14,10 +15,11 @@ use state::messaging::message_submit_utils::{
     claim_message_attachments, create_optimistic_message, prepare_message_reference, MessageSubmitData,
 };
 use state::messaging::uploading_attachment::UploadingAttachment;
-use state::slowmode::slowmode_commands;
+use state::messaging::tasks::Shared;
+use state::slowmode::slowmode_commands::{self, PendingMessageSend};
 use state::messaging::upload::cloud_upload::cloud_upload;
 pub use state::slots::OutgoingMessage;
-use state::{permission, slots, slowmode, users, Channel, Message};
+use state::{permission, polls_rollout, slots, slowmode, users, Channel, Message};
 use std::rc::Rc;
 use view::prelude::*;
 
@@ -45,6 +47,20 @@ pub struct MessageSubmission {
     pub referenced_message: Option<Rc<Message>>,
     /// While replying: whether the other is told.
     pub reply_mentioning: Option<bool>,
+}
+
+type Sending = Shared<Option<base::wire::Message>>;
+
+fn settle_pending_send(channel_id: Id, pending: PendingMessageSend, sending: Sending) {
+    view::spawn(async move {
+        match sending.wait().await {
+            Some(sent) => {
+                let sent_at = sent.timestamp.value().map_or_else(base::time::now, |at| at.ms());
+                slowmode_commands::confirm_message_send(channel_id, sent_at, Some(pending));
+            }
+            None => slowmode_commands::discard_pending_message_send(channel_id, pending),
+        }
+    });
 }
 
 impl MessageSubmission {
@@ -115,15 +131,50 @@ impl MessageSubmission {
         let sending = message_commands::send(channel_id, params);
         let sent = SentExpressions { content, sticker_ids, favorite_meme_id };
         record_expression_usage_when_sent(channel_id, sending.clone(), sent, Some(nonce));
-        view::spawn(async move {
-            match sending.wait().await {
-                Some(sent) => {
-                    let sent_at = sent.timestamp.value().map_or_else(base::time::now, |at| at.ms());
-                    slowmode_commands::confirm_message_send(channel_id, sent_at, Some(pending));
-                }
-                None => slowmode_commands::discard_pending_message_send(channel_id, pending),
-            }
-        });
+        settle_pending_send(channel_id, pending, sending);
+        bus::MESSAGE_SENT.dispatch(channel_id);
+        true
+    }
+
+    /// Whether it was sent. What stands in the text box stays there.
+    fn send_poll(&self, poll: PollRequest) -> bool {
+        let channel_id = self.channel.id;
+        let Some(current_user) = users().get_current_user() else { return false };
+        if !account_owns_active_view(self.account_key.as_deref()) || is_blocked_by_slowmode(&self.channel) {
+            return false;
+        }
+        let nonce = Id::at(base::time::now());
+        if !message_commands::reserve_send(channel_id, nonce) {
+            return false;
+        }
+        let reference = prepare_message_reference(channel_id, self.referenced_message.as_deref());
+        message_commands::stop_reply(channel_id);
+        let data = MessageSubmitData {
+            content: Str::EMPTY,
+            channel_id,
+            nonce,
+            current_user,
+            referenced_message: self.referenced_message.clone(),
+            reply_mentioning: self.reply_mentioning,
+            poll: Some(poll.clone()),
+        };
+        let mut message = create_optimistic_message(&data, Vec::new());
+        if let Some(referenced) = &self.referenced_message {
+            message.referenced_message = Field::Is(Box::new(referenced.to_wire()));
+        }
+        message_commands::create_optimistic(channel_id, &message);
+        slowmode_commands::prepare_message_send(channel_id);
+        let pending = slowmode_commands::record_pending_message_send(channel_id);
+        let replied_user = Field::Is(self.reply_mentioning.unwrap_or(true));
+        let params = SendMessageParams {
+            nonce,
+            allowed_mentions: Some(AllowedMentions { replied_user, ..Default::default() }),
+            message_reference: reference,
+            flags: message.flags.value().copied(),
+            poll: Some(poll),
+            ..Default::default()
+        };
+        settle_pending_send(channel_id, pending, message_commands::send(channel_id, params));
         bus::MESSAGE_SENT.dispatch(channel_id);
         true
     }
@@ -131,4 +182,16 @@ impl MessageSubmission {
 
 pub fn use_message_submission(submission: MessageSubmission) -> Callback<OutgoingMessage, bool> {
     use_latest(move |outgoing: OutgoingMessage| rx::untracked(|| submission.send(outgoing)))
+}
+
+pub fn use_poll_submission(submission: MessageSubmission) -> Callback<PollRequest, bool> {
+    use_latest(move |poll: PollRequest| rx::untracked(|| submission.send_poll(poll)))
+}
+
+/// `canCreatePolls` of `LexicalChannelTextareaContent.tsx`.
+pub fn may_create_polls(channel: &Channel) -> bool {
+    polls_rollout().is_active_in(channel.guild_id)
+        && POLL_CHANNEL_TYPES.contains(&channel.kind)
+        && !channel.is_personal_notes()
+        && (channel.is_private() || permission().can(Permissions::SEND_POLLS, channel))
 }

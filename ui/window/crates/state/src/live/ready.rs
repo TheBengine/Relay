@@ -103,10 +103,11 @@ pub(crate) fn all_channels(data: &Ready) -> Vec<wire::Channel> {
     all
 }
 
-/// Without experiments, premium, operator passes, the move of passkeys and the review of content of an older window.
+/// Of the experiments only that of polls is asked for. Without premium, operator passes, the move of passkeys and the review of content of an older window.
 fn run_account_ready_work() {
     if cfg!(target_arch = "wasm32") {
         own_profile_badges_commands::refresh();
+        polls_rollout().refresh();
     }
 }
 
