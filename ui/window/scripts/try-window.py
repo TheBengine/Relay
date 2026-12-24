@@ -210,7 +210,7 @@ def loading(page):
     """How long the page took, by its own clock."""
     return page.evaluate("""(() => {
       const nav = performance.getEntriesByType('navigation')[0];
-      const wasm = performance.getEntriesByType('resource').find(entry => entry.name.endsWith('_bg.wasm'));
+      const wasm = performance.getEntriesByType('resource').find(entry => /app_bg\\.wasm(\\.gz)?$/.test(entry.name));
       const paint = performance.getEntriesByName('first-contentful-paint')[0];
       return {loaded: nav && nav.loadEventEnd, wasm_here: wasm && wasm.responseEnd, wasm_bytes: wasm && wasm.decodedBodySize,
         first_words_or_pictures: paint && paint.startTime, browser: navigator.userAgent,
