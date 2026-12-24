@@ -71,16 +71,6 @@ impl StatusPageStore {
         self.reconcile_polling();
     }
 
-    pub fn start_polling(&'static self) {
-        self.polling_requested.set(true);
-        self.reconcile_polling();
-    }
-
-    pub fn stop_polling(&self) {
-        self.polling_requested.set(false);
-        self.stop_active_polling();
-    }
-
     fn can_be_asked(&self, url: &Str) -> bool {
         !url.is_empty() && self.unsupported_status_page_url.borrow().as_ref() != Some(url)
     }
@@ -204,10 +194,6 @@ impl StatusPageStore {
                 Vec::new()
             }
         }
-    }
-
-    pub fn refresh_for_connection_issue(&'static self) {
-        self.refresh_if_stale();
     }
 
     async fn refresh_and_reschedule(&'static self) {

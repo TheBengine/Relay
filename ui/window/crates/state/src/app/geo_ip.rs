@@ -11,9 +11,6 @@ impl GeoIpStore {
     pub fn country_code(&self) -> Option<Str> {
         None
     }
-    pub fn region_code(&self) -> Option<Str> {
-        None
-    }
 }
 
 rx::store!(pub fn geo_ip() -> GeoIpStore = GeoIpStore::default(););

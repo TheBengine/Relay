@@ -14,10 +14,6 @@ pub struct GuildVisitsStore {
 }
 
 impl GuildVisitsStore {
-    pub fn mark_ended_by_user(&self, guild_id: Id) {
-        self.ended_by_user.borrow_mut().insert(guild_id);
-    }
-
     pub fn consume_ended_by_user(&self, guild_id: Id) -> bool {
         self.ended_by_user.borrow_mut().remove(&guild_id)
     }

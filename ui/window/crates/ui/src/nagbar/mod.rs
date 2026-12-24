@@ -20,17 +20,10 @@ const fn on_white(background_color: &'static str) -> NagbarTone {
 impl NagbarTone {
     pub const NEUTRAL: Self = on_white("#4e5058");
     pub const MAINTENANCE: Self = on_white("#4285f4");
-    pub const MAINTENANCE_SCHEDULED: Self = on_white("#1d4ed8");
-    pub const MAINTENANCE_ACTIVE: Self = on_white("#9a3412");
-    pub const MAINTENANCE_COMPLETED: Self = on_white("#166534");
     pub const BRAND: Self = Self { background_color: "var(--brand-primary)", text_color: "var(--text-on-brand-primary)" };
-    pub const DANGER: Self = Self { background_color: "var(--status-danger)", text_color: "var(--text-on-dark)" };
     pub const ALERT: Self = on_white("#ea580c");
-    pub const PREMIUM: Self = on_white("#f97316");
-    pub const LEGAL: Self = on_white("#4338ca");
     pub const VOICE: Self = on_white("#15803d");
     pub const CRITICAL: Self = on_white("#b00000");
-    pub const DEVELOPMENT: Self = Self { background_color: "#17231d", text_color: "#72e6a2" };
     pub const STREAMER: Self = on_white("#5865f2");
     pub const ENCODER: Self = on_white("#b45309");
 }

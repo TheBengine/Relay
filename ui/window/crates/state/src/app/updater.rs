@@ -9,9 +9,6 @@ impl UpdaterStore {
     pub fn has_update(&self) -> bool {
         false
     }
-    pub fn is_checking(&self) -> bool {
-        false
-    }
 }
 
 rx::store!(pub fn updater() -> UpdaterStore = UpdaterStore::default(););

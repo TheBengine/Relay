@@ -98,9 +98,6 @@ impl FavoriteGifStore {
     pub fn has_seen_favorite_gif_first_time_prompt(&self) -> bool {
         self.has_seen_favorite_gif_first_time_prompt.get()
     }
-    pub fn set_has_seen_favorite_gif_first_time_prompt(&self, value: bool) {
-        self.has_seen_favorite_gif_first_time_prompt.set(value);
-    }
 
     pub fn total_count(&self) -> usize {
         self.favorite_gifs.get().len()

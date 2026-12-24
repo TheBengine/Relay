@@ -18,11 +18,6 @@ pub fn effective_verification_level(chosen: u32, is_discoverable: bool) -> u32 {
     chosen.min(level::HIGH).max(if is_discoverable { level::LOW } else { 0 })
 }
 
-/// `isExemptFromGuildVerification`
-pub fn is_exempt_from_verification(chosen: u32, is_owner: bool, is_bot: bool, has_roles: bool) -> bool {
-    is_owner || chosen == level::NONE || is_bot || has_roles
-}
-
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Wait {
     /// Until then, in milliseconds since 1970.
@@ -38,10 +33,6 @@ pub fn verification_wait(chosen: u32, account_created: f64, joined: Option<f64>,
     }
     let long_enough = joined? + f64::from(GUILD_VERIFICATION_MIN_MEMBERSHIP_MS);
     (chosen >= level::HIGH && long_enough > now).then_some(Wait::NotMemberLongEnough(long_enough))
-}
-
-pub fn requires_mfa<'a>(features: impl IntoIterator<Item = &'a str>) -> bool {
-    features.into_iter().any(|feature| matches!(feature, guild_features::VERIFIED | guild_features::PARTNERED))
 }
 
 /// `getMaxVoiceChannelBitrate`

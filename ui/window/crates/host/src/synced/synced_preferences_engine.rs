@@ -75,10 +75,6 @@ fn changed_field_numbers(left: &[u8], right: &[u8]) -> Vec<u32> {
     numbers.into_iter().filter(|field| left.get(field) != right.get(field)).collect()
 }
 
-pub fn preferences_to_bytes(preferences: &SyncedPreferences) -> Vec<u8> {
-    preferences.to_binary()
-}
-
 pub fn changed_synced_preference_fields(left: &SyncedPreferences, right: &SyncedPreferences) -> Vec<SyncedPreferencesField> {
     changed_field_numbers(&left.to_binary(), &right.to_binary()).into_iter().filter_map(field_name).collect()
 }

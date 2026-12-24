@@ -14,7 +14,7 @@ use view::prelude::*;
 use view::web::Element;
 
 pub type ScrollTargetRef = Callback<Option<Element>>;
-pub use crate::layout::dnd::dnd_types::{DragItemType, GuildDragItem, GuildDropPosition, GuildDropResult};
+pub use crate::layout::dnd::dnd_types::{GuildDragItem, GuildDropPosition, GuildDropResult};
 pub type OnGuildDrop = Callback<(GuildDragItem, GuildDropResult)>;
 
 pub fn fluxer_button() -> Node {

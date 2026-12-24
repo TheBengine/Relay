@@ -102,20 +102,3 @@ pub fn get_follow_target_channels(
     });
     result
 }
-
-pub fn get_follower_webhook_target_channels(
-    guild_id: Id,
-    source_channel_id: Option<Id>,
-    current_channel_id: Id,
-) -> Vec<Rc<Channel>> {
-    let source = source_channel_id.and_then(|id| channels().get_channel(id));
-    let restriction = source.and_then(|source| get_channel_follow_source_restriction(&source));
-    let targets = get_follow_target_channels(guild_id, restriction);
-    let mut targets: Vec<Rc<Channel>> = targets.into_iter().map(|target| target.channel).collect();
-    if !targets.iter().any(|channel| channel.id == current_channel_id) {
-        if let Some(current) = channels().get_channel(current_channel_id) {
-            targets.insert(0, current);
-        }
-    }
-    targets
-}

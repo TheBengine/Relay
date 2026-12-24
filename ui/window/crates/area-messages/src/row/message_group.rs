@@ -16,7 +16,6 @@ pub struct MessageGroupRenderWrapper {
     pub index: usize,
     pub is_group_start: bool,
     pub children: Node,
-    pub class_name: Option<Str>,
 }
 
 /// Messages of one person that follow each other. Drawn again only when one of its props changes.
@@ -78,7 +77,6 @@ pub fn MessageGroup(
                 index,
                 is_group_start,
                 children: content,
-                class_name: message_row_class_name.clone(),
             }),
             None => jsx! {
                 <div data-message-index={index} data-message-id={message.id.to_string()}

@@ -25,7 +25,6 @@ static LOG: Logger = Logger::new("GatewayConnection");
 /// How long a lost connection stays unmentioned.
 const INTERRUPTION_GRACE: f64 = 4000.0;
 const READY_TIMEOUT: f64 = 60_000.0;
-const VOICE_SIGNAL_MAX_BYTES: usize = 16_000;
 
 /// What the connection needs to know of the window. All of it is asked when it is needed.
 #[derive(Clone, Copy)]
@@ -203,12 +202,6 @@ impl Connection {
             self.reset();
         });
         self.waiting.look_again();
-    }
-
-    /// True once READY has come, false when the connection ended before.
-    pub async fn until_ready(&self) -> bool {
-        self.waiting.until(|| self.ready.get_untracked() || self.socket.borrow().is_none()).await;
-        self.ready.get_untracked()
     }
 
     fn drop_socket(&self) {
@@ -432,16 +425,6 @@ impl Connection {
             }
         }
         socket.send(op::VOICE_STATE_UPDATE, update)
-    }
-
-    pub fn send_voice_signal(&self, signal: &VoiceSignal) -> SignalSent {
-        let Some(socket) = self.live_socket() else { return SignalSent::Unsent };
-        let text = json!({"op": op::VOICE_SIGNAL, "d": signal}).to_string();
-        if text.len() > VOICE_SIGNAL_MAX_BYTES {
-            LOG.warn(format_args!("Refusing voice signal of {} bytes", text.len()));
-            return SignalSent::Oversized;
-        }
-        if socket.send_text(&text) { SignalSent::Sent } else { SignalSent::Unsent }
     }
 
     /// Asks for the whole community unless this session already has it; `force` asks anyway.

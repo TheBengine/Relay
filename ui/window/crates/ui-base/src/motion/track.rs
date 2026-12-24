@@ -8,7 +8,7 @@ use super::frame::{self, now};
 use super::mix::{can_move, nothing_like, with_unit};
 use super::native::Native;
 use super::solve::{eases_of, still, Way};
-use super::transition::{Kind, Parts, Repeat, Transition};
+use super::transition::{Parts, Repeat, Transition};
 use super::value::MotionValue;
 use super::visual::Moving;
 use super::Val;
@@ -72,7 +72,7 @@ fn plan(name: &str, given: &Transition, frames: &[Option<Val>]) -> Parts {
     if !given.is_defined() {
         let spring = |stiffness, damping| {
             let mut parts = parts.clone();
-            parts.kind = Some(Kind::Spring);
+            parts.is_spring = true;
             (parts.stiffness, parts.damping, parts.rest_speed) = (Some(stiffness), Some(damping), Some(10.0));
             parts
         };
@@ -303,7 +303,7 @@ impl Track {
         let frames: Vec<Val> = self.frames.borrow().iter().flatten().cloned().collect();
         let (Some(first), Some(end)) = (frames.first(), frames.last()) else { return };
         let options = &*self.options;
-        let spring = options.kind == Some(Kind::Spring);
+        let spring = options.is_spring;
         let shown = matches!(self.name.as_str(), "display" | "visibility");
         let changes = frames.iter().any(|frame| frame != first);
         let moves = shown || (self.name != "zIndex" && can_move(first) && can_move(end) && (changes || (spring && self.velocity != 0.0)));

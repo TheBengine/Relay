@@ -197,15 +197,6 @@ pub fn use_transform<T: Into<Val>>(value: &MotionValue, f: impl Fn(f64) -> T + '
     use_memo(value.clone(), || value.map(f))
 }
 
-/// `useMotionValueEvent(value, 'change', told)`: the closure of the last render is called.
-pub fn use_motion_value_event(value: &MotionValue, told: impl Fn(&Val) + 'static) {
-    let told = use_latest(move |value: Val| told(&value));
-    use_insertion_effect(value.clone(), {
-        let value = value.clone();
-        move || value.on_change(move |value| told.call(value.clone()))
-    });
-}
-
 /// `animate(value, to, options)`. It goes on when this is dropped; `stop` ends it.
 ///
 /// `animate(&x, 200, Transition::spring(300.0, 20.0)).on_complete(|| ...)`; for a number that

@@ -77,13 +77,6 @@ pub const SUPPORTED_LOCALES: &[LocaleInfo] = &[
     locale("zh-TW", "Chinese (traditional)", "中文 (繁體)", Some("🇹🇼"), None),
 ];
 
-/// `DiscoverySupportedLanguages`
-const DISCOVERY_LANGUAGES: &[&str] = &[
-    "ar", "bg", "cs", "da", "de", "el", "en-US", "es-ES", "es-419", "fi", "fr", "he",
-    "hi", "hr", "hu", "id", "it", "ja", "ko", "lt", "nl", "no", "pl", "pt-BR",
-    "ro", "ru", "sv-SE", "th", "tr", "uk", "vi", "zh-CN", "zh-TW",
-];
-
 thread_local! {
     static LOCAL_LOCALE_OVERRIDE: RefCell<Option<Str>> = const { RefCell::new(None) };
 }
@@ -111,10 +104,6 @@ pub fn get_formatting_locale() -> Str {
     SYSTEM.with(|system| time::regional_locale(regional_format.as_deref(), &language, system).to_string().into())
 }
 
-pub fn get_current_or_detected_locale() -> Str {
-    LOCAL_LOCALE_OVERRIDE.with_borrow(Clone::clone).unwrap_or_else(get_current_locale)
-}
-
 /// Keeps the language with the account.
 pub fn set_locale(locale_code: &str) {
     let Some(locale) = supported(locale_code) else {
@@ -130,33 +119,6 @@ pub fn set_locale(locale_code: &str) {
             LOGGER.error(format!("Failed to persist locale {}", locale.code));
         }
     });
-}
-
-/// Only for this window, before anybody has signed in.
-pub fn set_local_locale(locale_code: &str) {
-    let Some(locale) = supported(locale_code) else {
-        LOGGER.warn(format!("Unsupported locale: {locale_code}"));
-        return;
-    };
-    LOCAL_LOCALE_OVERRIDE.set(Some(Str::Static(locale.code)));
-    crate::user_settings().apply_local_locale(locale.code);
-}
-
-pub fn get_discovery_language_label(code: &str) -> Str {
-    if code == "en-US" {
-        return Str::Static("English");
-    }
-    supported(code).map_or_else(|| code.to_string().into(), |locale| Str::Static(locale.name))
-}
-
-/// Code and name, by name.
-pub fn get_sorted_discovery_languages() -> Vec<(&'static str, Str)> {
-    let mut languages: Vec<_> = DISCOVERY_LANGUAGES.iter().map(|code| (*code, get_discovery_language_label(code))).collect();
-    languages.sort_by(|a, b| {
-        let by_name = time::compare(&a.1, &b.1, DEFAULT_LOCALE, r#"{"sensitivity":"base"}"#);
-        by_name.then_with(|| time::compare(a.0, b.0, DEFAULT_LOCALE, "{}"))
-    });
-    languages
 }
 
 pub fn get_sorted_locales() -> Vec<LocaleInfo> {

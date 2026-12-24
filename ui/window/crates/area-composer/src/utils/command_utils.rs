@@ -17,7 +17,6 @@ use std::collections::HashMap;
 
 const LOGGER: Logger = Logger::new("CommandUtils");
 
-pub const DEFAULT_BAN_DELETE_MESSAGE_SECONDS: u32 = 86_400;
 /// `BAN_DELETE_MESSAGE_SECONDS_CHOICE_VALUES`
 pub const BAN_DELETE_MESSAGE_SECONDS: [&str; 7] = ["0", "3600", "21600", "43200", "86400", "259200", "604800"];
 

@@ -7,7 +7,7 @@ mod fetch;
 
 pub use super::runtime_config_snapshot::runtime_snapshot_from_discovery;
 use super::network_origin::{normalize_instance_endpoint, Address, InstanceEndpointKind};
-use super::runtime_config_snapshot::{LimitConfigSnapshot, RuntimeConfigSnapshot};
+use super::runtime_config_snapshot::RuntimeConfigSnapshot;
 use base::Str;
 pub(crate) use fetch::fetch_text;
 use rx::ObsMap;
@@ -40,11 +40,6 @@ pub fn runtime_instance_key(api_endpoint: &str) -> Option<Str> {
     let url = Address::parse(api_endpoint)?;
     let usable = matches!(url.protocol.as_str(), "http:" | "https:") && !url.has_credentials && url.search.is_empty() && url.hash.is_empty();
     usable.then(|| format!("{}{}", url.origin(), url.pathname.trim_end_matches('/')).into())
-}
-
-pub fn runtime_config_snapshots_are_same_instance(left: Option<&RuntimeConfigSnapshot>, right: Option<&RuntimeConfigSnapshot>) -> bool {
-    let key = |snapshot: Option<&RuntimeConfigSnapshot>| snapshot.and_then(|snapshot| runtime_instance_key(&snapshot.api_endpoint));
-    key(left).is_some() && key(left) == key(right)
 }
 
 fn page_origin() -> String {
@@ -116,30 +111,6 @@ pub struct InstanceSnapshotStore {
 impl InstanceSnapshotStore {
     pub fn get(&self, instance_key: &str) -> Option<Rc<RuntimeConfigSnapshot>> {
         self.entries.get(&Str::from(instance_key.to_string())).map(|entry| entry.snapshot)
-    }
-
-    pub fn get_for_instance_domain(&self, domain: &str) -> Option<Rc<RuntimeConfigSnapshot>> {
-        let wanted = domain.trim().to_lowercase();
-        if wanted.is_empty() {
-            return None;
-        }
-        let at = |entry: &InstanceSnapshotEntry| Address::parse(&entry.snapshot.api_endpoint).is_some_and(|url| url.hostname == wanted);
-        let mut found = self.entries.values().into_iter().filter(at).map(|entry| entry.snapshot);
-        let first = found.next()?;
-        // Two servers under one name: nobody knows which is meant.
-        found.all(|other| runtime_config_snapshots_are_same_instance(Some(&first), Some(&other))).then_some(first)
-    }
-
-    pub fn get_for_api_endpoint(&self, api_endpoint: &str) -> Option<Rc<RuntimeConfigSnapshot>> {
-        self.find_by(|entry| entry.snapshot.api_endpoint == api_endpoint).map(|(_, entry)| entry.snapshot)
-    }
-
-    pub fn discovery_url_for(&self, instance_key: &str) -> Option<Str> {
-        self.entries.get(&Str::from(instance_key.to_string())).map(|entry| entry.discovery_url)
-    }
-
-    pub fn get_limits_for_instance(&self, domain: &str) -> Option<Rc<LimitConfigSnapshot>> {
-        self.get_for_instance_domain(domain).map(|snapshot| snapshot.limits.clone())
     }
 
     fn find_by(&self, matches: impl Fn(&InstanceSnapshotEntry) -> bool) -> Option<(Str, InstanceSnapshotEntry)> {

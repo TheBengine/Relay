@@ -138,11 +138,6 @@ impl Persistent {
         self
     }
 
-    pub fn write_delay(mut self, ms: i32) -> Self {
-        self.delay = ms;
-        self
-    }
-
     /// Follows what other windows write.
     pub fn sync_across_tabs(mut self) -> Self {
         self.sync = true;

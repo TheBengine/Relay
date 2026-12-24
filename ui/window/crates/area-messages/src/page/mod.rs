@@ -7,7 +7,6 @@ pub mod channel_header;
 pub mod channel_header_components;
 pub mod channel_index_page;
 pub mod channel_layout;
-pub mod channel_origin_icon;
 pub mod channel_page_header_title;
 pub mod channel_view;
 pub mod mature_content_channel_gate;

@@ -33,6 +33,7 @@ fn start() {
         let _ = html.set_attribute("lang", "en-GB");
         let _ = html.set_attribute("dir", "ltr");
     }
+    ui::utils::image_retention::install_image_retention(&dom::document()).forever();
     markdown::start();
     area_media::start();
     area_frame::register();
@@ -52,5 +53,5 @@ fn start() {
     area_sharing::register();
     area_relay::register();
     let root = dom::document().get_element_by_id("root").expect("in index.html");
-    view::spawn(area_frame::window::boot(root));
+    view::spawn(area_frame::boot(root));
 }

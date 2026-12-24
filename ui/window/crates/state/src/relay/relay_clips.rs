@@ -11,8 +11,6 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use std::cell::{Cell, RefCell};
 
-pub const MIME_TYPE: &str = "audio/ogg; codecs=opus";
-
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 pub struct Take {
     /// An address of this window.

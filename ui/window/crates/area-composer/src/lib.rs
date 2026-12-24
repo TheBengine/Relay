@@ -2,15 +2,15 @@
 
 //! P7: composer.
 
-pub mod attachments;
-pub mod components;
-pub mod dialogs;
-pub mod hooks;
-pub mod lexical;
-pub mod textarea;
-pub mod typing;
-pub mod utils;
-pub mod voice;
+mod attachments;
+mod components;
+mod dialogs;
+mod hooks;
+mod lexical;
+mod textarea;
+mod typing;
+mod utils;
+mod voice;
 
 use attachments::message_upload_progress::MessageUploadProgress;
 use attachments::upload_manager::UploadManager;

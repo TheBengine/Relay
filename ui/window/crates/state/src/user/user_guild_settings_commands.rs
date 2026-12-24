@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From fluxer_app/src/features/user/commands/UserGuildSettingsCommands.ts
 
-use crate::member::guild_members::later::{after, promise, spawn, Resolver};
+use crate::member::guild_members::later::{after, spawn, Resolver};
 use crate::user::guild_settings_write_journal::{merge_guild_settings, record_guild_settings_write};
 use crate::user::user_guild_settings::ChannelOverride;
 use crate::{advanced_settings, user_guild_settings};
@@ -112,28 +112,6 @@ fn schedule_update(guild_id: Option<Id>, updates: &UserGuildSettings, persist_im
     let timer = after(PERSIST_DELAY_MS, move || spawn(flush_pending_update(key)));
     PENDING_UPDATES.with_borrow_mut(|pending| pending.insert(key, timer));
     LOGGER.debug(format!("Scheduled coalesced settings update for guild {key} in 3 seconds"));
-}
-
-pub async fn flush_pending_guild_settings() {
-    let keys: Vec<Id> = PENDING_UPDATES.with_borrow(|pending| pending.keys().copied().collect());
-    let mut answers = Vec::new();
-    for key in keys {
-        clear_pending_timer(key);
-        let (done, answer) = promise();
-        spawn(async move {
-            flush_pending_update(key).await;
-            done.resolve(());
-        });
-        answers.push(answer);
-    }
-    for answer in answers {
-        answer.await;
-    }
-    if BULK_RUNS.get() {
-        let (done, answer) = promise();
-        BULK_WAITERS.with_borrow_mut(|waiters| waiters.push(done));
-        answer.await;
-    }
 }
 
 pub fn update_guild_settings(guild_id: Option<Id>, updates: &UserGuildSettings, persist_immediately: bool) {

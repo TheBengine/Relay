@@ -2,6 +2,7 @@
 // From fluxer_app/src/features/user/state/UserSettings.ts
 // The preferences that are synced as one message, and how they are sent: user_settings/sync.rs.
 
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))] // natively nothing is sent
 mod sync;
 
 use super::custom_status::{from_gateway_custom_status, to_api_custom_status_payload, to_gateway_custom_status, CustomStatus};
@@ -235,9 +236,6 @@ impl UserSettingsStore {
     }
     pub fn get_status_resets_to(&self) -> Option<Str> {
         self.status_resets_to.get()
-    }
-    pub fn apply_local_locale(&self, locale: &str) {
-        self.locale.set(apply_locale_change(locale));
     }
 
     pub fn get_gif_auto_play(&self) -> bool {

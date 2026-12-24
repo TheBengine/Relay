@@ -21,7 +21,6 @@ use base::Id;
 use rx::Obs;
 use serde_json::{json, Value};
 use std::cell::{Cell, RefCell};
-use std::collections::BTreeMap;
 use std::rc::Rc;
 use view::Str;
 
@@ -409,15 +408,6 @@ impl Session {
         self.set_accounts(left);
     }
 
-    pub async fn remove_account(&'static self, key: &str) {
-        let _turn = self.turns.take().await;
-        if self.account_key.get_untracked().as_deref() == Some(key) {
-            self.forget_current(false).await;
-        } else if let Some(account) = self.account(key) {
-            self.delete(&account).await;
-        }
-    }
-
     /// The server gave the account that is signed in a new token.
     pub fn set_token(&'static self, token: Str) {
         let Some(mut account) = self.current_account() else { return };
@@ -442,19 +432,6 @@ impl Session {
         let change = json!({"userData": data});
         self.edit(&key, |account| account.user_data = Some(data));
         spawn(accounts::change(user_id, change));
-    }
-
-    /// The order in the account list.
-    pub fn reorder_accounts(&'static self, keys: &[Str]) {
-        let positions: BTreeMap<&Str, u32> = keys.iter().zip(0..).collect();
-        let mut accounts = self.accounts.get_untracked().to_vec();
-        for account in &mut accounts {
-            if let Some(position) = positions.get(&account.key) {
-                account.position = Some(*position);
-                spawn(accounts::change(account.user_id, json!({"switcherPosition": position})));
-            }
-        }
-        self.set_accounts(accounts);
     }
 
     async fn mark_invalid(&self, key: &str) {

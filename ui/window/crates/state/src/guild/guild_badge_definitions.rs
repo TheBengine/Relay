@@ -25,10 +25,6 @@ pub struct ResolvedGuildBadges {
 pub struct GuildBadgeDefinitionsStore {}
 
 impl GuildBadgeDefinitionsStore {
-    pub fn active_version(&self) -> Option<Str> {
-        None
-    }
-
     pub fn resolve(&self, _ids: &[Str]) -> ResolvedGuildBadges {
         ResolvedGuildBadges { badges: Vec::new(), settled: true }
     }

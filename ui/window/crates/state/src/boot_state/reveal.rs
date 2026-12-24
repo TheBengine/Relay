@@ -29,10 +29,6 @@ fn restored_boot_expected() -> bool {
     false
 }
 
-pub fn is_boot_reveal_held() -> bool {
-    HELD.get()
-}
-
 /// Runs it at once, or as soon as the live window shows.
 pub fn after_boot_reveal(task: Task) {
     if HELD.get() {

@@ -323,12 +323,6 @@ impl UserSettingsStore {
         }
     }
 
-    pub fn resume_synced_preferences_flush(&self) {
-        if !self.sync.borrow().waiting.is_empty() || !self.sync.borrow().dirty.is_empty() || !self.unsaved().is_empty() {
-            self.schedule_flush();
-        }
-    }
-
     fn schedule_flush(&self) {
         let hydrated = self.hydrated.get_untracked();
         let mut sync = self.sync.borrow_mut();

@@ -218,11 +218,6 @@ fn build_message_embed_copy_text(embed: &Embed, context: &CopyContext, omitted: 
     blocks.join()
 }
 
-/// An embed on its own, for its menu.
-pub fn build_embed_copy_text(embed: &Embed, context: &CopyContext) -> String {
-    build_message_embed_copy_text(embed, context, &OmittedUrls::new())
-}
-
 fn add_embeds(blocks: &mut Blocks, content: &str, embeds: &[Embed], context: &CopyContext) {
     let omitted = build_omitted_embed_urls(content);
     for embed in embeds.iter().filter(|embed| !should_omit_embed(embed, &omitted)) {

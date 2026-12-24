@@ -209,25 +209,6 @@ impl RangeSel {
             parent.select(index, index);
         }
     }
-    /// `insertParagraph()`: what follows goes to a new block.
-    pub fn insert_paragraph(&self) -> Option<Key> {
-        if !self.is_collapsed() {
-            self.remove_text();
-        }
-        if !self.anchor.is_text() && self.anchor.key().is_root() {
-            let paragraph = Key::paragraph();
-            ROOT.splice(self.anchor.offset(), 0, &[paragraph]);
-            paragraph.select(None, None);
-            return Some(paragraph);
-        }
-        let (_, index) = self.split_block(false);
-        let block = self.anchor.key().nearest(Key::is_block)?;
-        let rest: Vec<Key> = std::iter::successors(block.child_at(index), |key| key.next()).collect();
-        let new = block.class()?.insert_new_after(block, self)?;
-        new.append(&rest);
-        new.select_start();
-        Some(new)
-    }
 
     /// `$removeTextAndSplitBlock`: the block the anchor is in, and the index where it was cut.
     fn split_block(&self, stop_at_unsplittable: bool) -> (Key, i32) {

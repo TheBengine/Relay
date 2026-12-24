@@ -190,10 +190,6 @@ impl WindowFocusInteractionGuard {
         }
         guard.was_blurred.set(false);
     }
-
-    pub fn clear_activation_guard(&self) {
-        self.guard.clear();
-    }
 }
 impl Drop for WindowFocusInteractionGuard {
     fn drop(&mut self) {

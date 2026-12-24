@@ -10,9 +10,8 @@ use crate::constants::account_config_constants::{
 use crate::constants::account_identity_constants::account_identity_modes::USERNAME;
 use crate::constants::account_tier_constants::{
     account_tiers as tiers, account_verification_needs as needs, local_credential_kinds as credential,
-    purchase_blocked_reasons as blocked, tier_denial_errors as e, tier_gated_actions as action,
+    tier_denial_errors as e, tier_gated_actions as action,
 };
-use crate::constants::user_trait_constants::user_traits::SSO;
 
 type Word = &'static str;
 
@@ -48,10 +47,6 @@ pub struct Facts<'a> {
     pub local_credential: &'a str,
 }
 impl Facts<'_> {
-    /// For `signs_in_elsewhere`.
-    pub fn has_sso<'a>(traits: impl IntoIterator<Item = &'a str>) -> bool {
-        traits.into_iter().any(|name| name == SSO)
-    }
 }
 
 /// `resolveAccountTier`
@@ -188,14 +183,5 @@ pub fn email_codes(identity_mode: &str, delivery_state: &str, has_email: bool, e
         code::NO_OWNED_EMAIL
     } else {
         code::AVAILABLE
-    }
-}
-
-/// `resolvePurchaseBlockedReason`
-pub fn purchase_blocked(tier: &str) -> Option<Word> {
-    match tier {
-        tiers::UNCLAIMED => Some(blocked::UNCLAIMED),
-        tiers::UNVERIFIED => Some(blocked::EMAIL_UNVERIFIED),
-        _ => None,
     }
 }

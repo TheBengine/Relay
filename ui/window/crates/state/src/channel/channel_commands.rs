@@ -7,7 +7,7 @@ use crate::{channels, invites, slowmode};
 use base::constants::channel_constants::channel_types;
 use base::constants::limit_constants::CHANNEL_RATE_LIMIT_PER_USER_MAX;
 use base::wire::{self, Overwrite};
-use base::{Id, Str};
+use base::Id;
 use host::http::{self, Error};
 use host::log::Logger;
 use serde::{Deserialize, Serialize};
@@ -18,19 +18,6 @@ use std::collections::HashMap;
 const LOGGER: Logger = Logger::new("Channels");
 const MAX_CONCURRENT_SLOWMODE_STATE_REQUESTS: usize = 32;
 const SLOWMODE_STATE_REQUEST_TIMEOUT_MS: i32 = 15_000;
-
-#[derive(Clone, Debug, PartialEq, Deserialize)]
-pub struct ChannelRtcRegion {
-    pub id: Str,
-    pub name: Str,
-    pub emoji: Str,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
-pub struct ChannelFollowerStatsResponse {
-    pub channel_count: u32,
-    pub guild_count: u32,
-}
 
 /// Loose numbers, because a server that answers nonsense is not obeyed.
 #[derive(Clone, Debug, PartialEq, Deserialize)]
@@ -88,10 +75,6 @@ pub async fn create(guild_id: Id, params: &(impl Serialize + ?Sized)) -> Result<
 /// `params`: what changes, as the server names it.
 pub async fn update(channel_id: Id, params: &(impl Serialize + ?Sized)) -> Result<wire::Channel, Error> {
     request_channel_patch(channel_id, params).await.or_log(LOGGER, format!("Failed to update channel {channel_id}"))
-}
-
-pub async fn fetch_follower_stats(channel_id: Id) -> Result<ChannelFollowerStatsResponse, Error> {
-    http::get(endpoints::channel_follower_stats(channel_id)).send().await
 }
 
 pub async fn update_group_dm_nickname(channel_id: Id, user_id: Id, nickname: Option<&str>) -> Result<wire::Channel, Error> {
@@ -183,10 +166,4 @@ pub async fn fetch_slowmode_state(channel_id: Id) -> Option<ChannelSlowmodeState
     let fetch = SharedWork::start(request_slowmode_state(channel_id));
     IN_FLIGHT_SLOWMODE_FETCHES.with_borrow_mut(|fetches| fetches.insert(channel_id, fetch.clone()));
     fetch.wait().await
-}
-
-pub async fn fetch_rtc_regions(channel_id: Id) -> Result<Vec<ChannelRtcRegion>, Error> {
-    let answer = http::get(endpoints::channel_rtc_regions(channel_id)).send::<Option<Vec<ChannelRtcRegion>>>().await;
-    let answer = answer.or_log(LOGGER, format!("Failed to fetch RTC regions for channel {channel_id}"))?;
-    Ok(answer.unwrap_or_default())
 }

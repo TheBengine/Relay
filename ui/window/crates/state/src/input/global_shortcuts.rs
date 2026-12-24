@@ -15,12 +15,6 @@ impl GlobalShortcutsStore {
     pub fn is_available(&self) -> bool {
         false
     }
-    pub fn hooks_active(&self) -> bool {
-        false
-    }
-    pub fn is_portal_backend(&self) -> bool {
-        false
-    }
     /// The key's name as the Linux desktop writes it.
     pub fn portal_trigger(&self, _action: super::keybind_commands::KeybindCommand) -> Option<base::Str> {
         None

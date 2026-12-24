@@ -55,11 +55,6 @@ impl FlatEmoji {
         self.unicode.as_ref().is_some_and(|emoji| emoji.has_skin_tones)
     }
 
-    /// Drawn from the big picture that holds them all.
-    pub fn use_sprite_sheet(&self) -> bool {
-        self.unicode.is_some()
-    }
-
     /// `:smile: :smiling_face:`
     pub fn all_names_string(&self) -> String {
         self.unicode.as_ref().map_or_else(|| format!(":{}:", self.name), |emoji| emoji.all_names())

@@ -2,19 +2,19 @@
 
 //! P14: call view, connection panel and call state.
 
-pub mod alerts;
+mod alerts;
 mod awaiting;
-pub mod commands;
-pub mod components;
-pub mod engine;
+mod commands;
+mod components;
+mod engine;
 mod events;
-pub mod hooks;
+mod hooks;
 mod menus;
-pub mod participants_list;
-pub mod relay;
+mod participants_list;
+mod relay;
 mod slots;
-pub mod state;
-pub mod texts;
+mod state;
+mod texts;
 
 /// Fills the slots this area owns. Runs once, before anything is drawn.
 pub fn register() {

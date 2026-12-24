@@ -19,9 +19,7 @@ pub use lists::{MemberListMotion, MemberListState};
 pub use rows::{BootStateMemberList, MemberListMember, MemberListRow};
 
 use crate::member::guild_member::GuildMember;
-use crate::member::guild_members::later::soon;
 use crate::user::custom_status::CustomStatus;
-use crate::user::custom_status_emitter::custom_status_emitter;
 use crate::{channels, guilds};
 use base::constants::guild_constants::guild_operations;
 use base::{Id, Str};
@@ -243,7 +241,6 @@ impl MemberSidebarStore {
     /// Shows the own status at once, before the server tells it.
     pub fn handle_local_presence_update(&self, user_id: Id, status: &Str, custom_status: Option<&CustomStatus>) {
         let lists = rx::untracked(|| self.lists.get());
-        let mut changed: Vec<(Id, Str)> = Vec::new();
         rx::batch(|| {
             for (guild_id, guild_lists) in lists.iter() {
                 for (list_id, list) in guild_lists.iter().filter(|(_, list)| list.contains_user(user_id)) {
@@ -256,17 +253,9 @@ impl MemberSidebarStore {
                     Rc::make_mut(&mut next.custom_statuses).insert(user_id, custom_status.cloned());
                     Rc::make_mut(&mut next.known_custom_statuses).insert(user_id, custom_status.cloned());
                     self.put_list(*guild_id, list_id, next);
-                    changed.push((*guild_id, list_id.clone()));
                 }
             }
         });
-        if !changed.is_empty() {
-            soon(move || {
-                for (guild_id, list_id) in changed {
-                    custom_status_emitter().emit_member_list_change(guild_id, &list_id, user_id);
-                }
-            });
-        }
     }
 
     fn is_member_list_updates_disabled(&self, guild_id: Id) -> bool {

@@ -18,7 +18,7 @@ mod thread_welcome_section;
 mod use_thread_search;
 
 pub use thread_menu::{report_thread_action_error, thread_menu_data};
-pub use thread_starter_send::{send_thread_starter, use_thread_create_cooldown_seconds, ThreadStarter};
+pub use thread_starter_send::use_thread_create_cooldown_seconds;
 
 use base::constants::channel_constants::channel_types;
 use state::slots;

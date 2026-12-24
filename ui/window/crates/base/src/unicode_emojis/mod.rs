@@ -258,10 +258,6 @@ impl UnicodeEmojis {
         self.categories.iter().map(|(name, _)| *name)
     }
 
-    pub fn by_category(&self, category: &str) -> Option<&[Rc<UnicodeEmoji>]> {
-        self.categories.iter().find(|(name, _)| *name == category).map(|(_, emojis)| emojis.as_slice())
-    }
-
     pub fn all(&self) -> &[Rc<UnicodeEmoji>] {
         &self.all
     }

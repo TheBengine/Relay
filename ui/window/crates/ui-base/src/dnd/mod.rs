@@ -17,7 +17,7 @@ pub mod use_stale_drag_recovery;
 
 pub use dnd_context::DndContext;
 pub use dnd_core::*;
-pub use dnd_drop_position::{compute_horizontal_drop_position, compute_vertical_drop_position};
+pub use dnd_drop_position::compute_horizontal_drop_position;
 pub use drop_geometry::*;
 pub use html5_backend::{get_empty_image, NativeItem, NativeTypes, HTML5_BACKEND};
 pub use keyboard_drag_mode::is_keyboard_drag_active;

@@ -57,9 +57,6 @@ impl FavoritesStore {
     pub fn is_muted(&self) -> bool {
         self.is_muted.get()
     }
-    pub fn set_is_muted(&self, value: bool) {
-        self.is_muted.set(value);
-    }
     pub fn has_any_favorites(&self) -> bool {
         self.channels.with(|channels| !channels.is_empty())
     }

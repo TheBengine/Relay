@@ -102,9 +102,6 @@ impl Connection {
     pub fn connected(&self) -> bool {
         self.with(|state| state.connected)
     }
-    pub fn connecting(&self) -> bool {
-        self.with(|state| state.connecting)
-    }
     pub fn connect_failed(&self) -> bool {
         self.with(|state| state.failed.is_some())
     }
@@ -351,7 +348,7 @@ mod tests {
     fn joins_moves_and_leaves() {
         let call = connection();
         assert!(!call.accept_voice_server(&server(2, "a")), "nobody asked for it");
-        assert!(call.start_connection(place(2)) && call.connecting());
+        assert!(call.start_connection(place(2)) && call.with(|state| state.connecting));
         assert!(!call.start_connection(place(3)), "twice within a second");
         assert!(!call.accept_voice_server(&server(3, "a")));
         assert!(call.accept_voice_server(&server(2, "a")));
@@ -371,7 +368,7 @@ mod tests {
         pass(2000.0);
         assert!(call.start_connection(place(2)));
         pass(20_001.0);
-        assert!(call.connect_failed() && !call.connecting() && call.should_auto_reconnect());
+        assert!(call.connect_failed() && !call.with(|state| state.connecting) && call.should_auto_reconnect());
         pass(30_001.0);
         assert!(!call.should_auto_reconnect());
     }

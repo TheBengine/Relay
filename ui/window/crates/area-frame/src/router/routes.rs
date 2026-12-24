@@ -39,12 +39,6 @@ pub fn is_channel_route(pathname: &str) -> bool {
     !root.starts_with('@') || ["@me", "@favorites", "@explore", "@discover"].contains(&root)
 }
 
-/// These stay although somebody is signed in.
-pub fn is_auto_redirect_exempt_path(pathname: &str) -> bool {
-    [RESET_PASSWORD, AUTHORIZE_IP, EMAIL_REVERT, VERIFY_EMAIL, OAUTH_AUTHORIZE, SSO_CALLBACK, REPORT].contains(&pathname)
-        || ["/invite/", "/gift/", "/theme/", "/oauth2/"].iter().any(|prefix| pathname.starts_with(prefix))
-}
-
 /// These need nobody to be signed in.
 pub fn is_standalone_path(pathname: &str) -> bool {
     const PREFIXES: [&str; 15] = [
@@ -76,6 +70,5 @@ mod tests {
         assert!(is_channel_route("/channels/@me/5") && is_channel_route("/channels/7"));
         assert!(!is_channel_route("/channels/@premium") && !is_channel_route("/you") && is_special_page("/you"));
         assert!(is_standalone_path("/login") && is_standalone_path("/invite/x") && !is_standalone_path("/channels/@me"));
-        assert!(is_auto_redirect_exempt_path("/invite/x") && !is_auto_redirect_exempt_path("/login"));
     }
 }

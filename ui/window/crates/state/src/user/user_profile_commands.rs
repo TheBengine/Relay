@@ -2,7 +2,7 @@
 // From fluxer_app/src/features/user/commands/UserProfileCommands.tsx
 
 use crate::app::endpoints;
-use crate::slots::{UserProfileWindow, CLOSE_USER_PROFILES, USER_PROFILE};
+use crate::slots::{UserProfileWindow, USER_PROFILE};
 use crate::user::profile::Profile;
 use crate::user::profile_utils::warm_profile_badge_images;
 use crate::{initialization, user_profile, users};
@@ -121,10 +121,6 @@ pub fn can_open_user_profile_surface() -> bool {
     host::session::session().token().is_some()
         && host::gateway::connection().connected.get()
         && initialization().can_navigate_to_protected_routes()
-}
-
-pub fn close_user_profile_surfaces() {
-    CLOSE_USER_PROFILES.call(());
 }
 
 pub fn open_user_profile(user_id: Id, guild_id: Option<Id>, auto_focus_note: bool) -> bool {

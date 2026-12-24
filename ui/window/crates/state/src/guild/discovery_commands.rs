@@ -29,44 +29,12 @@ pub struct DiscoveryGuild {
     pub visits_enabled: Option<bool>,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
-#[serde(default)]
-pub struct DiscoveryPreviewGuild {
-    pub id: Id,
-    pub name: Str,
-    pub icon: Option<Str>,
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
-#[serde(default)]
-pub struct DiscoveryPreviewChannel {
-    pub id: Id,
-    pub name: Option<Str>,
-    #[serde(rename = "type")]
-    pub kind: u32,
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
-#[serde(default)]
-pub struct DiscoveryChannelPreview {
-    pub guild: DiscoveryPreviewGuild,
-    pub channel: DiscoveryPreviewChannel,
-}
-
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct DiscoverySearchResponse {
     pub guilds: Vec<DiscoveryGuild>,
     pub total: u32,
     /// By category, when the server counts them.
     pub category_counts: Option<HashMap<u32, u32>>,
-}
-
-#[derive(Clone, Debug, PartialEq, Deserialize)]
-pub struct DiscoveryCategory {
-    pub id: u32,
-    pub name: Str,
-    #[serde(default)]
-    pub listed_in_all: Option<bool>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -105,14 +73,6 @@ pub async fn search_guilds(params: DiscoverySearchParams) -> Result<DiscoverySea
     let Payload { guilds, total, category_counts } = request.send().await?;
     let category_counts = category_counts.map(|counts| counts.iter().map(|entry| (entry.category_type, entry.count)).collect());
     Ok(DiscoverySearchResponse { guilds, total, category_counts })
-}
-
-pub async fn get_categories() -> Result<Vec<DiscoveryCategory>, Error> {
-    http::get(endpoints::DISCOVERY_CATEGORIES).send().await
-}
-
-pub async fn get_channel_preview(guild_id: Id, channel_id: Id) -> Result<DiscoveryChannelPreview, Error> {
-    http::get(endpoints::discovery_channel_preview(guild_id, channel_id)).send().await
 }
 
 pub async fn join_guild(guild_id: Id) -> Result<(), Error> {

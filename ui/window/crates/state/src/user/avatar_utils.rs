@@ -36,7 +36,6 @@ const NEUTRAL_DEFAULT_AVATARS: [&str; 6] = [
 
 const GUILD_BANNER_CSS_WIDTH: f64 = 360.0;
 const GUILD_RAIL_ICON_CSS_SIZE: f64 = 44.0;
-const GUILD_EMBED_SPLASH_CSS_WIDTH: f64 = 360.0;
 const GUILD_SPLASH_FALLBACK_CSS_WIDTH: f64 = 1024.0;
 const BANNER_SIZE_DEFAULT: f64 = 1024.0;
 const AVATAR_SIZE_DEFAULT: f64 = MEDIA_PROXY_AVATAR_SIZE_DEFAULT as f64;
@@ -77,11 +76,6 @@ pub fn get_default_avatar_url_for_index(index: i64) -> Str {
     pick_default_avatar(index, snapshot.is_some_and(|of| of.features.self_hosted && branding_replaces_default_avatars(&of)))
 }
 
-pub fn get_default_avatar_url_for_instance(id: Id, instance: &RuntimeConfigSnapshot) -> Str {
-    let neutral = instance.features.self_hosted && branding_replaces_default_avatars(instance);
-    pick_default_avatar(default_avatar_index(id) as i64, neutral)
-}
-
 pub fn get_default_avatar_url(id: Id) -> Str {
     get_default_avatar_url_for_index(default_avatar_index(id) as i64)
 }
@@ -106,13 +100,6 @@ pub fn get_system_user_branding_avatar_url(user_id: Id) -> Option<Str> {
     }
     let app_public = runtime_config().get_snapshot_or_null()?.app_public.clone();
     app_public.branding.icon_url.clone().or_else(|| app_public.branding.logo_url.clone())
-}
-
-pub fn get_system_user_branding_color(user_id: Id) -> Option<Str> {
-    if user_id != Id(0) || !runtime_config().is_self_hosted() {
-        return None;
-    }
-    runtime_config().get_snapshot_or_null()?.app_public.branding.theme_color.clone()
 }
 
 /// The name to ask for, and whether it shall move.
@@ -153,34 +140,6 @@ pub fn get_user_avatar_url_for_endpoint(id: Id, avatar: Option<&str>, endpoint: 
     let (hash, animated) = parse_media_hash_for_request(avatar, animated);
     let size = snap_within(size.unwrap_or(AVATAR_SIZE_DEFAULT), ICON);
     media_url_of(endpoint, &format!("avatars/{id}"), hash, size, "webp", animated)
-}
-
-pub fn get_user_notification_avatar_url(id: Id, avatar: Option<&str>, size: Option<f64>) -> Str {
-    get_user_notification_avatar_url_for_endpoint(id, avatar, &runtime_config().media_endpoint(), size)
-}
-
-pub fn get_user_notification_avatar_url_for_endpoint(id: Id, avatar: Option<&str>, endpoint: &str, size: Option<f64>) -> Str {
-    let Some(avatar) = there(avatar) else { return get_default_avatar_url(id) };
-    let (hash, _) = parse_media_hash_for_request(avatar, false);
-    let size = snap_within(size.unwrap_or(AVATAR_SIZE_DEFAULT), ICON);
-    media_url_of(endpoint, &format!("avatars/{id}"), hash, size, "png", false)
-}
-
-pub fn get_guild_member_notification_avatar_url(
-    guild_id: Id,
-    user_id: Id,
-    avatar: Option<&str>,
-    member_avatar: Option<&str>,
-    avatar_unset: bool,
-    size: Option<f64>,
-) -> Str {
-    if avatar_unset {
-        return get_user_notification_avatar_url(user_id, None, size);
-    }
-    let Some(member_avatar) = there(member_avatar) else { return get_user_notification_avatar_url(user_id, avatar, size) };
-    let (hash, _) = parse_media_hash_for_request(member_avatar, false);
-    let path = format!("guilds/{guild_id}/users/{user_id}/avatars");
-    media_url_of(&runtime_config().media_endpoint(), &path, hash, snap_within(size.unwrap_or(AVATAR_SIZE_DEFAULT), ICON), "png", false)
 }
 
 pub fn get_user_banner_url(id: Id, banner: Option<&str>, animated: bool, size: Option<f64>) -> Str {
@@ -264,18 +223,8 @@ pub fn get_guild_member_banner_url(
     webp(format!("guilds/{guild_id}/users/{user_id}/banners"), member_banner, size, animated)
 }
 
-pub fn get_guild_embed_splash_url(id: Id, embed_splash: Option<&str>) -> Str {
-    let Some(splash) = there(embed_splash) else { return Str::EMPTY };
-    let size = snap_within(GUILD_EMBED_SPLASH_CSS_WIDTH, WIDE_ASSET);
-    media_url_of(&runtime_config().media_endpoint(), &format!("embed-splashes/{id}"), splash, size, "webp", false)
-}
-
 pub fn get_channel_icon_url(id: Id, icon: Option<&str>, size: Option<f64>, animated: bool) -> Str {
     get_guild_icon_url(id, icon, animated, size)
-}
-
-pub fn get_webhook_avatar_url(id: Id, avatar: Option<&str>, animated: bool) -> Str {
-    get_user_avatar_url(id, avatar, animated, None)
 }
 
 const URL_CACHE_LIMIT: usize = 4096;

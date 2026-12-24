@@ -3,7 +3,7 @@
 
 //! Vanity addresses and discovery are left out: Relay has neither.
 
-use crate::guild::guild_role_order_utils::{create_role_hoist_order_payload, create_role_order_payload};
+use crate::guild::guild_role_order_utils::create_role_order_payload;
 use base::wire::{self, Field, When};
 use base::{Id, Permissions, Str};
 use host::http::{self, Error};
@@ -112,11 +112,6 @@ pub async fn create(name: &str, icon: Option<&str>) -> Result<wire::Guild, Error
     noted(answer, || format!("Created new guild: {name}"), || "Failed to create guild".into())
 }
 
-pub async fn create_from_template(name: &str, icon: Option<&str>, template: &Value) -> Result<wire::Guild, Error> {
-    let answer = http::post("/guilds").json(&json!({"name": name, "icon": icon, "template": template})).send().await;
-    noted(answer, || format!("Created new guild from template: {name}"), || "Failed to create guild from template".into())
-}
-
 macro_rules! payload {
     ($(#[$meta:meta])* pub struct $name:ident { $($key:ident: $ty:ty,)* }) => {
         $(#[$meta])*
@@ -170,34 +165,6 @@ pub async fn toggle_feature(guild_id: Id, feature: &str, enabled: bool) -> Resul
         features.push(feature.to_owned().into());
     }
     update(guild_id, &GuildUpdatePayload { features: Field::Is(features), ..Default::default() }).await.map(Some)
-}
-
-#[derive(Clone, Debug, PartialEq, Serialize)]
-pub struct SelfAssignableRoleInput {
-    pub id: Id,
-    pub description: Str,
-}
-
-#[derive(Clone, Debug, PartialEq, Serialize)]
-pub struct SelfAssignableRoleSectionInput {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub id: Option<Str>,
-    pub content: Str,
-    pub roles: Vec<SelfAssignableRoleInput>,
-    pub max_roles: Option<u32>,
-    pub required_role_ids: Vec<Id>,
-}
-
-pub async fn update_self_assignable_role_sections(
-    guild_id: Id,
-    sections: &[SelfAssignableRoleSectionInput],
-) -> Result<Vec<wire::SelfAssignableRoleSection>, Error> {
-    let answer = http::put(format!("/guilds/{guild_id}/self-assignable-roles")).json(&json!({"sections": sections})).send().await;
-    noted(
-        answer,
-        || format!("Updated self-assignable role sections in guild {guild_id}"),
-        || format!("Failed to update self-assignable role sections in guild {guild_id}"),
-    )
 }
 
 pub async fn move_channel(guild_id: Id, operation: &ChannelMoveOperation) -> Result<(), Error> {
@@ -266,25 +233,6 @@ pub async fn set_role_order(guild_id: Id, ordered_role_ids: &[Id]) -> Result<(),
         answer,
         || format!("Updated role ordering in guild {guild_id}"),
         || format!("Failed to update role ordering in guild {guild_id}"),
-    )
-}
-
-pub async fn set_role_hoist_order(guild_id: Id, ordered_role_ids: &[Id]) -> Result<(), Error> {
-    let body = create_role_hoist_order_payload(guild_id, ordered_role_ids);
-    let answer = http::patch(format!("/guilds/{guild_id}/roles/hoist-positions")).json(&body).retries(5).done().await;
-    noted(
-        answer,
-        || format!("Updated role hoist ordering in guild {guild_id}"),
-        || format!("Failed to update role hoist ordering in guild {guild_id}"),
-    )
-}
-
-pub async fn reset_role_hoist_order(guild_id: Id) -> Result<(), Error> {
-    let answer = http::delete(format!("/guilds/{guild_id}/roles/hoist-positions")).done().await;
-    noted(
-        answer,
-        || format!("Reset role hoist ordering in guild {guild_id}"),
-        || format!("Failed to reset role hoist ordering in guild {guild_id}"),
     )
 }
 

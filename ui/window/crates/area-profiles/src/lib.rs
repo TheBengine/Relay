@@ -19,7 +19,6 @@ pub fn register() {
     relationship::register();
     report_flow::register();
     menus::register();
-    moderation::register();
     popout::register();
     status::register();
 }

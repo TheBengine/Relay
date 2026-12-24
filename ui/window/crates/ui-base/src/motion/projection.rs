@@ -9,7 +9,7 @@ use super::element::{Layout, Motion};
 use super::frame::{self, now};
 use super::presence::Registered;
 use super::solve::{eases_of, Way};
-use super::transition::{Ease, Kind, Parts, Transition};
+use super::transition::{Ease, Parts, Transition};
 use super::visual::Moving;
 use super::Val;
 use std::cell::{Cell, RefCell};
@@ -332,7 +332,7 @@ impl Moving {
     }
 
     fn glide(self: &Rc<Self>, place: Sides, from: [Shift; 2], speeds: Option<[f64; 4]>, options: &Parts) {
-        let is_spring = options.kind == Some(Kind::Spring);
+        let is_spring = options.is_spring;
         if options.duration == Some(0.0) && !is_spring && options.delay == 0.0 {
             return self.arrive();
         }

@@ -81,28 +81,6 @@ impl<T: Clone + PartialEq + 'static> PopoutWindowManager<T> {
         }
     }
 
-    fn is_current(&self, key: &str, generation: u32) -> bool {
-        rx::untracked(|| self.get(key)).is_some_and(|popout| popout.generation == generation)
-    }
-
-    pub fn attach_window(&self, key: &str, generation: u32, window: Option<Window>) {
-        if !self.is_current(key, generation) {
-            return;
-        }
-        let mut windows = self.child_windows.borrow_mut();
-        match window {
-            Some(window) => drop(windows.insert(key.to_owned().into(), window)),
-            None => drop(windows.remove(key)),
-        }
-    }
-
-    pub fn handle_window_closed(&self, key: &str, generation: u32) {
-        if self.is_current(key, generation) {
-            self.child_windows.borrow_mut().remove(key);
-            self.remove(key);
-        }
-    }
-
     pub fn close(&self, key: &str) {
         let window = self.child_windows.borrow_mut().remove(key);
         self.remove(key);
