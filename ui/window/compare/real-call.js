@@ -16,14 +16,14 @@ const SHARED = () => {
 	const note = t => { window.__order.push(Math.round(performance.now()) + ' ' + t); if (window.__order.length > 60) window.__order.shift(); };
 	const through = data => {
 		if (typeof data !== 'string') return data;
-		if (data.length < 5000) { // Relay forgets its buffers when a picture ends
+		if (data.length < 5000 && !data.includes('"type":"frame"')) { // Relay forgets its buffers when a picture ends
 			if (data.includes('"camera":') || data.includes('"stream"')) { const v = JSON.parse(data).value?.value; if (v?.type === 'stream') note(`${v.stream.slice(-9)} active ${v.active}`); if (v?.type === 'state') note(`state camera ${v.camera} sharing ${v.sharing}`); }
 			if (data.includes('"stream"') && data.includes('"active":false')) { const v = JSON.parse(data).value?.value; if (v?.type === 'stream') for (const k of [...slots.keys()]) if (k.startsWith(v.stream)) slots.delete(k); }
 			return data;
 		}
 		if (!data.includes('"data"')) return data;
 		const m = JSON.parse(data), v = m.value?.value; if (v?.type !== 'frame' || !v.data) return data;
-		const text = atob(v.data), key = v.stream + v.slot; delete v.data; window.__frames[v.stream] = (window.__frames[v.stream] || 0) + 1;
+		const text = atob(v.data), key = v.stream + v.slot; delete v.data; window.__frames[v.stream] = (window.__frames[v.stream] || 0) + 1; const size = `${v.width}x${v.height}`; if ((window.__sizes ||= {})[v.stream] !== size) { window.__sizes[v.stream] = size; note(`${v.stream.slice(-9)} pictures ${size}`); }
 		let b = slots.get(key); const fresh = !b || b.byteLength < text.length; if (fresh) slots.set(key, b = new ArrayBuffer(text.length));
 		const bytes = new Uint8Array(b); for (let i = 0; i < text.length; i++) bytes[i] = text.charCodeAt(i);
 		if (fresh) { note(`${key.slice(-10)} buffer ${v.width}x${v.height}`); const e = new Event('sharedbufferreceived'); e.additionalData = {stream: v.stream, slot: v.slot}; e.getBuffer = () => b; all.dispatchEvent(e); }
@@ -73,7 +73,7 @@ const RINGS = () => { window.__rings = {}; let n = 0; clearInterval(window.__rin
 		const say = n => { const f = r[n]; return `${n}: hears ${f.hears?.who} ${f.hears?.db}dB ${f.hears?.like}${f.hearsOnSecond ? ' second:' + f.hearsOnSecond.who : ''}; rings ${JSON.stringify(f.rings)}; ${(f.tiles ?? []).map(t => `[${t.who} ${t.source}${t.muted === 'true' ? ' muted' : ''}${t.film ? ` ${t.film.size} ${t.film.colour}${t.film.moves ? '' : ' STILL'}` : ''}${/screen/.test(t.source) ? ' «' + t.words + '»' : ''}]`).join('')}${f.loose?.length ? ' loose ' + JSON.stringify(f.loose) : ''} ${f.told?.length ? 'told ' + JSON.stringify(f.told) : ''}`; };
 		console.log(`# ${name}${r.failed ? ' FAILED ' + r.failed : ''}\n  ${say('alex')}\n  ${say('mira')}${Object.values(r.problems).flat().length ? '\n  problems ' + JSON.stringify(r.problems) : ''}`); fs.writeFileSync(OUT + '/facts.json', JSON.stringify(results, null, 1));
 	};
-	const steps = require('./steps-real-call.js')({p, m, both, bar, press, tile, leave, share, watch, device, sound, results, x, PORT, wait, S, h});
+	const steps = require('./steps-real-call.js')({LOOK, p, m, both, bar, press, tile, leave, share, watch, device, sound, results, x, PORT, wait, S, h});
 	for (const [name, act, seconds] of steps) await step(name, act, seconds);
 	sound.stop(); process.exit();
 })().catch(e => { console.log(e); process.exit(1); });

@@ -203,10 +203,11 @@ Repaired after it:
 
 Differs, a fault of the present window: **changing the camera in the call leaves your own tile at "Camera loading"** until the camera is turned off and on (four of four runs; the other
 person sees the new camera). `refreshCameraCaptureNow` (`VoiceEngineV2AppMediaExecutionAdapter.tsx`) takes the own publication out of the LiveKit participant, but `RelayVoiceEngine.syncOwn`
-still has it in `own` and does not put it back. Read in the code, the repair not tried. This window shows the new camera at once.
+still has it in `own` and does not put it back. Repaired in PR 120. This window shows the new camera at once.
 
-Seen once in this window, out of five changes, and not explained: after the other person changed the camera, the picture that arrived was 8x8 and black for at least
-the five seconds that were looked at. The size comes with the pictures from Relay's core.
+Changing the camera many times (`REAL_TIMES=15`, step `many-cameras`): the other person has the new camera after 15 of 15 changes with either window on both sides. For about 0.2 s in between
+the picture is black in both windows, because Relay's core hands over the 8x8 black picture that WebRTC sends when the old camera stops. Earlier runs stayed black: the rig's
+script passed such a small picture on without its shared buffer, so the page never gave the buffer back and Relay had none left. That was the rig's fault, not Relay's or the window's.
 
 Not tried: real microphones, cameras, screens and graphics cards; shared memory of WebView2 (the script puts the pictures into such buffers itself); the sound of a shared
 application; echo and noise; two homes with a slow connection; more than two people; closing the window for good instead of reloading it. From the

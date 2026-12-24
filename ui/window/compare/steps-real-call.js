@@ -1,6 +1,6 @@
 // The steps of real-call.js, in the order they are run: [name, what is done, seconds listened].
 const {execSync} = require('child_process');
-module.exports = ({p, m, both, bar, press, tile, leave, share, watch, device, sound, results, x, PORT, wait, S, h}) => {
+module.exports = ({LOOK, p, m, both, bar, press, tile, leave, share, watch, device, sound, results, x, PORT, wait, S, h}) => {
 	const {flx, clean, home, guild, item, right, pick, openDm, settings} = h, join = q => S['voice/alone'](q);
 	const user = (q, n) => q.locator('[data-flx^="app.user-area"]:visible').and(q.getByRole('button', {name: n})).first();
 	const net = on => execSync(`iptables -${on ? 'D' : 'I'} INPUT -i lo -m connmark --mark 7 -j DROP`); // both ways: everything here arrives over lo
@@ -18,6 +18,17 @@ module.exports = ({p, m, both, bar, press, tile, leave, share, watch, device, so
 		['camera-both', async () => { await press(m, 'Turn on camera'); await wait(p, 4000); }],
 		['camera-changed', async () => { await device(p, 'Camera settings', 'Side camera'); await wait(p, 3000); }],
 		['camera-order', async () => { await wait(p, 6000); await both(async (q, n) => console.log('  order', n, JSON.stringify(await q.evaluate(() => [window.__order, window.__frames, [...document.querySelectorAll('video')].map(v => [v.videoWidth, v.readyState, v.paused, v.srcObject?.getVideoTracks().map(t => t.readyState + (t.enabled ? '' : ' off') + (t.muted ? ' muted' : '')).join()].join(' '))])))); }],
+		// Only when named with --only: the other person's picture after many changes (REAL_TIMES).
+		['many-cameras', async () => {
+			if (!process.env.REAL_TIMES) return; if (await bar(p, 'Turn on camera').count()) await press(p, 'Turn on camera'); await wait(p, 3000);
+			let bad = 0; const seen = async () => { const f = (await m.evaluate(LOOK)).tiles.find(t => t.who === 'Alex')?.film; return f ? `${f.size} ${f.colour}${f.moves ? '' : ' STILL'}` : 'none'; };
+			for (let i = 1; i <= +process.env.REAL_TIMES; i++) {
+				await m.evaluate(() => { window.__order = []; }); await device(p, 'Camera settings', i % 2 ? 'Side camera' : 'Front camera').catch(e => console.log('  not changed', String(e.message).slice(0, 80)));
+				const at = []; for (const t of [2000, 2000]) { await wait(p, t); at.push(await seen()); }
+				if (!/^640x360/.test(at[1]) || / STILL/.test(at[1])) { bad++; await wait(p, 4000); at.push('8 s: ' + await seen()); const more = () => [window.__order.slice(-12), window.__frames, [...document.querySelectorAll('video')].map(v => [v.videoWidth, v.readyState, v.srcObject?.getVideoTracks().map(t => t.readyState + (t.muted ? ' muted' : '')).join()].join(' '))]; console.log('  BAD', i, JSON.stringify(at), '\n   m', JSON.stringify(await m.evaluate(more)), '\n   p', JSON.stringify(await p.evaluate(more))); } else console.log('  ok', i, at[1]);
+			}
+			console.log('  sizes', JSON.stringify((await m.evaluate(() => window.__order)).filter(t => /pictures|active/.test(t)))); console.log('  bad', bad, 'of', process.env.REAL_TIMES);
+		}, 1],
 		['camera-off', async () => { await press(p, 'Turn off camera'); await press(m, 'Turn off camera'); await wait(p, 1500); }],
 		['share-picker', async () => { await press(p, 'Share your screen'); await wait(p, 1500); }, 1],
 		['share-started', () => share(p, 'Screens', 'Display 1')],
