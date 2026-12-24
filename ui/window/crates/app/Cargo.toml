@@ -23,7 +23,6 @@ area-profiles.workspace = true
 area-relay.workspace = true
 area-search.workspace = true
 area-settings.workspace = true
-area-sharing.workspace = true
 base.workspace = true
 css.workspace = true
 host.workspace = true

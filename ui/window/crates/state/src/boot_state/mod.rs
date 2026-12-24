@@ -4,7 +4,7 @@
 //! The last visit, kept so that the next start shows it before the server has answered.
 //!
 //! Left out: putting it back in slices, older messages put off, and the kept colours of code and readings of texts.
-//! Here all of it is put back at once; `docs/STATUS.md` says how long that takes.
+//! Here all of it is put back at once; `docs/CHOICES.md` says how long that takes.
 
 mod restore;
 mod reveal;

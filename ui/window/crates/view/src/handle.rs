@@ -17,6 +17,8 @@ const REST: usize = 8192;
 struct Slot {
     age: u32,
     value: Option<Rc<dyn Any>>,
+    #[cfg(debug_assertions)]
+    owners: Option<Vec<String>>,
 }
 
 #[derive(Default)]
@@ -56,8 +58,12 @@ impl<T: 'static> Handle<T> {
     pub fn value(self) -> Rc<T> {
         match find(self.index, self.age) {
             Some(value) => value.downcast().expect("a handle keeps its type"),
-            None => gone(std::any::type_name::<T>()),
+            None => gone(std::any::type_name::<T>(), self.index),
         }
+    }
+    /// `None` when the component was gone for so long that its place went to somebody else.
+    pub fn if_there(self) -> Option<Rc<T>> {
+        find(self.index, self.age)?.downcast().ok()
     }
 }
 
@@ -73,7 +79,12 @@ fn keep(value: Rc<dyn Any>) -> (u32, u32) {
             slot.age += 1;
             (index, slot.age, slot.value.replace(value))
         } else {
-            arena.slots.push(Slot { age: 0, value: Some(value) });
+            arena.slots.push(Slot {
+                age: 0,
+                value: Some(value),
+                #[cfg(debug_assertions)]
+                owners: None,
+            });
             (arena.slots.len() as u32 - 1, 0, None)
         }
     });
@@ -92,8 +103,25 @@ fn find(index: u32, age: u32) -> Option<Rc<dyn Any>> {
 
 #[cold]
 #[inline(never)]
-fn gone(what: &str) -> ! {
-    panic!("a {what} was used long after its component was gone")
+fn gone(what: &str, index: u32) -> ! {
+    #[cfg(debug_assertions)]
+    if let Some(owners) = ARENA.with(|arena| arena.borrow().slots[index as usize].owners.clone()) {
+        panic!("a {what} was read long after its component was gone; the place had {owners:?}, the newest last");
+    }
+    panic!("a {what} was read long after its component was gone (place {index})")
+}
+
+/// Says in a debug build where the hook stands that a place belongs to; the last few are kept.
+#[cfg(debug_assertions)]
+pub(crate) fn note_owner(id: u64, at: &'static std::panic::Location<'static>) {
+    ARENA.with(|arena| {
+        let owners = &mut arena.borrow_mut().slots[id as u32 as usize].owners;
+        let owners = owners.get_or_insert_default();
+        if owners.len() == 4 {
+            owners.remove(0);
+        }
+        owners.push(format!("{}:{} (age {})", at.file(), at.line(), id >> 32));
+    });
 }
 
 impl<T> Handle<T> {
@@ -109,4 +137,37 @@ impl<T> Handle<T> {
 /// The owner is gone; the place rests before someone else gets it.
 pub(crate) fn release(id: u64) {
     ARENA.with(|arena| arena.borrow_mut().free.push_back(id as u32));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::hooks::{Ref, State};
+
+    /// Makes new ones until one gets the place of `old`, which is gone.
+    fn successor<T>(old: u64, make: impl Fn() -> T, id: impl Fn(&T) -> u64) -> T {
+        release(old);
+        loop {
+            let new = make();
+            if id(&new) as u32 == old as u32 {
+                return new;
+            }
+            release(id(&new));
+        }
+    }
+
+    #[test]
+    fn a_late_answer_for_a_component_long_gone_does_nothing() {
+        let state = State::new(1);
+        let new_state = successor(state.id(), || State::new(5), State::id);
+        state.set(2);
+        state.set_always(2);
+        state.update(|value| *value = 2);
+        assert_eq!(new_state.get(), 5);
+
+        let place = Ref::new(1);
+        let new_place = successor(place.id(), || Ref::new(5), Ref::id);
+        place.set(2);
+        assert_eq!(new_place.get(), 5);
+    }
 }

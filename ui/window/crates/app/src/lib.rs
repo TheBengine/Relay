@@ -50,7 +50,6 @@ fn start() {
     area_preferences::register();
     area_community::register();
     area_calls::register();
-    area_sharing::register();
     area_relay::register();
     let root = dom::document().get_element_by_id("root").expect("in index.html");
     view::spawn(area_frame::boot(root));

@@ -30,7 +30,6 @@ dependencies = [
  "area-relay",
  "area-search",
  "area-settings",
- "area-sharing",
  "base",
  "css",
  "host",
@@ -394,27 +393,6 @@ dependencies = [
  "router",
  "rx",
  "serde_json",
- "shared",
- "state",
- "ui",
- "ui-base",
- "view",
- "wasm-bindgen",
- "web-sys",
-]
-
-[[package]]
-name = "area-sharing"
-version = "0.0.0"
-dependencies = [
- "base",
- "css",
- "host",
- "icons",
- "js-sys",
- "markdown",
- "router",
- "rx",
  "shared",
  "state",
  "ui",

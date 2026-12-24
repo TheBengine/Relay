@@ -70,7 +70,7 @@ pub fn SearchableListPopout(
 ) -> Node {
     let input = use_ref(|| None::<HtmlInputElement>);
     let option_nodes = use_ref(HashMap::<Str, HtmlElement>::new);
-    let search_query = use_state(|| default_search_query);
+    let search_query = use_state(with!((default_search_query) move || default_search_query));
     let active_index = use_state(|| None::<usize>);
     let hovered_option = use_state(|| None::<Str>);
     let list_id = use_id();
@@ -99,8 +99,11 @@ pub fn SearchableListPopout(
     use_effect((), move || {
         Frame::next(move |_| {
             if let Some(input) = input.get() {
-                // Opens empty: selecting could only make the next key replace what was typed meanwhile.
                 let _ = input.focus();
+                // Only what it was opened with: the next key must not replace what was typed meanwhile.
+                if input.value() == &*default_search_query {
+                    input.select();
+                }
             }
         })
     });

@@ -5,7 +5,7 @@
 //! who draws `get_messages(channel)` also reads `version()`, as in the source.
 //!
 //! Messages of the last visit are put in all at once: none are held back, no older ones put off. They stay on the
-//! screen until the server's own page takes their place (`docs/STATUS.md`).
+//! screen until the server's own page takes their place (`docs/CHOICES.md`).
 
 mod changes;
 mod commands;
