@@ -398,7 +398,7 @@ went on after Notifications was left. What differs and stays:
 
 Lost letters when typing fast (`compare/first-letter.js`): the quick switcher selected its whole field again a frame and 10 ms after opening, so the
 next key replaced what was typed meanwhile ("nacks", "ks" for "snacks"). The present window does the same. Ours now selects only what it opened with;
-two lists with a search field had the same fault. The search field of messages lost none in about 500 tries.
+two lists with a search field had the same fault. Editing a message takes the focus at once, not a frame later (1 of 594 lost its first letter to the channel's field). The search field of messages lost none in about 500 tries.
 
 ## people/ and settings/ beside the present window
 
