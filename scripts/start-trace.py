@@ -25,14 +25,37 @@ def start(folder, name):
     if not trace:
         print("no trace", [p.read_text(errors="replace")[-1500:] for p in profile.rglob("relay.log")])
         sys.exit(1)
-    for line in trace.read_text(encoding="utf-8").splitlines()[:110]:
-        at, what = line.split(" ", 1)
-        print(f"{int(at) - began:7.0f}  {what[:110]}")
-    time.sleep(2)
+    at = {}
+    for line in trace.read_text(encoding="utf-8").splitlines():
+        when, what = line.split(" ", 1)
+        at.setdefault("opened" if what.startswith("open webview took") else what, int(when) - began)
+    print({k: round(v) for k, v in at.items() if k in ("opened", "asked /", "page script begins")}, flush=True)
+    time.sleep(1)
+    return at["asked /"] - at["opened"]
 
 
+import winreg
+WHERE = r"SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments"
+out = pathlib.Path(sys.argv[3]).resolve()
+VARIANTS = {
+    "as it is": "",
+    "no SmartScreen": "--disable-features=msSmartScreenProtection",
+    "no proxy": "--no-proxy-server",
+    "no background network": "--disable-background-networking --disable-component-update --disable-sync --disable-domain-reliability",
+    "no default apps": "--no-first-run --disable-default-apps --disable-extensions",
+    "all": "--disable-features=msSmartScreenProtection --no-proxy-server --disable-background-networking --disable-component-update --disable-sync --no-first-run --disable-default-apps --disable-extensions",
+}
+found = {}
 for number in range(times):
-    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
-        start(folder, f"first start {number + 1}")
-        if number < 2:
-            start(folder, f"second start {number + 1}")
+    for name, arguments in VARIANTS.items():
+        with winreg.CreateKeyEx(winreg.HKEY_LOCAL_MACHINE, WHERE, 0, winreg.KEY_ALL_ACCESS) as key:
+            winreg.SetValueEx(key, "relay.exe", 0, winreg.REG_SZ, "--lang=en-GB " + arguments)
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+            found.setdefault(name, []).append(start(folder, f"{name} {number}"))
+with winreg.CreateKeyEx(winreg.HKEY_LOCAL_MACHINE, WHERE, 0, winreg.KEY_ALL_ACCESS) as key:
+    winreg.SetValueEx(key, "relay.exe", 0, winreg.REG_SZ, f"--lang=en-GB --log-net-log={out}\\net.json --trace-startup=*,disabled-by-default-network --trace-startup-file={out}\\trace.json --trace-startup-duration=5 --trace-startup-format=json")
+with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+    start(folder, "with a trace")
+print("SUMMARY opened to asked, ms")
+for name, values in found.items():
+    print(f"SUMMARY {name}: middle {statistics.median(values):.0f} of {[round(v) for v in values]}")
