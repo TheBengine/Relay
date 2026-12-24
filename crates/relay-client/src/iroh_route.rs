@@ -348,7 +348,7 @@ fn launch() -> Result<Helper, String> {
         .stderr(Stdio::null());
     // Tests run the helper without relays; the helper honours this in debug builds only.
     if cfg!(test) || DEVELOPER {
-        command.env("RELAY_IROH_NETWORK", "loopback");
+        command.env("RELAY_IROH_NETWORK", std::env::var("RELAY_IROH_NETWORK").unwrap_or_else(|_| "loopback".into()));
     }
     #[cfg(windows)]
     {
@@ -1467,6 +1467,58 @@ mod tests {
         lease.renew_voice_gateway().unwrap();assert_eq!(lease.voice_gateway_address().unwrap(),gateway_upstream);ping(92);
         drop(worker);drop(lease);ping(93);
         assert!(routes().lock().unwrap().get(&saved.endpoint_id)==Some(&ordinary));assert_eq!(saved_for(&saved.address()),Some(saved));
+    }
+
+    /// Needs the helper and its example `stuck_friend`, both debug builds, in
+    /// `RELAY_IROH_HELPER` and `RELAY_STUCK_FRIEND`. Run it alone: it sets the
+    /// environment of the whole process.
+    #[test]
+    #[ignore = "needs the relay-iroh helper and its example stuck_friend"]
+    fn a_hosting_app_takes_a_turn_sign_in_for_a_stuck_friend() {
+        use std::io::Write;
+        struct Stop(Child);
+        impl Drop for Stop {
+            fn drop(&mut self) {
+                shutdown();
+                let _ = self.0.kill();
+                let _ = self.0.wait();
+            }
+        }
+        const SERVER_ID: &str = "4be44aef-8c98-4db6-a9d5-81c2eb311330";
+        let mut friend = Stop(
+            Command::new(std::env::var_os("RELAY_STUCK_FRIEND").expect("RELAY_STUCK_FRIEND"))
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .spawn()
+                .unwrap(),
+        );
+        let mut said = BufReader::new(friend.0.stdout.take().unwrap()).lines();
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join("turn.json");
+        std::env::set_var("RELAY_IROH_NETWORK", said.next().unwrap().unwrap().trim_end_matches('/'));
+        std::env::set_var("RELAY_TURN_FILE", &file);
+        // Only its first question is looked at.
+        let turn = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+        turn.set_read_timeout(Some(Duration::from_secs(30))).unwrap();
+        let sign_in = relay_protocol::TurnServer {
+            address: turn.local_addr().unwrap().to_string(),
+            username: "u".into(),
+            password: "p".into(),
+            valid_secs: 60,
+            most_bytes: 1_000_000,
+        };
+        let (peer_port, _) = community(SERVER_ID);
+        let saved = host(peer_port, "an-ingress-capability-for-the-peer-listener-0123456789", SERVER_ID).expect("the host starts");
+        std::fs::write(&file, serde_json::to_vec(&sign_in).unwrap()).unwrap();
+        std::thread::sleep(Duration::from_secs(8));
+        assert!(file.exists(), "nothing is asked for while nobody is stuck");
+
+        writeln!(friend.0.stdin.as_mut().unwrap(), "{} {}", saved.endpoint_id, saved.token).unwrap();
+        assert_eq!(said.next().unwrap().unwrap(), "connected");
+        let mut packet = [0; 100];
+        let (size, _) = turn.recv_from(&mut packet).expect("the helper asks the TURN server");
+        assert!(size >= 20 && packet[..2] == [0, 3], "it asks for an address");
+        assert!(!file.exists(), "one sign-in is used once");
     }
 
     /// Needs the helper: `RELAY_IROH_HELPER=<path to relay-iroh.exe, a debug build>`.
