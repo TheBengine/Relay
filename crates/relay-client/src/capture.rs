@@ -126,7 +126,7 @@ fn late_sleeps_do_not_lower_the_rate() {
     let start = Instant::now();
     for fps in [15, 24, 30, 60] {
         let interval = Duration::from_secs(1) / fps;
-        let (mut now, mut pictures) = (start, 0);
+        let (mut now, mut pictures) = (start, 0_u32);
         let mut pace = Pace::new(now);
         while now < start + Duration::from_secs(10) {
             pictures += 1;
