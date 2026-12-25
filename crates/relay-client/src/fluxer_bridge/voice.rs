@@ -106,7 +106,11 @@ impl Engine {
         let mut options: crate::capture::CaptureOptions = media::prefs_get(key).unwrap_or_default();
         if !camera {
             // The picker's choices are remembered like the egui share options.
-            options.application_audio = request.application_audio;
+            // A whole screen has no sound of its own: that says nothing about
+            // the next window.
+            if source.kind == crate::capture::SourceKind::Window {
+                options.application_audio = request.application_audio;
+            }
             if options.codec != crate::capture::VideoCodecPreference::Hardware {
                 options.layered_screen = request.layered;
             }

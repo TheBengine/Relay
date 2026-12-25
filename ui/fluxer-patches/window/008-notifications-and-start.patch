@@ -1,0 +1,90 @@
+diff --git a/fluxer_app/src/features/ui/state/Notification.ts b/fluxer_app/src/features/ui/state/Notification.ts
+--- a/fluxer_app/src/features/ui/state/Notification.ts
++++ b/fluxer_app/src/features/ui/state/Notification.ts
+@@ -116,7 +116,9 @@
+ };
+ 
+ class NotificationState {
+-	browserNotificationsEnabled = false;
++	// relay-patch: on until switched off, as nothing has to be allowed first. It is kept under a
++	// name of its own: under Fluxer's, every profile has kept "off", which nobody had chosen.
++	relayNotificationsEnabled = true;
+ 	unreadMessageBadgeEnabled = true;
+ 	ttsNotificationMode: TTSNotificationMode = TTSNotificationMode.NEVER;
+ 	focused = isDocumentFocused();
+@@ -125,6 +127,14 @@
+ 	private accountReactionDisposer: (() => void) | null = null;
+ 	private i18n: I18n | null = null;
+ 
++	get browserNotificationsEnabled(): boolean {
++		return this.relayNotificationsEnabled;
++	}
++
++	set browserNotificationsEnabled(enabled: boolean) {
++		this.relayNotificationsEnabled = enabled;
++	}
++
+ 	constructor() {
+ 		makeAutoObservable(
+ 			this,
+@@ -170,7 +180,7 @@
+ 		if (this.isPersisting) return;
+ 		this.isPersisting = true;
+ 		await makePersistent(this, 'Notification', [
+-			'browserNotificationsEnabled',
++			'relayNotificationsEnabled', // relay-patch
+ 			'unreadMessageBadgeEnabled',
+ 			'ttsNotificationMode',
+ 		]);
+diff --git a/fluxer_app/src/features/notification/utils/NotificationUtils.ts b/fluxer_app/src/features/notification/utils/NotificationUtils.ts
+--- a/fluxer_app/src/features/notification/utils/NotificationUtils.ts
++++ b/fluxer_app/src/features/notification/utils/NotificationUtils.ts
+@@ -34,6 +34,15 @@
+ 	message: 'Huzzah! Browser notifications are enabled',
+ 	comment: 'Label in the notification utils helper.',
+ });
++// relay-patch: nothing was granted by a browser.
++const RELAY_NOTIFICATIONS_ON_DESCRIPTOR = msg({
++	message: 'Notifications are on',
++	comment: 'Title of the first notification after they are switched on.',
++});
++const RELAY_THIS_IS_HOW_DESCRIPTOR = msg({
++	message: 'This is how Relay tells you about new messages.',
++	comment: 'Body of the first notification after they are switched on.',
++});
+ const ACCESS_GRANTED_DESCRIPTOR = msg({
+ 	message: 'Access granted',
+ 	comment: 'Short label in the notification utils helper. Keep it concise.',
+@@ -197,7 +206,9 @@
+ 	const icon = getCurrentUserAvatar() ?? '';
+ 	const isPwa = !isDesktop() && isInstalledPwa();
+ 	let body: MessageDescriptor;
+-	if (isDesktop()) {
++	if (RelayNotifications.available) {
++		body = RELAY_THIS_IS_HOW_DESCRIPTOR; // relay-patch
++	} else if (isDesktop()) {
+ 		body = HUZZAH_DESKTOP_NOTIFICATIONS_ARE_ENABLED_DESCRIPTOR;
+ 	} else if (isPwa) {
+ 		body = HUZZAH_NOTIFICATIONS_ARE_ENABLED_DESCRIPTOR;
+@@ -205,7 +216,7 @@
+ 		body = HUZZAH_BROWSER_NOTIFICATIONS_ARE_ENABLED_DESCRIPTOR;
+ 	}
+ 	void showNotification({
+-		title: i18n._(ACCESS_GRANTED_DESCRIPTOR),
++		title: i18n._(RelayNotifications.available ? RELAY_NOTIFICATIONS_ON_DESCRIPTOR : ACCESS_GRANTED_DESCRIPTOR), // relay-patch
+ 		body: i18n._(body),
+ 		icon,
+ 		playSound: false,
+diff --git a/fluxer_app/src/features/app/components/layout/AuthShell.tsx b/fluxer_app/src/features/app/components/layout/AuthShell.tsx
+--- a/fluxer_app/src/features/app/components/layout/AuthShell.tsx
++++ b/fluxer_app/src/features/app/components/layout/AuthShell.tsx
+@@ -25,7 +25,8 @@
+ 		return null;
+ 	}
+ 	if (!isDesktop()) {
+-		return resolveAuthBrand(snapshot, {isDocumentInstance: true, documentHost: window.location.host});
++		// relay-patch: the page's own address is one inside this PC, so it is not shown.
++		return resolveAuthBrand(snapshot, {isDocumentInstance: true, documentHost: null});
+ 	}
+ 	return resolveAuthBrand(snapshot, {
+ 		isDocumentInstance: runtimeConfigSnapshotsAreSameInstance(snapshot, RuntimeConfig.getSnapshotOrNull()),

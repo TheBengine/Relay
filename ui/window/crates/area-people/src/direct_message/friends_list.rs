@@ -38,16 +38,16 @@ fn rows(ids: Vec<Id>, kind: u32) -> Vec<Node> {
 }
 
 #[component]
-pub fn FriendsList(show_online_only: bool, search_query: Str) -> Node {
+pub fn FriendsList(show_online_only: bool, search_query: Str, on_add: Callback) -> Node {
     let query = search_query.trim().to_lowercase();
     let friends = ids_of(relationship_types::FRIEND);
     if friends.is_empty() {
-        return jsx! { <EmptyStateView title={tr!("This friends list needs more power")} subtitle={tr!("Where we're going, we need more friends.")} /> };
+        return jsx! { <EmptyStateView title={tr!("No friends yet")} subtitle={tr!("Add a friend by their username to write to each other and call.")} onAdd={on_add} /> };
     }
     let tab: Vec<Id> = friends.into_iter().filter(|id| !show_online_only || !is_offline_status(&presence().get_status(*id))).collect();
     if show_online_only && tab.is_empty() && query.is_empty() {
         return jsx! {
-            <EmptyStateView title={tr!("Your friends are stuck in another timeline")} subtitle={tr!("When they come online, they'll appear right here.")} />
+            <EmptyStateView title={tr!("None of your friends are online")} subtitle={tr!("When they come online, they'll appear right here.")} />
         };
     }
     let visible = found(tab, &query);

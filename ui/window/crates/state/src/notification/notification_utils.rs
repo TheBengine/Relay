@@ -47,8 +47,8 @@ pub fn request_permission() {
     notification().set_browser_notifications_enabled(true);
     play_notification_sound_if_enabled();
     show_notification(ShownNotification {
-        title: tr!("Access granted"),
-        body: tr!("Huzzah! Browser notifications are enabled"),
+        title: tr!("Notifications are on"),
+        body: tr!("This is how Relay tells you about new messages."),
         ..Default::default()
     });
 }

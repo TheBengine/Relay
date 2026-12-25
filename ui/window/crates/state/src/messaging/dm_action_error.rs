@@ -25,7 +25,7 @@ fn resolve_dm_action_error_content(code: Option<&str>, api_message: Option<Str>)
             let (title, message) = cannot_message();
             (title, said(message))
         }
-        api_error_codes::UNKNOWN_USER => (tr!("User not found"), tr!("This user no longer exists. Refresh and try again.")),
+        api_error_codes::UNKNOWN_USER => (tr!("User not found"), tr!("This user no longer exists.")),
         api_error_codes::RATE_LIMITED => (tr!("You're going too fast"), tr!("Please wait a moment and try again.")),
         api_error_codes::UNCLAIMED_ACCOUNT_CANNOT_SEND_DIRECT_MESSAGES => {
             (tr!("Claim your account"), tr!("You need to claim your account before you can start a direct message."))

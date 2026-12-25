@@ -39,7 +39,7 @@ pub fn show_accept_friend_request_error_modal(error: &Error) {
     }
     let message = match error.code.as_deref() {
         Some(codes::UNKNOWN_USER | codes::FRIEND_REQUEST_BLOCKED) => {
-            tr!("That friend request is no longer available. Refresh and try again.")
+            tr!("That friend request is no longer available.")
         }
         Some(codes::UNCLAIMED_ACCOUNT_CANNOT_ACCEPT_FRIEND_REQUESTS) => tr!("Finish signing up to accept friend requests."),
         Some(codes::MAX_FRIENDS) => tr!("Your friends list is full, or theirs is. Remove someone and try again."),

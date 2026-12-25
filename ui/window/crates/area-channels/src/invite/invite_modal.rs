@@ -197,6 +197,7 @@ fn InviteModalContent(channel: Rc<Channel>, guild: Rc<Guild>) -> Node {
     // An invitation is for one person, so groups are not offered.
     let is_outside = |item: &RecipientItem| item.kind != RecipientKind::GroupDm && guild_members().get_member(guild_id, item.user.id).is_none();
     let recipients: Vec<_> = all.into_iter().filter(is_outside).collect();
+    let nobody_listed = recipients.is_empty();
     let is_editing = editing.get();
     let hides_links = streamer_mode().should_hide_invite_links();
     let title = if is_editing { tr!("Invite link settings") } else { tr!("Invite friends to {guildName}", guildName = guild.name.clone()) };
@@ -242,7 +243,8 @@ fn InviteModalContent(channel: Rc<Channel>, guild: Rc<Guild>) -> Node {
         let label = if hides_links {
             jsx! { <>{tr!("Invite link is hidden while sharing:")}</> }
         } else {
-            jsx! { <Trans>"Or send an invite link to a friend:"</Trans> }
+            // "Or" only below friends to choose from.
+            jsx! { <>{if nobody_listed { tr!("Send this link to a friend:") } else { tr!("Or send an invite link to a friend:") }}</> }
         };
         let select = move |event: MouseEvent| {
             if let Some(input) = event.current_target().dyn_ref::<web::HtmlInputElement>().filter(|_| !hides_links) {

@@ -39,9 +39,13 @@ pub fn Block(block: FlowBlock) -> Node {
                     </div>
                 }
             });
+            // Nobody reads an invitation of several hundred letters: one line of it shows what it is,
+            // and whoever marks that line still copies the whole.
+            let long = text.len() > 120 && !text.contains(char::is_whitespace);
+            let line = long.then(|| style! { "white-space" => "nowrap", "overflow" => "hidden", "text-overflow" => "ellipsis" });
             jsx! {
                 <div className={styles::card}>
-                    <div className={styles::mono}>{text}</div>
+                    <div className={styles::mono} style={line}>{text}</div>
                     {copy}
                 </div>
             }
