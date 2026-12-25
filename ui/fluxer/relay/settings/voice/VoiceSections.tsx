@@ -342,7 +342,7 @@ export const InputModeSection = observer(({snapshot, catalog}: SectionProps) => 
 export const ProcessingSection = observer(({snapshot, catalog}: SectionProps) => {
 	const draft = snapshot.draft;
 	const noise = snapshot.choices.noise;
-	const simple = noise === 'enhanced' || noise === 'none' ? noise : null;
+	const simple = catalog.noise.simple.some((o) => o.value === noise) ? noise : null;
 	const model = catalog.noise.models.find((m) => m.value === noise);
 	const removed = draft.removed_noise_model
 		? catalog.noise.models.find((m) => m.value === draft.removed_noise_model)?.label ?? draft.removed_noise_model

@@ -15,6 +15,30 @@ with this document. The user's listening test decides.
 - **FastEnhancer Students score best**, but add delay: `mix90` 3 to 8 ms,
   `small` 3 to 11 ms.
 
+## The choice, and what Relay does with it
+
+After a blind listening test on 2026-12-25 the user chose `mix90` as
+**Quality** and `small` as **Balanced**. Today's **Enhanced** stays the
+default and the lightest; nobody's saved choice changes. The code is
+`crates/relay-client/src/fastenhancer.rs`, the models are in
+`vendor/models/fastenhancer`.
+
+Measured in Relay's own microphone chain (tract, one thread of a 4-core cloud
+machine, 14 noise rows; other work was running at the same time):
+
+| choice | delay after the 10 ms block | more than Enhanced | CPU, ms per 10 ms: mean / p99 |
+| --- | ---: | ---: | ---: |
+| Enhanced | 10 ms | | |
+| Balanced | 20.7 ms | 11 ms | 1.5 / 1.8 |
+| Quality | 18 ms | 8 ms | 4.9 / 6.8 |
+
+tract takes about twice as long as ONNX Runtime did in the table below; its
+output is the same (RMS difference under 1e-7). Not measured on a gaming PC.
+On a PC where the model takes more than 70 % of the time for half a second,
+Relay goes from Quality to Balanced, then to RNNoise, until it is restarted.
+
+Enhanced remains the better choice against mouse clicks and a steady fan.
+
 ## Figures
 
 Mean of seven rows (café, bar, keyboard recordings; bench fan 10 dB, music
@@ -66,7 +90,10 @@ Enhanced still wins on mouse clicks and the steady fan.
 - DNSMOS and eSTOI are computer scores. DNSMOS sees only up to 8 kHz.
 - Two voices, English speech, no Danish and no real microphone.
 - FastEnhancer Students were trained from Inworld Voice Isolator (Apache-2.0).
-  **Their training data was not checked**; do that before shipping one.
+  Their evaluation report
+  (https://github.com/hernan-lc/fastenhancer-students/blob/ce43457df4972d99a1b379c1e97b5c6000712c89/docs/informe-iter3-tono9.md)
+  names VCTK voices among the training data, but not the full list or its
+  licences. The weights themselves are published under MIT.
 
 ## Looked at and left out
 

@@ -153,6 +153,17 @@ def add_relay_extras(package, args, blocks):
                   "https://github.com/ceva-ip/DPDFNet\n"
                   "Embedded unmodified in relay.exe for Studio noise suppression; see vendor/models/dpdfnet/README.md.\n\n"
                   "--- LICENSE ---\n" + (models / 'LICENSE').read_text(encoding='utf-8'))
+    # The FastEnhancer models are embedded in relay.exe (Quality and Balanced noise suppression).
+    models = package / 'vendor/models/fastenhancer'
+    blocks.append("\n" + "=" * 72 + "\nFastEnhancer Students speech enhancement models (mix90, small)\n"
+                  "License: MIT\nTrained by nglmercer; upstream supplies no separate copyright notice.\n"
+                  "Architecture: FastEnhancer, https://github.com/aask1357/fastenhancer (MIT, notice below).\n"
+                  "Teacher model: Inworld Voice Isolator, https://github.com/inworld-ai/voice-isolator (Apache-2.0, below).\n"
+                  "Source: https://huggingface.co/melser/fastenhancer-students-onnx "
+                  "(revision d39ab84b9f56dc9f1f87bd5d8cd6a8b57bd7b6e2)\n"
+                  "Embedded unmodified in relay.exe; see vendor/models/fastenhancer/README.md.\n\n"
+                  "--- LICENSE ---\n" + (models / 'LICENSE').read_text(encoding='utf-8')
+                  + "\n--- LICENSE-voice-isolator ---\n" + (models / 'LICENSE-voice-isolator').read_text(encoding='utf-8'))
 
 
 def main():

@@ -53,6 +53,8 @@ pub(crate) enum SuppressorKind {
     WebRtcNsThenRnNoise(NsLevel),
     /// DPDFNet (Studio): removes music and other voices, 60 ms.
     DpdfNet(crate::dpdfnet::StudioKind),
+    /// FastEnhancer: Quality and Balanced, 18 and 21 ms.
+    FastEnhancer(crate::fastenhancer::Kind),
     Comparison(crate::audio_model_lab::Model),
     /// The same comparison model on the calling thread with the same
     /// one-block hand-off (bench and tests: deterministic output).
@@ -91,6 +93,14 @@ pub(crate) fn for_setting(
             keys_before: STUDIO_KEYS,
             keys_after: STUDIO_KEYS,
         }),
+        crate::audio_settings::NoiseModel::Quality => SuppressorKind::FastEnhancer(crate::fastenhancer::Kind {
+            variant: crate::fastenhancer::Variant::Quality,
+            guarded: true,
+        }),
+        crate::audio_settings::NoiseModel::Balanced => SuppressorKind::FastEnhancer(crate::fastenhancer::Kind {
+            variant: crate::fastenhancer::Variant::Balanced,
+            guarded: true,
+        }),
         crate::audio_settings::NoiseModel::WebRtc => SuppressorKind::WebRtcNs(NsLevel::High),
         crate::audio_settings::NoiseModel::RnNoiseThenWebRtc => SuppressorKind::RnNoiseThenWebRtcNs(NsLevel::High),
         crate::audio_settings::NoiseModel::WebRtcThenRnNoise => SuppressorKind::WebRtcNsThenRnNoise(NsLevel::High),
@@ -103,6 +113,7 @@ pub(crate) fn make(kind: SuppressorKind) -> Box<dyn Suppressor> {
         SuppressorKind::Off => Box::new(Off),
         SuppressorKind::RnNoise => Box::new(RnNoise::new()),
         SuppressorKind::DpdfNet(kind) => Box::new(crate::dpdfnet::Studio::new(kind)),
+        SuppressorKind::FastEnhancer(kind) => Box::new(crate::fastenhancer::FastEnhancer::new(kind)),
         SuppressorKind::Comparison(model) => Box::new(crate::audio_model_lab::Comparison::new(crate::audio_model_lab::Service::new(), model, BLOCK)),
         #[cfg(any(test, feature = "audio-bench"))]
         SuppressorKind::ComparisonInline(model) => Box::new(crate::audio_model_lab::Inline::new(model, BLOCK)),
@@ -365,6 +376,10 @@ pub(crate) mod bench {
             let settings = AudioSettings { noise_model: model, ..Default::default() };
             let kind = match super::for_setting(model, settings.noise_strength) {
                 SuppressorKind::Comparison(model) => SuppressorKind::ComparisonInline(model),
+                // Built before the first block and never swapped.
+                SuppressorKind::FastEnhancer(kind) => {
+                    SuppressorKind::FastEnhancer(crate::fastenhancer::Kind { guarded: false, ..kind })
+                }
                 kind => kind,
             };
             Self {
@@ -661,6 +676,8 @@ pub(crate) mod bench {
         // app exposes no others.
         #[cfg(feature = "model-lab")]
         chains.extend([
+            ChainSpec::new("quality", || Box::new(Candidate::for_model("quality", NoiseModel::Quality))),
+            ChainSpec::new("balanced", || Box::new(Candidate::for_model("balanced", NoiseModel::Balanced))),
             ChainSpec::new("gtcrn", || Box::new(Candidate::for_model("gtcrn", NoiseModel::Gtcrn))),
             ChainSpec::new("deepfilternet3-ll", || {
                 Box::new(Candidate::for_model("deepfilternet3-ll", NoiseModel::DeepFilter3LowLatency))
