@@ -636,7 +636,8 @@ fn a_call_ended_by_the_server_does_not_send_leave_again() {
 /// The member list may never have shown this seat, so nothing else tells the page.
 #[test]
 fn the_end_of_a_call_names_the_seat_that_is_left() {
-    let ends: [fn(&mut CallController<Fake>) -> Vec<Out>; 3] = [
+    type End = fn(&mut CallController<Fake>) -> Vec<Out>;
+    let ends: [End; 3] = [
         |c| c.on_call_failed("v1", 2, "Your call ended".into(), Ending::Final, Instant::now()),
         |c| c.on_left(),
         |c| c.on_op4(op(None), Target::Leave),
