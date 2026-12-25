@@ -47,6 +47,18 @@ impl Drop for Apartment {
         }
     }
 }
+/// Windows unloads its capture library when the last thread that uses COM this
+/// way ends, but the `windows` crate keeps pointers into it for the whole run.
+/// The next share then crashed Relay. This keeps the library until Relay ends.
+fn keep_windows_runtime() {
+    static KEPT: std::sync::Once = std::sync::Once::new();
+    KEPT.call_once(|| {
+        if std::env::var_os("RELAY_TMP_OLD").is_some() { return; }
+        // SAFETY: takes nothing; the count it raises is never lowered.
+        let _ = unsafe { windows::Win32::System::Com::CoIncrementMTAUsage() };
+    });
+}
+
 extern "C" {
     fn relay_share_frame(
         src: *mut std::ffi::c_void, slot: *mut std::ffi::c_void, width: u32, height: u32,
@@ -93,6 +105,7 @@ impl GraphicsCapture {
                 .map_err(|e| format!("Initialize Windows capture: {e}"))?;
         }
         let apartment = Apartment;
+        keep_windows_runtime();
         if !GraphicsCaptureSession::IsSupported()
             .map_err(|e| format!("Check Windows capture: {e}"))?
         {
