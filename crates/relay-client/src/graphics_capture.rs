@@ -13,6 +13,7 @@ use std::{
 };
 use windows::{
     core::{factory, Interface},
+    Foundation::TimeSpan,
     Graphics::{
         Capture::{
             Direct3D11CaptureFrame, Direct3D11CaptureFramePool, GraphicsCaptureItem,
@@ -190,6 +191,11 @@ impl GraphicsCapture {
             let _ = pool.Close();
             return Err("Capture cancelled".into());
         }
+        // Windows 11 24H2 keeps 16 ms between pictures unless told otherwise. On a
+        // 144 Hz screen that leaves every third one, 48 a second, and at about
+        // 60 Hz it loses those that come a little early. `CaptureSession` keeps
+        // the rate. Older versions have neither the setting nor the limit.
+        let _ = session.SetMinUpdateInterval(TimeSpan { Duration: 10_000 });
         session
             .StartCapture()
             .map_err(|e| format!("Start selected Windows capture: {e}"))?;
