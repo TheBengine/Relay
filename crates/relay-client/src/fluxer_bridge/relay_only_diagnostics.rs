@@ -69,7 +69,7 @@ fn connection_line(core: &Core) -> Option<String> {
             let way = match path.as_ref().map(|path| path.kind) {
                 Some(PathKind::Direct) => "direct",
                 Some(PathKind::Relay) => "through a relay station, which can be slow",
-                Some(PathKind::Turn) => "through Cloudflare",
+                Some(PathKind::Turn) => "through Relay's station",
                 _ => "not known yet",
             };
             let delay = path.and_then(|path| path.rtt_ms).map(|ms| format!(", {ms:.0} ms there and back"));

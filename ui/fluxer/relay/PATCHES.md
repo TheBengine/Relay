@@ -33,7 +33,7 @@ The other rows are still to be written as patches.
 | `features/auth/components/pages/LoginPage.tsx` | `RelayAccountStart` offers browser login, registration and a local guest home. Its + opens `join`; only explicit hosting starts `host_setup`. Account entry opens Friends once available. Older server logins remain accessible in the guest workspace. | 010 |
 | `features/user/components/settings_utils/SettingsConstants.tsx`, `SettingsSearchIndex.ts` | Fluxer tabs in `RELAY_HIDDEN_USER_TABS` are hidden in the sidebar and in settings search: "Connections" (`linked_accounts`, Fluxer cloud account links; Relay's own connections are the Network tab) | Done, 011 (applies after 001) |
 | `features/ui/action_menu/items/ChannelMenuData.tsx` | Channel menu "Copy invitation to this channel" opens `RelayScreens.openFlow('invite', {guild_id, channel_id})`; the link (version 6, `ch`) opens that channel after joining | Done, 012 |
-| `features/app/components/layout/UserArea.tsx` | `RelayRouteSign` above the person's name: direct, through iroh's relay or through Cloudflare, and the round trip | Done, 017; words from Rust (`connection_path::sign`) |
+| `features/app/components/layout/UserArea.tsx` | `RelayRouteSign` above the person's name: direct, through iroh's relay or through Relay's station, and the round trip | Done, 017; words from Rust (`connection_path::sign`) |
 | (build script) | Run `lingui extract --locale en-US` before `codegen`, so the Relay screens' English text is in the source catalogue (asked of the foundation) | Build |
 
 Hooks other areas call (no Fluxer file change): `RelayScreens.openEncryption`,

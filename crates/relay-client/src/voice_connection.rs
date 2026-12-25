@@ -77,7 +77,7 @@ impl Status {
             Route::Udp => match (transport, path) {
                 (Transport::Iroh | Transport::Tailscale, PathKind::Direct) => "Voice · direct",
                 (Transport::Iroh, PathKind::Relay) => "Voice · iroh's relay",
-                (Transport::Iroh, PathKind::Turn) => "Voice · Cloudflare",
+                (Transport::Iroh, PathKind::Turn) => "Voice · Relay's station",
                 (Transport::Iroh, _) => "Voice · iroh",
                 (Transport::Tailscale, PathKind::Relay) => "Voice · Tailscale's relay",
                 (Transport::Tailscale, _) => "Voice · Tailscale",
@@ -246,7 +246,7 @@ mod tests {
         let words = |path| Status::from_stats(&stats).headline_for(Transport::Iroh, path);
         assert_eq!(words(PathKind::Direct), "Voice · direct · 15 ms RTT");
         assert_eq!(words(PathKind::Relay), "Voice · iroh's relay · 15 ms RTT");
-        assert_eq!(words(PathKind::Turn), "Voice · Cloudflare · 15 ms RTT");
+        assert_eq!(words(PathKind::Turn), "Voice · Relay's station · 15 ms RTT");
         assert_eq!(words(PathKind::Unknown), "Voice · iroh · 15 ms RTT");
     }
 

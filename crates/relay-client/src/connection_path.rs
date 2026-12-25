@@ -94,7 +94,7 @@ impl PathReport {
                 Some(code) => format!("via relay ({})", region_name(code)),
                 None => "via relay".into(),
             }),
-            PathKind::Turn => parts.push("via Cloudflare".into()),
+            PathKind::Turn => parts.push("via Relay's station".into()),
             PathKind::Unknown => parts.push("measuring…".into()),
         }
         if let Some(ms) = self.rtt_ms {
@@ -171,8 +171,8 @@ pub fn sign(address: &str, sample: Option<&PathSample>) -> Sign {
             "Peer to peer over Tailscale: this PC and the server's PC send straight to each other, with nothing in between.",
         ),
         (_, PathKind::Turn) => (
-            "Through Cloudflare", Quality::Good,
-            "The two homes cannot reach each other directly, so Cloudflare passes everything on. It cannot read it. Relay goes back to a direct connection when one works.",
+            "Through Relay's station", Quality::Good,
+            "The two homes cannot reach each other directly, so a station on the internet passes everything on. It cannot read it. Relay goes back to a direct connection when one works.",
         ),
         (Transport::Tailscale, PathKind::PeerRelay) => (
             "Through your relay machine", Quality::Good,
@@ -786,7 +786,7 @@ mod tests {
         assert_eq!(words(iroh, Transport::Iroh, PathKind::Direct, Some(12.4)), ("Direct connection · 12 ms".into(), Quality::Good));
         assert_eq!(words(iroh, Transport::Iroh, PathKind::Relay, Some(40.0)), ("Through iroh's relay · 40 ms".into(), Quality::Fair));
         assert_eq!(words(iroh, Transport::Iroh, PathKind::Relay, Some(190.0)).1, Quality::Poor);
-        assert_eq!(words(iroh, Transport::Iroh, PathKind::Turn, Some(15.0)), ("Through Cloudflare · 15 ms".into(), Quality::Good));
+        assert_eq!(words(iroh, Transport::Iroh, PathKind::Turn, Some(15.0)), ("Through Relay's station · 15 ms".into(), Quality::Good));
         assert_eq!(words(iroh, Transport::Iroh, PathKind::Unknown, None), ("Checking the connection…".into(), Quality::Unknown));
         assert_eq!(words("http://100.100.5.6:4580", Transport::Tailscale, PathKind::Relay, None), ("Through Tailscale".into(), Quality::Fair));
         let direct = |address| words(address, Transport::Direct, PathKind::Direct, Some(0.3)).0;
