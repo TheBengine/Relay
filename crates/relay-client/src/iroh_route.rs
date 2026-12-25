@@ -820,6 +820,7 @@ pub fn path(address: &str) -> Result<PathReport, String> {
         kind: match reply.kind.as_str() {
             "direct" => PathKind::Direct,
             "relay" => PathKind::Relay,
+            "turn" => PathKind::Turn,
             _ => PathKind::Unknown,
         },
         region: None,

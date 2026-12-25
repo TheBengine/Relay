@@ -140,6 +140,7 @@ pub fn UserArea(user: Rc<User>) -> Node {
                     </div>
                 </div>
             })}
+            {slots::RELAY_ROUTE_SIGN.is_filled().then(|| slots::RELAY_ROUTE_SIGN.call(styles::voiceConnectionWrapper))}
             <div className={styles::userAreaContainer} data-flx="app.user-area.user-area-inner.user-area-container">
                 <Popout data-flx="app.user-area.user-area-inner.popout" uniqueId={"user-area"}
                     render={|_: ui_base::popover::PopoutRender| slots::USER_AREA_POPOUT.call(())} containerClass={styles::popoutContainer}

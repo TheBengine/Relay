@@ -306,6 +306,8 @@ def walk(steps, server, folder, editor):
         hands.click("[...document.querySelectorAll('[role=menuitem]')].find(e => e.innerText.trim() === 'Upload file')")
         dialog = lambda: next((w for w in children() if class_of(w) == "#32770" and user.IsWindowVisible(wintypes.HWND(w))), None)
         steps.until("Windows' window for choosing a file", dialog, 10)
+        # It is visible before it has the keyboard, on a busy machine by more than a second.
+        steps.until("the keyboard to be in that window", lambda: "front: #32770" in hands.said() and "keys go to Edit" in hands.said(), 20)
         time.sleep(1)
         print(f"   {hands.said()}")
         unicode(str(picked))

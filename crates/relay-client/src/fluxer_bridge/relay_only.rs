@@ -50,6 +50,8 @@ mod invites;
 mod local_watch;
 #[path = "relay_only_panels.rs"]
 mod panels;
+#[path = "relay_only_route.rs"]
+mod route;
 #[path = "relay_only_settings.rs"]
 pub(super) mod settings;
 #[path = "relay_only_sounds.rs"]
@@ -130,6 +132,7 @@ fn dispatcher() -> Dispatcher<Core> {
     diagnostics::register(&mut d);
     sounds::register(&mut d);
     flows::register(&mut d);
+    route::register(&mut d);
     d
 }
 
@@ -148,6 +151,7 @@ fn tick(core: &mut Core) {
     hosts::tick(core);
     game_activity::tick(core);
     sounds::tick(core);
+    route::tick(core);
     let wake = core.repaint_context().clone();
     if let Some(view) = storage::tick(&wake) {
         crate::fluxer_bridge::relay_only::i18n::deliver(core, &Outgoing::event("panel", panels::event(storage::PANEL, None, &view)).to_json());

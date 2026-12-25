@@ -158,6 +158,8 @@ async fn main() -> Result<()> {
                 "{}",
                 serde_json::json!({
                     "connected_s": connected.as_secs_f64(),
+                    // What Relay's window says about it.
+                    "shown": relay_iroh::path::of(&connection).kind,
                     "direct_s": direct.map(|at| at.as_secs_f64()),
                     "sent": sent,
                     "came_back": delays.len(),
