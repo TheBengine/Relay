@@ -1,6 +1,8 @@
 # A TURN station on Oracle's free machine
 
-Checked against Oracle's pages in December 2026; not yet tried on Oracle itself.
+Checked against Oracle's pages and set up there once, on a Micro machine in Frankfurt,
+in December 2026. Raw packets from one home through it and back: 40 Mbit/s each way,
+nothing lost.
 
 What is free without a time limit ([Oracle's list](https://docs.oracle.com/en-us/iaas/Content/FreeTier/resourceref.htm)):
 10 TB sent a month, and either machine below, only in the account's home region.
@@ -14,14 +16,19 @@ so never press "Upgrade".
 
 1. **Home region:** Sweden Central (Stockholm), else Germany Central (Frankfurt).
    It cannot be changed later.
-2. **Compute > Instances > Create instance.** Image: Canonical Ubuntu 24.04. Shape:
+2. **Networking > Virtual cloud networks > Start VCN Wizard > VCN with internet
+   connectivity.** Make the network here first: a machine whose form makes a new
+   network could not get a public address.
+3. **That network's default security list > Add ingress rules:** source `0.0.0.0/0`,
+   UDP, destination port `3478`; and the same with `49152-50175`.
+4. **Compute > Instances > Create instance.** Image: Canonical Ubuntu 24.04. Shape:
    A1.Flex with 1 OCPU and 1 GB; if there is no capacity, try another
-   availability domain (Frankfurt has three), then E2.1.Micro. Public subnet
-   with a public IPv4 address. Save the SSH key. Leave the boot volume as it is.
-   Under the advanced options, choose `station.py` as the cloud-init script.
-3. **The subnet's security list > Add ingress rules:** source `0.0.0.0/0`, UDP,
-   destination port `3478`; and the same with `49152-50175`.
-4. After about five minutes: `ssh ubuntu@ADDRESS sudo relay-station status`.
+   availability domain (Frankfurt has three), then E2.1.Micro, which may exist in
+   only one of them. Under the advanced options, choose `station.py` as the cloud-init
+   script. Pick the network's public subnet with a public IPv4 address, and save the
+   SSH key or paste your own public one. Leave the boot volume as it is. The
+   estimate shows a price for it, because it leaves the free amounts out.
+5. After about five minutes: `ssh ubuntu@ADDRESS sudo relay-station status`.
 
 ## When Oracle takes the machine back
 
