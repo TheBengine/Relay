@@ -138,18 +138,6 @@ impl Client {
     }
 }
 
-/// The page and its files need nothing from the bridge: they are read at once,
-/// also while it is still starting or busy with something else.
-#[cfg(any(windows, feature = "web-ui-loopback"))]
-fn file_asked_for(method: &str, path_and_query: &str) -> Option<crate::fluxer_bridge::HttpReply> {
-    use relay_fluxer_bridge::rest::{classify, Target};
-    match classify(method, path_and_query, &[]) {
-        Target::Asset(path) => Some(crate::fluxer_bridge::HttpReply::File(path)),
-        Target::Page => Some(crate::fluxer_bridge::HttpReply::Page),
-        _ => None,
-    }
-}
-
 /// How long the page may keep a file. Files under `assets/` carry a hash of
 /// their content in their name, so a new Relay version brings new names and
 /// the old copy can be kept for good. Everything else is asked for again.
@@ -637,7 +625,6 @@ pub(crate) fn run(launch: crate::invitation_launch::Launch, previous: crate::cli
             return 2;
         }
     };
-    crate::client_log::trace("client open");
     let config = config_dir();
     if let Err(error) = std::fs::create_dir_all(&config) {
         crate::start_problem::fatal(&format!("It cannot use its data folder: {error}"));
@@ -673,7 +660,6 @@ pub(crate) fn run(launch: crate::invitation_launch::Launch, previous: crate::cli
         }
     }
     drop(preferences);
-    crate::client_log::trace("shell ready");
     match options.loopback {
         #[cfg(feature = "web-ui-loopback")]
         Some(port) => {
@@ -926,9 +912,7 @@ mod window {
             .path_and_query()
             .map(|value| value.as_str().to_owned())
             .unwrap_or_else(|| "/".to_owned());
-        let traced = path_and_query.clone();
-        crate::client_log::trace(&format!("asked {traced}"));
-        let reply: Box<dyn FnOnce(HttpReply) + Send> = Box::new(move |reply: HttpReply| { crate::client_log::trace(&format!("bridge answers {traced}")); match reply {
+        let reply = Box::new(move |reply: HttpReply| match reply {
             // Files are read off the bridge thread so a large one cannot hold
             // up the gateway.
             HttpReply::File(path) => {
@@ -946,8 +930,7 @@ mod window {
             }
             HttpReply::Page => {
                 std::thread::spawn(move || {
-                    let page = client.page(); crate::client_log::trace("page read");
-                    responder.respond(match page {
+                    responder.respond(match client.page() {
                         Some(html) => answer(
                             200,
                             "text/html; charset=utf-8",
@@ -974,10 +957,7 @@ mod window {
                 );
                 responder.respond(response);
             }
-        }});
-        if let Some(file) = super::file_asked_for(&method, &path_and_query) {
-            return reply(file);
-        }
+        });
         // If the bridge is gone the closure is dropped with the event and the
         // page's request fails, which is all that can be done then.
         send(
@@ -1374,10 +1354,7 @@ mod window {
                         return;
                     }
                 }
-                crate::client_log::trace("open view");
-                let opened = self.open(ctx);
-                crate::client_log::trace("view opened");
-                match opened {
+                match self.open(ctx) {
                     Ok(view) => {
                         watch_browser(&view, ctx.clone());
                         self.view = Some(view);
@@ -1620,9 +1597,6 @@ mod window {
 
     impl eframe::App for App {
         fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-            crate::client_log::trace("update");
-            struct End; impl Drop for End { fn drop(&mut self) { crate::client_log::trace("update end"); } }
-            let _end = End;
             self.look_after(ctx);
             self.fill_window();
             ctx.input(|input| {
@@ -1791,12 +1765,8 @@ mod window {
                 height,
             });
         }
-        crate::client_log::trace("icon");
         let options = eframe::NativeOptions {
             renderer: eframe::Renderer::Glow,
-            // What eframe draws lies behind the page. Waiting for the screen would only hold up this thread, which
-            // also hands the page its files, answers and events.
-            vsync: false,
             viewport,
             ..Default::default()
         };
@@ -1818,7 +1788,6 @@ mod window {
             "Relay",
             options,
             Box::new(move |cc| {
-                crate::client_log::trace("window made");
                 // A window hidden behind the icon by the clock has a paused
                 // render loop; this wakes it at once for a notification
                 // click or a second start of Relay.
@@ -1918,8 +1887,7 @@ mod window {
                 if proof_port().is_some() {
                     cloak(&parent);
                 }
-                crate::client_log::trace("app");
-                let app = Box::new(App {
+                Box::new(App {
                     parent: Parent(parent),
                     context: wry::WebContext::new(Some(profile)),
                     view: None,
@@ -1962,9 +1930,7 @@ mod window {
                     placement,
                     links,
                     _native_wake: native_wake,
-                });
-                crate::client_log::trace("app made");
-                app
+                })
             }),
         );
         // The window's exit told the bridge to stop; let it save its state.
@@ -2174,15 +2140,14 @@ mod loopback {
         if !shared.allowed(&headers) {
             return StatusCode::FORBIDDEN.into_response();
         }
-        let path = uri.path_and_query().map(|value| value.as_str()).unwrap_or("/");
         let (reply, answer) = tokio::sync::oneshot::channel();
-        if let Some(file) = super::file_asked_for(method.as_str(), path) {
-            let _ = reply.send(file);
-            return respond(&shared, answer).await;
-        }
         let sent = shared.send(HostEvent::Http {
             method: method.as_str().to_owned(),
-            path_and_query: path.to_owned(),
+            path_and_query: uri
+                .path_and_query()
+                .map(|value| value.as_str())
+                .unwrap_or("/")
+                .to_owned(),
             body: body.to_vec(),
             reply: Box::new(move |reply_value| {
                 let _ = reply.send(reply_value);
@@ -2191,10 +2156,6 @@ mod loopback {
         if !sent {
             return StatusCode::SERVICE_UNAVAILABLE.into_response();
         }
-        respond(&shared, answer).await
-    }
-
-    async fn respond(shared: &Shared, answer: tokio::sync::oneshot::Receiver<HttpReply>) -> HttpResponse {
         match answer.await {
             Ok(HttpReply::File(path)) => match shared.client.read(&path) {
                 Some(bytes) => (

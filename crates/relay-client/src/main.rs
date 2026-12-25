@@ -237,7 +237,6 @@ fn main() -> eframe::Result<()> {
     if let Some(folder) = client_log::folder_for(&args) {
         client_log::open(&folder);
     }
-    crate::client_log::trace("log open");
     if !installation.is_ready() {
         log_line!("start", "the installation is not whole: {}", installation.diagnostic());
         #[cfg(windows)]
@@ -384,10 +383,8 @@ fn main() -> eframe::Result<()> {
         }
     }
     let previous = client_log::begin_run();
-    crate::client_log::trace("begin_run");
     log_line!("start", "Relay {} starts{}", env!("CARGO_PKG_VERSION"), if start_in_tray { " in the notification area" } else { "" });
     relay_updater::initialize_tls_provider();
-    crate::client_log::trace("tls");
     #[cfg(all(feature = "web-ui", any(windows, feature = "web-ui-loopback")))]
     {
         std::process::exit(web_shell::run(launch, previous));

@@ -34,12 +34,6 @@ macro_rules! log_line {
     };
 }
 
-/// Temporary: when each step of a start happens.
-pub(crate) fn trace(what: &str) {
-    static COUNT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
-    log_line!("trace", "{} {what}", COUNT.fetch_add(1, Ordering::Relaxed));
-}
-
 struct Log {
     folder: PathBuf,
     file: Option<File>,

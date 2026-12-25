@@ -138,7 +138,11 @@ first start (its page names itself as the one it came from), so its 960 ms left 
   first load, which this does not see.
 - **What takes the time is the first answer**: Relay is asked for the page after 0.65 s and gives it 0.8 to 1.2 s later (run 51496435497, the
   `timeline` lines in the logs). Until then nothing of ours has run. Later requests are answered in about 10 to 60 ms. Why the first one
-  takes that long is not known; it is in Relay, not in the window.
+  takes that long: next point.
+- Known since 25 December (run 51810292174, three machines, every step of a start written down): **the wait is in WebView2, not in Relay**. On a
+  first start WebView2 is there after about 0.7 s and asks Relay for the page only 1 to 1.5 s later (twice after 14 s); Relay answers within
+  2 ms. Answering files without the bridge and drawing without waiting for the screen changed nothing and were left out. A later start:
+  Relay's own window 0.23 s, WebView2 made 0.70 s, page asked for 0.86 s, program asked for 0.92 s, server's data shown 1.65 s.
 - **The program is compiled while it is read** in the real relay.exe: compiled about 60 to 105 ms after its last byte. If it arrived with a wrong
   content type, `measure-window.py` would stop with an error.
 - Both windows show the same grey card first; it depends on nobody being signed in and is already fixed HTML in the page.
@@ -242,3 +246,15 @@ channel changes are the same within that.
 - **Left**: about 1 MB is `slice::sort` made for 200 types. The standard library has a small one (`optimize_for_size`), but then it has to be built with
   the program, which needs `RUSTC_BOOTSTRAP` and `rust-src` everywhere.
 - **On Windows** see "In the real Relay on Windows": 25 and 21 MB start equally fast there within what the machines differ.
+
+## A chat left open
+
+25 December, Linux, release build, 153 members in the community, 12 s with nothing happening, processor time per second.
+
+| | Before | After |
+| --- | --- | --- |
+| Page's process, chat open | 15.8 ms | 7.5 ms |
+| Page's process, in a call | 27.5 ms | 21.7-24.2 ms |
+| The whole community sent to the page | 102 KB every 5 s | when it changed, otherwise once a minute at most |
+
+Rolling through 600 messages: about 60 pictures a second before the change, the longest gap 83 ms.

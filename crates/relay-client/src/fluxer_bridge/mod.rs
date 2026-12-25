@@ -368,9 +368,6 @@ impl Core {
             if resting.is_some_and(|until| std::time::Instant::now() < until) {
                 continue;
             }
-            let at = std::time::Instant::now();
-            struct End(&'static str, std::time::Instant); impl Drop for End { fn drop(&mut self) { if self.1.elapsed().as_millis() > 20 { crate::client_log::trace(&format!("slow tick {} {} ms", self.0, self.1.elapsed().as_millis())); } } }
-            let _end = End(area.name, at);
             *resting = (!guarded(area.name, || (area.tick)(self)))
                 .then(|| std::time::Instant::now() + Duration::from_secs(5));
         }
@@ -1362,11 +1359,8 @@ pub(crate) fn run(
     data_dir: &Path,
     start: Start,
 ) -> Result<(), String> {
-    crate::client_log::trace("bridge");
     let ids = open_ids(data_dir)?;
-    crate::client_log::trace("ids");
     media::open(data_dir);
-    crate::client_log::trace("media open");
     let repaint = egui::Context::default();
     let wake = std::sync::Arc::new(wake);
     let direct_wake = DirectWake::attach(&repaint, wake.clone());
@@ -1401,7 +1395,6 @@ pub(crate) fn run(
         unknown: HashSet::new(),
         revived: Vec::new(),
     };
-    crate::client_log::trace("core");
     let mut saved = Vec::new();
     let smoke_run = matches!(start, Start::Password { .. });
     let preferred_url = match &start {
@@ -1443,7 +1436,6 @@ pub(crate) fn run(
     }
     core.engine.set_saved(saved);
     core.engine.set_own(own, core.preferred.clone());
-    crate::client_log::trace("saved");
     prepare_startup(&core);
     // The server on this PC takes some seconds to start and the core does one
     // thing at a time, so another server is opened first. A login on this
@@ -1493,8 +1485,6 @@ pub(crate) fn run(
         core.own_waits_until = Some(now_ms() + OWN_SERVER_PAUSE_MS);
         core.keep_connected();
     }
-    crate::client_log::trace("loop");
-    let mut turn = 0;
     let mut pace = Pace {
         last_save: now_ms(),
         unread_at: None,
@@ -1517,7 +1507,6 @@ pub(crate) fn run(
             None => {}
         }
         core.pass(&mut pace);
-        turn += 1; if turn < 12 { crate::client_log::trace("pass"); }
         if core.quitting {
             break;
         }
