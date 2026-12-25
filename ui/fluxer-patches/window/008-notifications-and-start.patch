@@ -84,7 +84,7 @@ diff --git a/fluxer_app/src/features/app/components/layout/AuthShell.tsx b/fluxe
  	if (!isDesktop()) {
 -		return resolveAuthBrand(snapshot, {isDocumentInstance: true, documentHost: window.location.host});
 +		// relay-patch: the page's own address is one inside this PC, so it is not shown.
-+		return resolveAuthBrand(snapshot, {isDocumentInstance: true, documentHost: null});
++		return {...resolveAuthBrand(snapshot, {isDocumentInstance: true, documentHost: null}), host: null};
  	}
  	return resolveAuthBrand(snapshot, {
  		isDocumentInstance: runtimeConfigSnapshotsAreSameInstance(snapshot, RuntimeConfig.getSnapshotOrNull()),
