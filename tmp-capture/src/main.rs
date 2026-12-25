@@ -7,7 +7,7 @@ fn main() -> Result<()> { unsafe {
     let mut t = DWM_TIMING_INFO { cbSize: size_of::<DWM_TIMING_INFO>() as u32, ..Default::default() };
     println!("timing {:?}", DwmGetCompositionTimingInfo(HWND::default(), &mut t));
     let (rr, rc) = (t.rateRefresh, t.rateCompose);
-    println!("refresh {}/{} compose {}/{}", rr.uiNumerator, rr.uiDenominator, rc.uiNumerator, rc.uiDenominator);
+    println!("refresh {}/{} compose {}/{}", {rr.uiNumerator}, {rr.uiDenominator}, {rc.uiNumerator}, {rc.uiDenominator});
     let s = Instant::now(); let mut n = 0; while s.elapsed() < Duration::from_secs(3) { let _ = DwmFlush(); n += 1; } println!("DwmFlush {}/s", n / 3);
     let mut dev = None;
     D3D11CreateDevice(None, D3D_DRIVER_TYPE_HARDWARE, HMODULE::default(), D3D11_CREATE_DEVICE_BGRA_SUPPORT, None, D3D11_SDK_VERSION, Some(&mut dev), None, None)?;
