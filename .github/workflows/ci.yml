@@ -479,6 +479,17 @@ jobs:
           $env:RELAY_TEST_WORK_ROOT = Join-Path $task 'work'
           New-Item -ItemType Directory -Force -Path $env:RELAY_PROFILE_DIR, $env:RELAY_TEST_WORK_ROOT | Out-Null
           cargo test --locked -p relay-client
+      # A real window through Windows' own capture. The window draws with every
+      # picture of the screen, so what is missing is lost by Relay.
+      - name: A shared window keeps its rate
+        shell: pwsh
+        run: |
+          $window = Start-Process python -ArgumentList '-I', 'scripts/test-copy/test-window.py' -PassThru
+          Start-Sleep -Seconds 3
+          cargo test --locked -p relay-client --bin relay -- --ignored --nocapture actual_test_window_is_captured
+          $result = $LASTEXITCODE
+          Stop-Process -Id $window.Id
+          exit $result
       - name: New UI window builds
         shell: pwsh
         run: cargo check --locked -p relay-client --features web-ui-loopback,web-ui-proof --bin relay-web
