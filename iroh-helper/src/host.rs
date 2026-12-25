@@ -76,7 +76,7 @@ struct Shared {
     media_slots: Arc<Semaphore>,
     connections: Arc<Semaphore>,
     failures: Mutex<HashMap<EndpointId, (u32, Instant)>>,
-    client: Client<HttpConnector, Incoming>,
+    client: Client<HttpConnector, Moving>,
     reports: Client<HttpConnector, Empty<Bytes>>,
 }
 
@@ -285,6 +285,75 @@ impl TellServer {
     }
 }
 
+/// How long a request may wait for its answer after its last byte came. It is
+/// longer than the server's own limit for a file that stands still (60 s), so
+/// that the friend gets the server's words.
+const UPSTREAM_STALL: Duration = Duration::from_secs(75);
+
+/// A friend's request body that notes when its last part came.
+struct Moving {
+    body: Incoming,
+    moved: Arc<Mutex<tokio::time::Instant>>,
+}
+
+impl hyper::body::Body for Moving {
+    type Data = Bytes;
+    type Error = hyper::Error;
+
+    fn poll_frame(
+        mut self: std::pin::Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<Option<Result<hyper::body::Frame<Bytes>, hyper::Error>>> {
+        let frame = std::pin::Pin::new(&mut self.body).poll_frame(cx);
+        if frame.is_ready() {
+            *self.moved.lock().unwrap() = tokio::time::Instant::now();
+        }
+        frame
+    }
+    fn is_end_stream(&self) -> bool {
+        self.body.is_end_stream()
+    }
+    fn size_hint(&self) -> hyper::body::SizeHint {
+        self.body.size_hint()
+    }
+}
+
+/// `None` once nothing has moved for `stall`. The whole time does not count: a
+/// large file needs minutes on a slow connection.
+async fn while_it_moves<T>(
+    work: impl std::future::Future<Output = T>,
+    moved: &Mutex<tokio::time::Instant>,
+    stall: Duration,
+) -> Option<T> {
+    tokio::pin!(work);
+    loop {
+        let until = *moved.lock().unwrap() + stall;
+        if until <= tokio::time::Instant::now() {
+            return None;
+        }
+        if let Ok(done) = tokio::time::timeout_at(until, &mut work).await {
+            return Some(done);
+        }
+    }
+}
+
+#[cfg(test)]
+#[tokio::test]
+async fn only_time_without_progress_ends_a_request() {
+    let now = tokio::time::Instant::now;
+    let stall = Duration::from_millis(200);
+    let moved = Mutex::new(now());
+    let slow = async {
+        for _ in 0..8 {
+            tokio::time::sleep(Duration::from_millis(80)).await;
+            *moved.lock().unwrap() = now();
+        }
+        "done"
+    };
+    assert_eq!(while_it_moves(slow, &moved, stall).await, Some("done"));
+    assert_eq!(while_it_moves(std::future::pending::<()>(), &moved, stall).await, None);
+}
+
 fn plain(status: StatusCode, text: &'static str) -> Response<Body> {
     let mut response = Response::new(
         Full::new(Bytes::from_static(text.as_bytes()))
@@ -327,7 +396,8 @@ async fn forward(
     else {
         return plain(StatusCode::BAD_REQUEST, "Not available");
     };
-    let mut upstream = Request::new(body);
+    let moved = Arc::new(Mutex::new(tokio::time::Instant::now()));
+    let mut upstream = Request::new(Moving { body, moved: moved.clone() });
     *upstream.method_mut() = parts.method;
     *upstream.uri_mut() = uri;
     *upstream.headers_mut() = policy::forwardable_headers(&parts.headers);
@@ -343,8 +413,8 @@ async fn forward(
         HeaderName::from_static("x-relay-network-peer"),
         HeaderValue::from_str(&peer_ip.to_string()).unwrap(),
     );
-    let Ok(Ok(mut response)) =
-        timeout(Duration::from_secs(30), shared.client.request(upstream)).await
+    let Some(Ok(mut response)) =
+        while_it_moves(shared.client.request(upstream), &moved, UPSTREAM_STALL).await
     else {
         return plain(StatusCode::BAD_GATEWAY, "Connection unavailable");
     };

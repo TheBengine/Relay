@@ -19,7 +19,9 @@ const PART_RETRY_MIN_DELAY_MS: f64 = 500.0;
 const PART_RETRY_MAX_DELAY_MS: f64 = 8000.0;
 const PART_RETRY_HARD_CAP_MS: f64 = 30_000.0;
 const PART_STALL_TIMEOUT_MS: f64 = 30_000.0;
-const PART_RESPONSE_TIMEOUT_MS: f64 = 300_000.0;
+/// Relay has the bytes at once; its answer comes when they are on the server, which takes long on a slow connection.
+/// Relay itself ends an upload that stands still.
+const PART_RESPONSE_TIMEOUT_MS: f64 = 6.0 * 3_600_000.0;
 const ONLINE_LOOK_MS: f64 = 250.0;
 
 #[derive(Clone, Debug, PartialEq)]

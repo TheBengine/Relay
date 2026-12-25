@@ -86,7 +86,12 @@ export const RelayFiles = {
 		if (!/^(blob|data):/i.test(src) && !isRelayMediaUrl(src)) return false;
 		try {
 			const response = await fetch(src, {credentials: 'omit'});
-			if (!response.ok) throw new Error(`HTTP ${response.status}`);
+			if (!response.ok) {
+				// Relay answers with the reason, in words for the person.
+				const reason = isRelayMediaUrl(src) ? await response.text().catch(() => '') : '';
+				ToastCommands.error(reason || i18n._(FAILED));
+				return true;
+			}
 			await RelayFiles.save(await response.blob(), name, attachmentOf(src));
 		} catch (error) {
 			console.error('[relay] could not fetch a file to save', error);

@@ -1350,12 +1350,20 @@ fn upload_bytes(core: &mut Core, operation_id: String, bytes: Vec<u8>) -> Outcom
         core.complete(ticket, response);
         return Outcome::Later(ticket);
     }
+    wait_for_file(core, ticket);
     state(|state| {
         if let Some(upload) = state.uploads.get_mut(&operation_id) {
             upload.ticket = Some(ticket);
         }
     });
     Outcome::Later(ticket)
+}
+
+/// A file on its way takes minutes on a slow connection. Relay's core sees when
+/// it stands still and says so; the usual 30 seconds would end it before.
+fn wait_for_file(core: &mut Core, ticket: Ticket) {
+    let until = core.now_ms() + crate::network::PAGE_WAITS.as_millis() as u64;
+    core.engine().extend(ticket, until);
 }
 
 fn upload_done(core: &mut Core, operation_id: &str, result: Result<String, String>) {
@@ -1900,6 +1908,14 @@ fn media(core: &mut Core, request: &Request) -> Option<Outcome> {
     Some(Outcome::Later(ticket))
 }
 
+/// Why a file did not come, for the page to show when the person saves it.
+fn media_failed_because(status: u16, why: &str) -> Bytes {
+    Bytes {
+        bytes: zeroize::Zeroizing::new(why.as_bytes().to_vec()),
+        ..media_failed(status)
+    }
+}
+
 fn media_failed(status: u16) -> Bytes {
     Bytes {
         status,
@@ -1961,7 +1977,7 @@ fn media_arrived(
             },
             Err(_) => media_failed(415),
         },
-        Err(_) => media_failed(502),
+        Err(error) => media_failed_because(502, error),
     };
     core.complete_bytes(ticket, answer);
 }
@@ -3915,6 +3931,28 @@ fn on_update(core: &mut Core, update: &Update) {
             send_failed(core, origin.as_ref(), target, response, None)
         }
         Update::Edited(message_id) => edited(core, message_id),
+        // Other files wait until this one is through, so all get more time.
+        Update::UploadProgress { .. } => {
+            let mut tickets = saved::sending();
+            tickets.extend(state(|state| {
+                state.uploads.values().filter_map(|upload| upload.ticket).collect::<Vec<_>>()
+            }));
+            for ticket in tickets {
+                wait_for_file(core, ticket);
+            }
+        }
+        Update::AttachmentProgress { request_id } => {
+            let ticket = state(|state| match state.waiting.get(request_id) {
+                Some(Waiting::Media { ticket, .. }) => Some(*ticket),
+                _ => None,
+            });
+            let ticket = ticket
+                .or_else(|| saved::saving(*request_id))
+                .or_else(|| forward::fetching(*request_id));
+            if let Some(ticket) = ticket {
+                wait_for_file(core, ticket);
+            }
+        }
         Update::AttachmentBytes {
             request_id, result, ..
         } => {

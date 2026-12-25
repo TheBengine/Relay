@@ -87,13 +87,17 @@ fn listen() {
     LISTENING.set(Some(Box::new(listening)));
 }
 
-/// The bytes at `src` as base64, and what they are.
-async fn read(src: &str) -> Result<(String, String), JsValue> {
+/// The bytes at `src` as base64, and what they are; or Relay's own words for why it did not come.
+async fn read(src: &str) -> Result<Result<(String, String), String>, JsValue> {
     let options = web_sys::RequestInit::new();
     options.set_credentials(web_sys::RequestCredentials::Omit);
     let response = JsFuture::from(dom::window().fetch_with_str_and_init(src, &options)).await?;
     let response: web_sys::Response = response.dyn_into()?;
     if !response.ok() {
+        let reason = JsFuture::from(response.text()?).await?.as_string().unwrap_or_default();
+        if is_relay_media_url(src) && !reason.is_empty() {
+            return Ok(Err(reason));
+        }
         return Err(format!("HTTP {}", response.status()).into());
     }
     let blob: web_sys::Blob = JsFuture::from(response.blob()?).await?.dyn_into()?;
@@ -102,12 +106,15 @@ async fn read(src: &str) -> Result<(String, String), JsValue> {
     reader.read_as_data_url(&blob)?;
     JsFuture::from(ended).await?;
     let data = reader.result()?.as_string().ok_or("The file could not be read.")?;
-    Ok((data.split_once(',').map(|(_, data)| data.to_owned()).unwrap_or_default(), blob.type_()))
+    Ok(Ok((data.split_once(',').map(|(_, data)| data.to_owned()).unwrap_or_default(), blob.type_())))
 }
 
 async fn save_in_relay(src: &str, name: &str) {
     match read(src).await {
-        Ok((data, content_type)) => {
+        Ok(Err(reason)) => {
+            toast_commands::error(reason);
+        }
+        Ok(Ok((data, content_type))) => {
             listen();
             let what = serde_json::json!({
                 "name": saved_name(name, &content_type), "attachment": attachment_of(src), "data": data,

@@ -168,6 +168,11 @@ pub(super) fn history_arrived(core: &mut Core, request_id: u64, messages: &[Mess
     true
 }
 
+/// Who waits for a file that is being fetched for a forward.
+pub(super) fn fetching(request_id: u64) -> Option<Ticket> {
+    JOBS.with(|jobs| jobs.borrow().get(&request_id).map(|job| job.ticket))
+}
+
 /// A file arrived, or a request failed; `false` when it was not for a forward.
 pub(super) fn bytes_arrived(core: &mut Core, request_id: u64, result: Result<&[u8], &str>) -> bool {
     let Some(mut job) = take(request_id) else {

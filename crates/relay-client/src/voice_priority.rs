@@ -154,7 +154,9 @@ impl Detector {
 // pressure, each upload can send 4 KiB per 32 ms (125 KiB/s).
 pub(crate) const UPLOAD_CHUNK: u64 = 4096;
 pub(crate) const UPLOAD_WINDOW: Duration = Duration::from_millis(32);
-pub(crate) const UPLOAD_TIMEOUT: Duration = Duration::from_secs(300);
+/// The end of a request nobody waits for any more. What ends an upload for the
+/// person is time without progress (`network_slow_line`).
+pub(crate) const UPLOAD_TIMEOUT: Duration = Duration::from_secs(4 * 3600);
 
 pub(crate) fn upload_wait(pressured: bool, sent: u64, elapsed: Duration) -> Option<Duration> {
     (pressured && sent >= UPLOAD_CHUNK && elapsed < UPLOAD_WINDOW)
