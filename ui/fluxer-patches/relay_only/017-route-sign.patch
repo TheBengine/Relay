@@ -1,0 +1,22 @@
+diff --git a/fluxer_app/src/features/app/components/layout/UserArea.tsx b/fluxer_app/src/features/app/components/layout/UserArea.tsx
+index a0c5180..66541c1 100644
+--- a/fluxer_app/src/features/app/components/layout/UserArea.tsx
++++ b/fluxer_app/src/features/app/components/layout/UserArea.tsx
+@@ -59,6 +59,8 @@ import {GearIcon, MicrophoneIcon, MicrophoneSlashIcon, SpeakerHighIcon, SpeakerS
+ import {clsx} from 'clsx';
+ import {observer} from 'mobx-react-lite';
+ import {useEffect, useRef, useState} from 'react';
++// relay-patch: says which way Relay reaches the server on screen.
++import {RelayRouteSign} from '@app/relay/components/RelayRouteSign';
+ 
+ const UserAreaPopout = createNamedLoadableComponent<Record<string, never>>({
+ 	displayName: 'UserAreaPopout',
+@@ -299,6 +301,8 @@ const UserAreaInner = observer(
+ 						)}
+ 					</div>
+ 				)}
++				{/* relay-patch: which way Relay reaches the server on screen. */}
++				<RelayRouteSign className={styles.voiceConnectionWrapper} />
+ 				<div className={styles.userAreaContainer} data-flx="app.user-area.user-area-inner.user-area-container">
+ 					<Popout
+ 						data-flx="app.user-area.user-area-inner.popout"

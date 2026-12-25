@@ -1641,7 +1641,8 @@ fn connection_line(core: &mut Core, voice: &mut Voice) {
         crate::connection_path::Quality::Poor => LineQuality::Poor,
         crate::connection_path::Quality::Unknown => LineQuality::Unknown,
     };
-    let headline = status.headline_for(crate::connection_path::transport_for(&url));
+    let path = crate::connection_path::latest(&url).map_or(crate::connection_path::PathKind::Unknown, |path| path.kind);
+    let headline = status.headline_for(crate::connection_path::transport_for(&url), path);
     let event = connection_event(&headline, quality, &status.explanation(&stats));
     core.deliver(&event.to_json());
 }

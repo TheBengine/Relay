@@ -7,5 +7,6 @@ pub mod flow_submit;
 pub mod flow_types;
 pub mod relay_audio_settings;
 pub mod relay_connection;
+pub mod relay_route;
 pub mod relay_encryption;
 pub mod relay_group_invitations;

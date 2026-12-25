@@ -1,7 +1,7 @@
 //! Display evidence from the active voice transport. HTTP checks and video
 //! metrics cannot supply this call's round-trip time.
 use crate::{
-    connection_path::{Quality, Transport},
+    connection_path::{PathKind, Quality, Transport},
     media::NetworkStats,
 };
 use std::time::Duration;
@@ -66,17 +66,22 @@ impl Status {
 
     #[cfg(test)]
     pub fn headline(&self) -> String {
-        self.headline_for(Transport::Direct)
+        self.headline_for(Transport::Direct, PathKind::Unknown)
     }
 
-    pub fn headline_for(&self, transport: Transport) -> String {
+    /// `path` is how the server is reached now; voice through it goes the same way.
+    pub fn headline_for(&self, transport: Transport, path: PathKind) -> String {
         let name = match self.route {
             Route::DirectPeer => "Voice · direct peer",
             Route::LocalGateway => "Voice · local connection to the voice gateway",
-            Route::Udp => match transport {
-                Transport::Iroh => "Voice · iroh",
-                Transport::Tailscale => "Voice · Tailscale",
-                Transport::Direct => "Voice · UDP",
+            Route::Udp => match (transport, path) {
+                (Transport::Iroh | Transport::Tailscale, PathKind::Direct) => "Voice · direct",
+                (Transport::Iroh, PathKind::Relay) => "Voice · iroh's relay",
+                (Transport::Iroh, PathKind::Turn) => "Voice · Relay's station",
+                (Transport::Iroh, _) => "Voice · iroh",
+                (Transport::Tailscale, PathKind::Relay) => "Voice · Tailscale's relay",
+                (Transport::Tailscale, _) => "Voice · Tailscale",
+                (Transport::Direct, _) => "Voice · UDP",
             },
             Route::WebSocket => "Voice · WebSocket",
             Route::Reconnecting => return "Voice · reconnecting…".into(),
@@ -228,6 +233,21 @@ mod tests {
         assert_eq!(status.route, Route::WebSocket);
         assert_eq!(status.rtt_ms, Some(85.0));
         assert!(status.headline().contains("85 ms RTT"));
+    }
+
+    #[test]
+    fn voice_through_the_server_says_which_way_it_goes() {
+        let stats = NetworkStats {
+            udp_reachable: true,
+            udp_round_trip_ms: Some(15.0),
+            udp_round_trip_age: Some(Duration::ZERO),
+            ..Default::default()
+        };
+        let words = |path| Status::from_stats(&stats).headline_for(Transport::Iroh, path);
+        assert_eq!(words(PathKind::Direct), "Voice · direct · 15 ms RTT");
+        assert_eq!(words(PathKind::Relay), "Voice · iroh's relay · 15 ms RTT");
+        assert_eq!(words(PathKind::Turn), "Voice · Relay's station · 15 ms RTT");
+        assert_eq!(words(PathKind::Unknown), "Voice · iroh · 15 ms RTT");
     }
 
     #[test]
