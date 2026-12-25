@@ -17,7 +17,8 @@ use view::web::{HtmlImageElement, Url};
 const MAX_CACHE_ENTRIES: usize = 1000;
 const MAX_IMAGE_SOURCE_LENGTH: usize = 16 * 1024;
 const MAX_PENDING_IMAGE_CALLBACKS_PER_LOAD: usize = 256;
-const IMAGE_LOAD_TIMEOUT_MS: i32 = 30_000;
+/// Relay ends a load that stands still. A large picture takes minutes on a slow connection.
+const IMAGE_LOAD_TIMEOUT_MS: i32 = 660_000;
 const IMAGE_RETRY_ATTEMPT_LIMIT: u32 = 2;
 pub(super) const IMAGE_RETRY_INITIAL_DELAY_MS: f64 = 1000.0;
 const IMAGE_RETRY_MAX_DELAY_MS: f64 = IMAGE_RETRY_INITIAL_DELAY_MS * 10.0;

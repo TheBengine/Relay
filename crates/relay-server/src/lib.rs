@@ -1572,7 +1572,10 @@ async fn rate_limit(
             return error.into_response();
         }
     }
-    let _transfer_permit = if (request.method() == axum::http::Method::POST
+    let _transfer_permit = if request.extensions().get::<community::UploadRead>().is_some() {
+        // It has its place since before the file was read.
+        None
+    } else if (request.method() == axum::http::Method::POST
         && matches!(request.uri().path(), "/api/uploads" | "/api/media/frame"))
         || (request.method() == axum::http::Method::PUT
             && request.uri().path() == "/api/profile/avatar")

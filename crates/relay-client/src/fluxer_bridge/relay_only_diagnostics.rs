@@ -48,6 +48,41 @@ pub(super) fn tick(core: &mut Core) {
     send(core);
 }
 
+/// Which way this PC reaches the server in use. Asked off this thread every
+/// few seconds, only while the section is open.
+fn connection_line(core: &Core) -> Option<String> {
+    use crate::connection_path::PathKind;
+    use std::sync::Mutex;
+    type Known = (String, Instant, Option<String>);
+    static KNOWN: Mutex<Option<Known>> = Mutex::new(None);
+    let address = core.server_url(core.active_server()?)?.to_owned();
+    if !crate::iroh_route::is_iroh(&address) {
+        return None;
+    }
+    let mut known = KNOWN.lock().ok()?;
+    let line = known.as_ref().filter(|(of, ..)| *of == address).and_then(|(.., line)| line.clone());
+    let fresh = known.as_ref().is_some_and(|(of, at, _)| *of == address && at.elapsed() < Duration::from_secs(5));
+    if !fresh {
+        *known = Some((address.clone(), Instant::now(), line.clone()));
+        std::thread::spawn(move || {
+            let path = crate::iroh_route::path(&address).ok();
+            let way = match path.as_ref().map(|path| path.kind) {
+                Some(PathKind::Direct) => "direct",
+                Some(PathKind::Relay) => "through a relay station, which can be slow",
+                _ => "not known yet",
+            };
+            let delay = path.and_then(|path| path.rtt_ms).map(|ms| format!(", {ms:.0} ms there and back"));
+            let line = format!("Connection to the server: {way}{}", delay.unwrap_or_default());
+            if let Ok(mut known) = KNOWN.lock() {
+                if let Some(known) = known.as_mut().filter(|(of, ..)| *of == address) {
+                    known.2 = Some(line);
+                }
+            }
+        });
+    }
+    line
+}
+
 fn send(core: &Core) {
     LAST.with(|l| l.set(Some(Instant::now())));
     // Never opens the sound devices just to show statistics.
@@ -61,6 +96,9 @@ fn send(core: &Core) {
         if let Some(advice) = recent_audio_drops(before, now) {
             lines.insert(0, advice.to_owned());
         }
+    }
+    if let Some(line) = connection_line(core) {
+        lines.insert(0, line);
     }
     if unavailable {
         lines.insert(0, "A selected audio device is unavailable. Reconnect it or select another device in Voice and video. Relay keeps your choice.".into());
