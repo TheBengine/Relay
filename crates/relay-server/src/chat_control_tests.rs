@@ -1498,3 +1498,45 @@ async fn actual_event_sockets_enforce_account_budget_release_slots_revoke_and_st
         .await
         .expect("late observers see persistent shutdown");
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn somebody_whose_relay_only_listens_is_still_online() {
+    use futures_util::SinkExt;
+    use tokio_tungstenite::tungstenite::Message;
+    let data = tempfile::tempdir().unwrap();
+    let state = AppState::open(data.path(), "listening", 0).unwrap();
+    let app = router(state.clone());
+    let host = signup(&app, "Host", "").await;
+    let friend = signup(&app, "Friend", &new_invite(&app, &host).await).await;
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let server = tokio::spawn(async move {
+        axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>()).await.unwrap();
+    });
+    let mut socket = tokio_tungstenite::connect_async(event_request(address, &host.token)).await.unwrap().0;
+    // Nothing was asked of the server for longer than somebody stays online.
+    lock(&state.0.db)
+        .execute("UPDATE user_presence SET last_seen=last_seen-300 WHERE user_id=?1", [&host.user.id])
+        .unwrap();
+    let seen = || {
+        let rows = social::presence(&lock(&state.0.db), &friend.user.id).unwrap();
+        rows.into_iter().find(|row| row.user_id == host.user.id).unwrap().status
+    };
+    socket.send(Message::Ping(Vec::new().into())).await.unwrap();
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while seen() != "online" {
+            let _ = tokio::time::timeout(Duration::from_millis(50), socket.next()).await;
+        }
+    })
+    .await
+    .expect("an answering connection keeps somebody online");
+    // One that is closed does not.
+    socket.close(None).await.unwrap();
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    lock(&state.0.db)
+        .execute("UPDATE user_presence SET last_seen=last_seen-300 WHERE user_id=?1", [&host.user.id])
+        .unwrap();
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert_eq!(seen(), "offline");
+    server.abort();
+}
