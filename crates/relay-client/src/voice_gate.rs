@@ -822,6 +822,22 @@ pub(crate) mod bench {
                 settings: AudioSettings { noise_model: NoiseModel::Studio, ..Default::default() },
                 kind: Some(studio),
             },
+            Chain {
+                name: "quality, automatic",
+                settings: AudioSettings { noise_model: NoiseModel::Quality, ..Default::default() },
+                kind: Some(SuppressorKind::FastEnhancer(crate::fastenhancer::Kind {
+                    variant: crate::fastenhancer::Variant::Quality,
+                    guarded: false,
+                })),
+            },
+            Chain {
+                name: "balanced, automatic",
+                settings: AudioSettings { noise_model: NoiseModel::Balanced, ..Default::default() },
+                kind: Some(SuppressorKind::FastEnhancer(crate::fastenhancer::Kind {
+                    variant: crate::fastenhancer::Variant::Balanced,
+                    guarded: false,
+                })),
+            },
         ]
     }
 

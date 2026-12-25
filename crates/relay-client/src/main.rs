@@ -138,6 +138,7 @@ mod message_format;
 mod native_invitation_wake;
 mod network;
 mod dpdfnet;
+mod fastenhancer;
 mod noise_suppressor;
 mod notifications;
 mod online_gifs;

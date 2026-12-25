@@ -21,7 +21,7 @@ pub fn ProcessingSection(snapshot: Rc<AudioSnapshot>, catalog: Rc<AudioCatalog>)
     let draft = &snapshot.draft;
     let noise = snapshot.choices.noise.clone();
     let enhanced = noise == "enhanced";
-    let simple = (enhanced || noise == "none").then(|| noise.clone());
+    let simple = catalog.noise.simple.iter().any(|choice| choice.value == noise).then(|| noise.clone());
     let models = &catalog.noise.models;
     let removed = draft.text("removed_noise_model").filter(|removed| enhanced && !removed.is_empty()).map(|removed| {
         models.iter().find(|model| model.value == removed).map_or(removed, |model| model.label.clone())
