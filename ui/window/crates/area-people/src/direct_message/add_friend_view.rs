@@ -114,7 +114,7 @@ pub fn AddFriendForm() -> Node {
                         input.set(event.value().into());
                         outcome.set(None);
                     }}
-                    placeholder={example}
+                    placeholder={if username_only { tr!("Friend's username") } else { example }}
                     className={cx![form_styles::input, form_styles::inputDesktop, (has_failed, form_styles::inputError)]}
                     disabled={is_loading.get()}
                     aria-label={tr!("Friend's username")}

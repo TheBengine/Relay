@@ -16,6 +16,10 @@ import type {FlowBlock, FlowField} from '../state/FlowTypes';
 import {ChoiceRow, Note, SliderRow} from './RelayControls';
 import styles from './RelaySettings.module.css';
 
+/** Nobody reads an invitation of several hundred letters: one line shows what it is, and marking it copies the whole. */
+const ONE_LINE = {whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis'} as const;
+const isLongLink = (text: string): boolean => text.length > 120 && !/\s/.test(text);
+
 export function Block({block}: {block: FlowBlock}) {
 	const {i18n} = useLingui();
 	switch (block.kind) {
@@ -38,7 +42,9 @@ export function Block({block}: {block: FlowBlock}) {
 		case 'code':
 			return (
 				<div className={styles.card}>
-					<div className={styles.mono}>{block.text}</div>
+					<div className={styles.mono} style={isLongLink(block.text) ? ONE_LINE : undefined}>
+						{block.text}
+					</div>
 					{block.copy && (
 						<div className={styles.row}>
 							<Button small variant="secondary" onClick={() => void TextCopyCommands.copy(i18n, block.copy ?? '')}>

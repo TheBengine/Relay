@@ -73,10 +73,6 @@ pub fn BulkGuildSettingsMenuItems(guilds: Vec<Id>, on_close: Callback) -> Node {
                 {line(tr!("Suppress role mentions"), UserGuildSettings { suppress_roles: Field::Is(true), ..none() })}
                 {line(tr!("Allow role mentions"), UserGuildSettings { suppress_roles: Field::Is(false), ..none() })}
             </MenuGroup>
-            <MenuGroup>
-                {line(tr!("Enable mobile push notifications"), UserGuildSettings { mobile_push: Field::Is(true), ..none() })}
-                {line(tr!("Disable mobile push notifications"), UserGuildSettings { mobile_push: Field::Is(false), ..none() })}
-            </MenuGroup>
         </>
     };
     let privacy_line = |label: Str, bots: bool, allow: bool| {

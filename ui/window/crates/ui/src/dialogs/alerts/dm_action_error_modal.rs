@@ -19,7 +19,7 @@ pub fn show_dm_action_error_modal(code: Option<&str>, api_message: Option<Str>) 
         ),
         Some(codes::CANNOT_SEND_MESSAGES_TO_USER) => ("You can't message this user", cannot.into()),
         Some(codes::COMMUNITY_MEMBER_DMS_DISABLED) => ("You can't message this user", said(cannot)),
-        Some(codes::UNKNOWN_USER) => ("User not found", "This user no longer exists. Refresh and try again.".into()),
+        Some(codes::UNKNOWN_USER) => ("User not found", "This user no longer exists.".into()),
         Some(codes::RATE_LIMITED) => (RATE_LIMITED_ERROR_TITLE, RATE_LIMITED_ERROR_BODY.into()),
         Some(codes::MAX_GROUP_DM_RECIPIENTS) => (
             "This group has too many people",

@@ -20,8 +20,8 @@ pub fn StartPage() -> Node {
     });
     let brand = host::instance::document().map(|document| {
         let name = document["app_public"]["branding"]["product_name"].as_str().unwrap_or("Relay").to_string();
-        let host = dom::window().location().host().ok().filter(|host| !host.is_empty());
-        jsx! { <AuthBrandPanel productName={name} host={host.map(Str::from)} /> }
+        // The page's own address is one inside this PC, so it is not shown.
+        jsx! { <AuthBrandPanel productName={name} /> }
     });
     use_auth_shell_hint_capture(brand.is_some());
     let main = style! { "opacity" => 1, "transform" => "translateY(0px) scale(1)" };

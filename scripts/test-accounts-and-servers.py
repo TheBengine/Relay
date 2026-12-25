@@ -651,7 +651,7 @@ def join(bench, start):
         steps.see(f"Join {ui.COMMUNITY}")
         steps.write("input:not([type=password])", "Guest")
         steps.click("Join", last=True)
-        steps.see("only with an invitation")
+        steps.see("already been used or has expired")
         steps.done("used-invitation")
         iroh.close(steps)
         steps.click("I have an invitation")

@@ -43,12 +43,12 @@ const APP_AUDIO_HINT_DESCRIPTOR = msg({
 	comment: 'Relay share picker switch description.',
 });
 const LAYERED_DESCRIPTOR = msg({
-	message: 'Layered video (VP9)',
+	message: 'Adapt to slow connections',
 	comment: 'Relay share picker switch. One layered VP9 stream so slow viewers get a smaller layer.',
 });
-const HARDWARE_HINT = msg({message: 'Choose Automatic encoding in Voice & Video to enable VP9 layers.'});
+const HARDWARE_HINT = msg({message: 'Needs Automatic encoding, which you choose in Voice & video.'});
 const LAYERED_HINT_DESCRIPTOR = msg({
-	message: 'Viewers on slow connections get a smaller picture instead of stutter. Uses the software encoder.',
+	message: "Viewers on slow connections get a smaller picture instead of stutter. Uses more of this PC's processor.",
 	comment: 'Relay share picker switch description.',
 });
 const GO_LIVE_DESCRIPTOR = msg({message: 'Go Live', comment: 'Relay share picker button that starts sharing.'});
@@ -172,6 +172,15 @@ export const RelaySharePicker = observer(({host, mode}: Props) => {
 					}}
 					data-flx="relay.share-picker.tabs"
 				/>
+				{/* Above the pictures, because a click on one starts the share. */}
+				<Switch
+					label={i18n._(APP_AUDIO_DESCRIPTOR)}
+					description={i18n._(APP_AUDIO_HINT_DESCRIPTOR)}
+					value={audioAllowed && applicationAudio}
+					disabled={!audioAllowed}
+					onChange={setApplicationAudio}
+					data-flx="relay.share-picker.application-audio"
+				/>
 				{failed ? (
 					<p role="alert" data-flx="relay.share-picker.error">
 						{i18n._(LOAD_FAILED_DESCRIPTOR)}
@@ -189,14 +198,6 @@ export const RelaySharePicker = observer(({host, mode}: Props) => {
 						data-flx="relay.share-picker.grid"
 					/>
 				)}
-				<Switch
-					label={i18n._(APP_AUDIO_DESCRIPTOR)}
-					description={i18n._(APP_AUDIO_HINT_DESCRIPTOR)}
-					value={audioAllowed && applicationAudio}
-					disabled={!audioAllowed}
-					onChange={setApplicationAudio}
-					data-flx="relay.share-picker.application-audio"
-				/>
 				<Switch
 					label={i18n._(LAYERED_DESCRIPTOR)}
 					description={i18n._(hardware ? HARDWARE_HINT : LAYERED_HINT_DESCRIPTOR)}
