@@ -27,6 +27,7 @@ import os
 import pathlib
 import re
 import shutil
+import signal
 import sys
 import tempfile
 import time
@@ -224,6 +225,27 @@ def change(steps, button):
     steps.click(button, last=True)
 
 
+def slow_first_start(person, programs, client):
+    """Relay is closed right after the first change, and the server answers late at the next start: the draft stays."""
+    change(person.steps, "Use the previous window")
+    person.stop(programs)
+    server = next(process for name, process in programs.started if name == "server")
+    os.kill(server.pid, signal.SIGSTOP)
+    try:
+        steps = person.start(programs, client)
+        person.visit()
+        inside(steps, False)
+        time.sleep(3)  # Longer than the window waits before it writes down what it changed.
+    finally:
+        os.kill(server.pid, signal.SIGCONT)
+    open_community(steps)
+    steps.until("the draft after a slow start", lambda: DRAFT in (steps.page.evaluate(f"{TEXT_FIELD}?.innerText") or ""))
+    steps.done("draft-after-a-slow-start")
+    change(steps, "Use the new window")
+    inside(steps, True)
+    return steps
+
+
 def by_choice(person, programs, server, client):
     steps = person.start(programs, client)
     if WINDOWS:
@@ -238,6 +260,8 @@ def by_choice(person, programs, server, client):
     steps.page.evaluate(f"{TEXT_FIELD}.focus()")
     steps.page.call("Input.insertText", text=DRAFT)
     time.sleep(2)
+    if not WINDOWS:
+        steps = slow_first_start(person, programs, client)
     for new, button in ((False, "Use the previous window"), (True, "Use the new window")):
         change(steps, button)
         inside(steps, new)
