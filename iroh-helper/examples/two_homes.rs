@@ -5,7 +5,7 @@
 //! of our own. The script puts each of the three in its own network.
 //!
 //!     two_homes relay ADDRESS [BYTES_PER_SECOND]
-//!     two_homes host ADDRESS [TURN_SERVER [MOST_BYTES]]    with the test's name and password
+//!     two_homes host ADDRESS [TURN_SERVER [MOST_BYTES]]    name and password from TURN_USERNAME and TURN_PASSWORD, or the test's
 //!     two_homes friend ADDRESS SECONDS      one line of JSON at the end
 use anyhow::Result;
 use bytes::Bytes;
@@ -24,6 +24,10 @@ const EVERY: Duration = Duration::from_millis(20);
 /// How long pictures are asked for at the end.
 const PICTURES: Duration = Duration::from_secs(4);
 const VOICE_BYTES: usize = 240;
+
+fn secret(name: &str, usual: &str) -> String {
+    std::env::var(name).unwrap_or_else(|_| usual.into())
+}
 
 fn key(number: u8) -> SecretKey {
     SecretKey::from_bytes(&[number; 32])
@@ -68,7 +72,7 @@ async fn main() -> Result<()> {
         "host" => {
             let turn = args.get(2).map(|address| {
                 let turn = Turn::default();
-                turn.set_server(Some(Server { address: address.clone(), username: "relay".into(), password: "homes".into(), valid_secs: 3600, most_bytes: args.get(3).map_or(u64::MAX / 4, |most| most.parse().unwrap()) }));
+                turn.set_server(Some(Server { address: address.clone(), username: secret("TURN_USERNAME", "relay"), password: secret("TURN_PASSWORD", "homes"), valid_secs: 3600, most_bytes: args.get(3).map_or(u64::MAX / 4, |most| most.parse().unwrap()) }));
                 turn
             });
             let endpoint = endpoint(&url, 1, turn.clone()).await?;
@@ -107,6 +111,7 @@ async fn main() -> Result<()> {
             let connection = endpoint.connect(host, ALPN).await?;
             let connected = start.elapsed();
             let (mut sent, mut direct, mut delays) = (0usize, None, Vec::new());
+            let (mut silence, mut heard) = (Duration::ZERO, None::<Instant>);
             let mut tick = tokio::time::interval(EVERY);
             let end = Instant::now() + seconds;
             while Instant::now() < end {
@@ -122,10 +127,12 @@ async fn main() -> Result<()> {
                     }
                     packet = connection.read_datagram() => {
                         let then = u64::from_le_bytes(packet?[..8].try_into()?);
+                        silence = silence.max(heard.replace(Instant::now()).map_or(Duration::ZERO, |last| last.elapsed()));
                         delays.push((start.elapsed().as_micros() as u64 - then) as f64 / 1000.0);
                     }
                 }
             }
+            silence = silence.max(heard.map_or(Duration::ZERO, |last| last.elapsed()));
             // How much the host gets through to the friend.
             let (mut ask, mut pictures) = connection.open_bi().await?;
             ask.write_all(b"go").await?;
@@ -154,6 +161,7 @@ async fn main() -> Result<()> {
                     "direct_s": direct.map(|at| at.as_secs_f64()),
                     "sent": sent,
                     "came_back": delays.len(),
+                    "longest_silence_s": silence.as_secs_f64(),
                     "pictures_kbit": kbit,
                     "pictures_pause_s": pause.as_secs_f64(),
                     "ends_on_relay": relayed,

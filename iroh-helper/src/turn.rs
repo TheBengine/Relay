@@ -54,6 +54,10 @@ pub(crate) const STUCK: Duration = Duration::from_secs(4);
 const UNUSED: Duration = Duration::from_secs(120);
 /// Friends' packets which are still on their way come this long at most.
 const LEAVING: Duration = Duration::from_millis(500);
+/// A server that is silent this long while we send is asked whether it is there,
+/// and given up when it does not answer. iroh alone takes far longer to leave.
+const SILENT: Duration = Duration::from_millis(700);
+const GONE: Duration = Duration::from_millis(1500);
 
 /// What a TURN server wants to know. The password is never printed.
 #[derive(Clone, PartialEq, Eq, Deserialize)]
@@ -85,6 +89,7 @@ impl Server {
 
 // STUN messages, RFC 8489.
 const COOKIE: [u8; 4] = [0x21, 0x12, 0xa4, 0x42];
+const BINDING: u16 = 0x001;
 const ALLOCATE: u16 = 0x003;
 const REFRESH: u16 = 0x004;
 const SEND: u16 = 0x016;
@@ -212,6 +217,8 @@ struct Allocation {
     channels: RwLock<HashMap<SocketAddrV4, u16>>,
     friends: Mutex<HashMap<SocketAddrV4, Instant>>,
     answers: Mutex<HashMap<Transaction, mpsc::Sender<Vec<u8>>>>,
+    /// When the server last sent anything at all.
+    heard: Mutex<Instant>,
 }
 
 #[derive(Default)]
@@ -308,6 +315,7 @@ impl Allocation {
                     channels: RwLock::default(),
                     friends: Mutex::default(),
                     answers: Mutex::default(),
+                    heard: Mutex::new(Instant::now()),
                 });
             }
             let (Some(realm), Some(nonce), 401 | 438) = (answer.get(A_REALM), answer.get(A_NONCE), answer.error()) else {
@@ -370,6 +378,7 @@ impl Allocation {
                 crate::after_udp_error().await;
                 continue;
             };
+            *self.heard.lock().unwrap() = Instant::now();
             let bytes = &buffer[..size];
             let (peer, data) = if size >= 4 && bytes[0] >> 6 == 1 {
                 let channel = u16::from_be_bytes([bytes[0], bytes[1]]);
@@ -402,6 +411,7 @@ impl Allocation {
         let (mut permitted, mut bound) = (HashMap::<Ipv4Addr, Instant>::new(), HashMap::<SocketAddrV4, Instant>::new());
         let (mut refreshed, mut next) = (Instant::now(), FIRST_CHANNEL);
         let opened = Instant::now();
+        let mut doubted: Option<Instant> = None;
         let mut round = tokio::time::interval(Duration::from_millis(100));
         round.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         loop {
@@ -414,6 +424,16 @@ impl Allocation {
             let used = friends.iter().map(|(_, last)| *last).max().unwrap_or(opened);
             if used.elapsed() > UNUSED {
                 return Ok(());
+            }
+            let heard = *self.heard.lock().unwrap();
+            if heard >= used || heard.elapsed() < SILENT {
+                doubted = None;
+            } else {
+                if doubted.get_or_insert_with(Instant::now).elapsed() > GONE {
+                    return Err(io::Error::other("the TURN server no longer answers"));
+                }
+                // Needs no sign-in; any answer will do.
+                let _ = self.socket.send(&Message::new(BINDING, &number()?).0).await;
             }
             let due: Vec<Ipv4Addr> = iroh::outside::sent_to(REMEMBER)
                 .into_iter()

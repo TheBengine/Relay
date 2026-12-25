@@ -246,6 +246,9 @@ jobs:
           sudo systemctl disable --now coturn || true
           cargo build --locked --manifest-path iroh-helper/Cargo.toml --example two_homes
           sudo python3 scripts/test-two-homes.py --program iroh-helper/target/debug/examples/two_homes
+      # The whole setup of our own TURN station, on this throwaway machine.
+      - name: Our TURN station installs, counts and stops
+        run: sudo python3 scripts/test-turn-station.py --yes-change-this-machine
       - name: Updater, protocol and encryption tests
         run: |
           export RELAY_TEST_WORK_ROOT="$RUNNER_TEMP/relay-work"

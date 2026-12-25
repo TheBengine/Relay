@@ -17,11 +17,15 @@ it does not: real routers, Windows, and iroh's own public relays.
 Some cases add a TURN server (coturn), which lends the host an outside address
 when the provider lets nothing through between its own customers.
 
-Needs root, iproute2, iptables and coturn. Everything lives in network namespaces with
+The last ones use our own station (deploy/turn-station) with its real settings and
+firewall, behind an address that is not its own, as at Oracle.
+
+Needs root, iproute2, iptables, nftables and coturn. Everything lives in network namespaces with
 names that start with "relayhome" and is removed at the end.
 """
 from __future__ import annotations
 import argparse
+import importlib.util
 import json
 import os
 import pathlib
@@ -32,10 +36,22 @@ import time
 
 RELAY = '44.55.66.1'  # iroh does not offer private addresses to the other side
 HOMES = {'host': ('44.55.66', 2, '192.168.1'), 'friend': ('44.77.88', 3, '192.168.50')}
+STATION = ('44.66.77.7', '10.9.0.2')  # from outside, and what the machine itself knows
 PREFIX = 'relayhome-'
 DELAY_MS = 10  # each way between a home and the internet
 # A proxy of this machine is not reachable from inside the homes.
 ENVIRONMENT = {name: value for name, value in os.environ.items() if not name.lower().endswith('_proxy')}
+
+
+def load_station():
+    path = pathlib.Path(__file__).resolve().parent.parent / 'deploy/turn-station/station.py'
+    spec = importlib.util.spec_from_file_location('station', path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+station = load_station()
 
 
 def run(*command: str, check=True) -> subprocess.CompletedProcess:
@@ -103,6 +119,25 @@ def put_up(answers: str, blocked: str) -> None:
         run(*inside('internet', 'iptables', '-A', 'FORWARD', '-j', 'DROP'))
 
 
+def put_up_station(may_send: int) -> None:
+    outside, private = STATION
+    run('ip', 'netns', 'add', PREFIX + 'station')
+    run('ip', 'link', 'add', 'ens3', 'netns', PREFIX + 'station', 'type', 'veth', 'peer', 'name', 'to-s', 'netns', PREFIX + 'internet')
+    ip('internet', 'addr', 'add', '10.9.0.1/24', 'dev', 'to-s')
+    ip('internet', 'link', 'set', 'to-s', 'up')
+    ip('station', 'link', 'set', 'lo', 'up')
+    ip('station', 'addr', 'add', f'{private}/24', 'dev', 'ens3')
+    ip('station', 'link', 'set', 'ens3', 'up')
+    ip('station', 'route', 'add', 'default', 'via', '10.9.0.1')
+    slow('internet', 'to-s')
+    slow('station', 'ens3')
+    for rule in (f'-t nat -A PREROUTING -d {outside} -j DNAT --to-destination {private}',
+                 f'-t nat -A POSTROUTING -s {private} -j SNAT --to-source {outside}',
+                 '-I FORWARD -i to-s -j ACCEPT', '-I FORWARD -o to-s -j ACCEPT'):
+        run(*inside('internet', 'iptables', *rule.split()))
+    subprocess.run(inside('station', 'nft', '-f', '-'), input=station.rules(may_send), text=True, check=True, env=ENVIRONMENT)
+
+
 def wait_ready(child: subprocess.Popen, log: pathlib.Path, name: str) -> None:
     until = time.monotonic() + 20
     while 'ready' not in log.read_text():
@@ -111,28 +146,42 @@ def wait_ready(child: subprocess.Popen, log: pathlib.Path, name: str) -> None:
         time.sleep(.05)
 
 
-def try_once(program: pathlib.Path, seconds: int, rate: int | None, turn: bool, most: int | None) -> dict:
+def try_once(program: pathlib.Path, seconds: int, rate: int | None, turn: bool, most: int | None,
+             own: bool, off_after: float | None) -> dict:
     with tempfile.TemporaryDirectory() as folder:
         children = []
         try:
-            if turn:
+            sign_in, server = {}, f'{RELAY}:3478'
+            if own:
+                (pathlib.Path(folder) / 'turn.conf').write_text(station.config('test-secret', *STATION))
+                told = station.sign_in('test-secret', f'{STATION[0]}:{station.PORT}')
+                sign_in, server = {'TURN_USERNAME': told['username'], 'TURN_PASSWORD': told['password']}, told['address']
+                children.append(subprocess.Popen(inside(
+                    'station', 'turnserver', '-c', f'{folder}/turn.conf', '--pidfile', f'{folder}/turn.pid', '--userdb', f'{folder}/turndb'),
+                    stdout=open(f'{folder}/turn.log', 'w'), stderr=subprocess.STDOUT, env=ENVIRONMENT))
+            elif turn:
                 children.append(subprocess.Popen(inside(
                     'internet', 'turnserver', '-n', '--listening-ip', RELAY, '--relay-ip', RELAY, '--lt-cred-mech', '--user', 'relay:homes',
                     '--realm', 'two-homes', '--no-cli', '--no-tls', '--no-dtls', '--log-file', 'stdout', '--simple-log',
                     '--pidfile', f'{folder}/turn.pid', '--userdb', f'{folder}/turndb'),
                     stdout=open(f'{folder}/turn.log', 'w'), stderr=subprocess.STDOUT, env=ENVIRONMENT))
             for net, role, more in (('internet', 'relay', [str(rate)] if rate else []),
-                                    ('host', 'host', [f'{RELAY}:3478', *([str(most)] if most else [])] if turn else [])):
+                                    ('host', 'host', [server, *([str(most)] if most else [])] if turn else [])):
                 log = pathlib.Path(folder) / f'{role}.log'
                 with open(log, 'w') as out:
                     children.append(subprocess.Popen(inside(net, str(program), role, RELAY, *more), stdout=out, stderr=out,
-                                                     env=ENVIRONMENT))
+                                                     env={**ENVIRONMENT, **sign_in}))
                 wait_ready(children[-1], log, role)
-            friend = subprocess.run(inside('friend', str(program), 'friend', RELAY, str(seconds)), capture_output=True,
-                                    text=True, timeout=seconds + 30, env=ENVIRONMENT)
+            friend = subprocess.Popen(inside('friend', str(program), 'friend', RELAY, str(seconds)), stdout=subprocess.PIPE,
+                                      stderr=subprocess.PIPE, text=True, env=ENVIRONMENT)
+            children.append(friend)
+            if off_after:
+                time.sleep(off_after)
+                ip('internet', 'link', 'set', 'to-s', 'down')
+            out, errors = friend.communicate(timeout=seconds + 30)
             if friend.returncode:
-                raise RuntimeError(f'the friend stopped: {friend.stderr[-600:]}')
-            return json.loads(friend.stdout.splitlines()[-1])
+                raise RuntimeError(f'the friend stopped: {errors[-600:]}')
+            return json.loads(out.splitlines()[-1])
         finally:
             for child in reversed(children):
                 child.kill()
@@ -152,6 +201,9 @@ CASES = (
     ('the same provider, and the TURN server may carry 5 MB', '', 'between', 60_000, 'spent'),
     ('a TURN server, and the friend has no UDP', '', 'friend-udp', 60_000, 'relay'),
     ('no UDP out of either home', '', 'udp', 60_000, 'relay'),
+    ('our own station, and a TURN sign-in as the Friends service makes it', '', 'between', 60_000, 'own'),
+    ('our own station has sent its month of TURN traffic', '', 'between', 60_000, 'own-spent'),
+    ('our own station is switched off during a TURN call', '', 'between', 60_000, 'own-gone'),
 )
 
 
@@ -160,7 +212,7 @@ def judge(result: dict, expected: str) -> str | None:
         return 'too much of the voice was lost'
     if expected == 'direct' and result['direct_s'] is None:
         return 'there was no direct connection'
-    if expected == 'turn':
+    if expected in ('turn', 'own'):
         if result['direct_s'] is None:
             return 'the way through the TURN server was not found'
         if (result['pictures_kbit'] or 0) < 5_000:
@@ -169,6 +221,11 @@ def judge(result: dict, expected: str) -> str | None:
         if result['direct_s'] is None:
             return 'the way through the TURN server was not found'
         if not result['ends_on_relay'] or result['pictures_pause_s'] > 3:
+            return 'the call did not go back to the relay in time'
+    if expected in ('own-spent', 'own-gone'):
+        if result['direct_s'] is None:
+            return 'the way through the station was not found'
+        if not result['ends_on_relay'] or max(result['longest_silence_s'], result['pictures_pause_s']) > 5:
             return 'the call did not go back to the relay in time'
     if expected == 'relay' and result['direct_s'] is not None:
         return 'these homes cannot have a direct connection; the test itself is wrong'
@@ -194,12 +251,16 @@ def main() -> int:
     for name, answers, blocked, rate, expected in CASES:
         if args.only not in name:
             continue
-        take_down()
         try:
-            put_up(answers, blocked)
+            own = expected.startswith('own')
             for attempt in (1, 2):
+                take_down()
+                put_up(answers, blocked)
+                if own:
+                    put_up_station(3_000_000 if expected == 'own-spent' else 10**12)
                 result = try_once(args.program.resolve(), 14 if 'TURN' in name else args.seconds, rate, 'TURN' in name,
-                                  5_000_000 if expected == 'spent' else None)
+                                  5_000_000 if expected == 'spent' else None, own,
+                                  9 if expected == 'own-gone' else None)
                 problem = judge(result, expected)
                 if problem is None:
                     break
