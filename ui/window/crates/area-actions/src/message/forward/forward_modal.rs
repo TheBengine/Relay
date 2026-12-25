@@ -5,7 +5,7 @@ use super::forward_default_destinations::ForwardDestination;
 use super::forward_destination_icon::ForwardDestinationIcon;
 use super::forward_destination_selection::MAX_FORWARD_DESTINATIONS;
 use super::forward_message_preview::ForwardMessagePreview;
-use super::relay_forward_notice::RelayForwardNotice;
+use super::relay_forward_notice::{RelayForwardNotice, RelayForwardProgress};
 use super::use_forward_destinations::{use_forward_destinations, ForwardDestinationOption, ForwardDestinations};
 use super::ForwardMediaSelection;
 use host::log::Logger;
@@ -317,6 +317,7 @@ fn ForwardModal(asked: MessageForward) -> Node {
             </modal::Content>
             <div className={modal_styles::footerSection} data-flx="messaging.forward-modal.div--8">
                 <RelayForwardNotice message={&message} selected={chosen.clone()} />
+                <RelayForwardProgress message={&message} files={selection.attachment_ids.clone()} active={is_forwarding.get()} />
                 <ForwardMessagePreview message={&message} selection={selection} embedChannel={composer_channel.clone()} />
                 <Comment channel={composer_channel} messageChannel={message.channel_id} text={comment} disabled={is_comment_disabled}
                     notice={resolve_notice(&selected_options)} onSubmit={submit} />
@@ -326,7 +327,8 @@ fn ForwardModal(asked: MessageForward) -> Node {
                     <Trans>{tr!("Cancel")}</Trans>
                 </Button>
                 <Button onClick={move |event: MouseEvent| send.call(event.shift_key())}
-                    disabled={chosen.is_empty() || is_forwarding.get() || is_blocked || is_too_long} data-flx="messaging.forward-modal.button.forward">
+                    disabled={chosen.is_empty() || is_forwarding.get() || is_blocked || is_too_long}
+                    submitting={is_forwarding.get()} data-flx="messaging.forward-modal.button.forward">
                     {tr!("Send ({selectedCount}/{selectionLimit})", selectedCount = chosen.len(), selectionLimit = MAX_FORWARD_DESTINATIONS)}
                 </Button>
             </modal::Footer>
