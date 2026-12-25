@@ -31,5 +31,5 @@ while time.time() - T0 < 1800:
     if still or dwm.DwmFlush(): time.sleep(0.01)
     if not still:
         count[0] += 1; drawn += 1; now = time.perf_counter()
-        if now - since >= 1: rate[0] = round(drawn / (now - since)); since, drawn = now, 0
+        if now - since >= 1: rate[0] = round(drawn / (now - since)); since, drawn = now, 0; print("draws", rate[0], flush=True) if sys.stdout else None
         u.InvalidateRect(h, None, False); u.UpdateWindow(h)

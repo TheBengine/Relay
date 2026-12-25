@@ -1,0 +1,22 @@
+name: Capture rate (temporary)
+on:
+  push:
+    branches: [claude/project-thread-cgeyk2]
+permissions:
+  contents: read
+jobs:
+  rate:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - shell: pwsh
+        run: |
+          (Get-ComputerInfo OsName, OsBuildNumber | Out-String)
+          Get-CimInstance Win32_VideoController | Format-List Name, CurrentRefreshRate
+          cargo build --release --manifest-path tmp-capture/Cargo.toml
+          $w = Start-Process python -ArgumentList '-I','-u','scripts/test-copy/test-window.py' -PassThru -RedirectStandardOutput draws.txt -RedirectStandardError err.txt
+          Start-Sleep 3
+          .\tmp-capture\target\release\tmp-capture.exe
+          Get-Content draws.txt, err.txt
+          Stop-Process -Id $w.Id
