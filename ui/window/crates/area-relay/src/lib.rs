@@ -7,6 +7,7 @@ mod layout;
 mod relay;
 
 use relay::components::relay_connection_bar;
+use relay::components::relay_route_sign::RelayRouteSign;
 use relay::guild_admin::relay_kind_mark::{RelayKindMark, RelayKindNotice};
 use relay::messaging::relay_composer_notices::RelayComposerNotices;
 use relay::messaging::relay_protection_mark::{RelayProtectionMark, RelayUnavailableBody};
@@ -22,6 +23,7 @@ pub fn register() {
     slots::START_RELAY.fill(|()| relay::relay_startup::start_relay());
     slots::RELAY_CONNECTION_BAR.fill(|()| jsx! { <relay_connection_bar::RelayConnectionBar/> });
     slots::RELAY_CONNECTION_ROWS.fill(|()| relay_connection().rows());
+    slots::RELAY_ROUTE_SIGN.fill(|class_name| jsx! { <RelayRouteSign class_name={class_name} /> });
     slots::RELAY_GUILD_NOTICE.fill(relay_connection_bar::relay_guild_notice);
     slots::RELAY_GROUP_INVITATIONS_ROW.fill(relay::people::group_invitations_row::row);
     slots::RELAY_COMPOSER_NOTICES.fill(|(channel, guild)| jsx! { <RelayComposerNotices channel={channel} guild={guild} /> });

@@ -31,6 +31,8 @@ pub enum PathKind {
     PeerRelay,
     /// A public relay server forwards the traffic. This adds delay.
     Relay,
+    /// A TURN server lends the host an address and passes the packets on.
+    Turn,
     Unknown,
 }
 
@@ -92,6 +94,7 @@ impl PathReport {
                 Some(code) => format!("via relay ({})", region_name(code)),
                 None => "via relay".into(),
             }),
+            PathKind::Turn => parts.push("via Cloudflare".into()),
             PathKind::Unknown => parts.push("measuring…".into()),
         }
         if let Some(ms) = self.rtt_ms {
@@ -115,6 +118,90 @@ impl PathReport {
             _ => None,
         }
     }
+}
+
+/// The sign in the window: which way this PC reaches the server on screen.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Sign {
+    pub headline: String,
+    pub quality: Quality,
+    pub explanation: &'static str,
+}
+
+/// `sample` is the latest measurement, None before the first.
+pub fn sign(address: &str, sample: Option<&PathSample>) -> Sign {
+    let host = url::Url::parse(address).ok().and_then(|url| url.host_str().map(str::to_owned)).unwrap_or_default();
+    let waiting = |headline: &str, explanation| Sign { headline: headline.into(), quality: Quality::Unknown, explanation };
+    let report = match sample {
+        Some(PathSample { state: SampleState::Failed, .. }) => {
+            return waiting("No answer from the server", "The last check got no answer. Relay keeps trying.");
+        }
+        Some(PathSample { state: SampleState::Current, report: Some(report), .. }) => report,
+        _ => return waiting("Checking the connection…", "Relay is finding out which way it reaches the server."),
+    };
+    let (way, best, explanation) = match (report.transport, report.kind) {
+        (_, PathKind::Unknown) => {
+            return waiting("Checking the connection…", "Relay is finding out which way it reaches the server.");
+        }
+        (Transport::Direct, _) if is_loopback(&host) => {
+            return Sign {
+                headline: "On this PC".into(),
+                quality: Quality::Good,
+                explanation: "The server runs on this PC, so nothing goes over the internet to reach it. Your friends each have a connection of their own.",
+            };
+        }
+        (Transport::Direct, _) if report.same_network => (
+            "Home network", Quality::Good,
+            "The server is on your own network, so nothing goes over the internet.",
+        ),
+        (Transport::Direct, _) if host.ends_with(".ts.net") => (
+            "Through Tailscale", Quality::Fair,
+            "The server is reached through a public address at Tailscale, which passes everything on.",
+        ),
+        (Transport::Direct, _) => (
+            "Direct to the server", Quality::Good,
+            "This PC connects straight to the server's own internet address.",
+        ),
+        (Transport::Iroh, PathKind::Direct) => (
+            "Direct connection", Quality::Good,
+            "Peer to peer: this PC and the server's PC send straight to each other, with nothing in between.",
+        ),
+        (Transport::Tailscale, PathKind::Direct) => (
+            "Direct connection", Quality::Good,
+            "Peer to peer over Tailscale: this PC and the server's PC send straight to each other, with nothing in between.",
+        ),
+        (_, PathKind::Turn) => (
+            "Through Cloudflare", Quality::Good,
+            "The two homes cannot reach each other directly, so Cloudflare passes everything on. It cannot read it. Relay goes back to a direct connection when one works.",
+        ),
+        (Transport::Tailscale, PathKind::PeerRelay) => (
+            "Through your relay machine", Quality::Good,
+            "A machine in your own Tailscale network passes everything on.",
+        ),
+        (Transport::Tailscale, _) => (
+            "Through Tailscale", Quality::Fair,
+            "No direct way was found, so Tailscale's relay passes everything on. It cannot read it, but it is slower. Relay changes to a direct connection when one works.",
+        ),
+        (Transport::Iroh, _) => (
+            "Through iroh's relay", Quality::Fair,
+            "No direct way was found, so iroh's public relay passes everything on. It cannot read it, but it is slow: talking works, and shared screens can lag. Relay changes to a direct connection when one works. A public IPv4 address at one of the homes, or IPv6 at both, can make that possible.",
+        ),
+    };
+    let quality = match (report.quality(), best) {
+        // Something in between is never shown as the best there is.
+        (Quality::Good | Quality::Unknown, best) => best,
+        (slower, _) => slower,
+    };
+    let headline = match report.rtt_ms {
+        Some(ms) => format!("{way} · {:.0} ms", ms.max(1.0)),
+        None => way.into(),
+    };
+    Sign { headline, quality, explanation }
+}
+
+fn is_loopback(host: &str) -> bool {
+    host.eq_ignore_ascii_case("localhost")
+        || host.trim_matches(['[', ']']).parse::<IpAddr>().is_ok_and(|ip| ip.is_loopback())
 }
 
 /// Plain names for the public relay regions Tailscale uses. An unknown code is
@@ -684,6 +771,43 @@ mod tests {
         assert!(cache.begin_if_due(b, start));
         assert!(!cache.begin_if_due(b, start + Duration::from_secs(10)));
         assert!(cache.begin_if_due(b, start + Duration::from_secs(16)));
+    }
+
+    #[test]
+    fn the_sign_names_the_way_and_never_calls_a_detour_direct() {
+        let words = |address: &str, transport, kind, ms| {
+            let same_network = direct_report(address, None).same_network;
+            let report = PathReport { same_network, ..report(transport, kind, None, ms) };
+            let sample = PathSample { report: Some(report), age: Some(Duration::ZERO), state: SampleState::Current };
+            let sign = sign(address, Some(&sample));
+            (sign.headline, sign.quality)
+        };
+        let iroh = "http://k.iroh:4580";
+        assert_eq!(words(iroh, Transport::Iroh, PathKind::Direct, Some(12.4)), ("Direct connection · 12 ms".into(), Quality::Good));
+        assert_eq!(words(iroh, Transport::Iroh, PathKind::Relay, Some(40.0)), ("Through iroh's relay · 40 ms".into(), Quality::Fair));
+        assert_eq!(words(iroh, Transport::Iroh, PathKind::Relay, Some(190.0)).1, Quality::Poor);
+        assert_eq!(words(iroh, Transport::Iroh, PathKind::Turn, Some(15.0)), ("Through Cloudflare · 15 ms".into(), Quality::Good));
+        assert_eq!(words(iroh, Transport::Iroh, PathKind::Unknown, None), ("Checking the connection…".into(), Quality::Unknown));
+        assert_eq!(words("http://100.100.5.6:4580", Transport::Tailscale, PathKind::Relay, None), ("Through Tailscale".into(), Quality::Fair));
+        let direct = |address| words(address, Transport::Direct, PathKind::Direct, Some(0.3)).0;
+        assert_eq!(direct("http://127.0.0.1:4580"), "On this PC");
+        assert_eq!(direct("http://[::1]:4580"), "On this PC");
+        assert_eq!(direct("http://192.168.1.50:4580"), "Home network · 1 ms");
+        assert_eq!(direct("https://relay.example.ts.net/people"), "Through Tailscale · 1 ms");
+        assert_eq!(direct("https://chat.example.org"), "Direct to the server · 1 ms");
+    }
+
+    #[test]
+    fn the_sign_does_not_keep_an_old_way_when_the_server_is_silent() {
+        let mut cache = PathCache::default();
+        let now = Instant::now();
+        let address = "http://k.iroh:4580";
+        assert_eq!(sign(address, None).headline, "Checking the connection…");
+        cache.begin_if_due(address, now);
+        cache.finish(address, report(Transport::Iroh, PathKind::Direct, None, Some(9.0)), now);
+        assert_eq!(sign(address, cache.sample(address, now).as_ref()).headline, "Direct connection · 9 ms");
+        cache.fail(address, now);
+        assert_eq!(sign(address, cache.sample(address, now).as_ref()).headline, "No answer from the server");
     }
 
     #[test]

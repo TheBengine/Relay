@@ -407,6 +407,8 @@ crate::slots! {
     /// Rows above the window that say which community cannot be reached.
     pub RELAY_CONNECTION_BAR(()) -> Node;
     pub RELAY_CONNECTION_ROWS(()) -> usize;
+    /// The line above the person's name: which way Relay reaches the server on screen. Gets the class of the row.
+    pub RELAY_ROUTE_SIGN(&'static str) -> Node;
     /// Stands in the middle of a community that shows no channels because Relay is not connected to it.
     pub RELAY_GUILD_NOTICE(Id) -> Option<RelayGuildNotice>;
     /// "Group invitations" under Friends, nothing without any; the props draw the row around it.

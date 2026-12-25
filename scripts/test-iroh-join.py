@@ -16,6 +16,7 @@ mode, so nothing leaves this machine. It fails when
 - a dead iroh route has no way on: the invitation's direct address by itself,
   Tailscale when the person asks for it;
 - the friend cannot join with the invitation alone, read, write and call;
+- the window does not say that the connection is a direct one;
 - the friend is lost after the host stopped and started the server again, and
   the friend's Relay was closed meanwhile.
 """
@@ -161,12 +162,15 @@ def walk(page, host, server, route, server_id, address, out):
     server.say(ui.HELLO)
     page.evaluate(f"document.querySelector('{listed}').click()")
     steps.see(ui.HELLO)
+    # The sign above the person's name says how the server is reached.
+    steps.see("Direct connection")
     say(steps, server, ui.REPLY)
     steps.done("message-through-iroh")
 
     steps.click(server.voice)
     steps.until("the call", lambda: steps.has("In voice chat") or (steps.try_click("Skip") and False), 60)
     time.sleep(2)
+    steps.see("Voice · direct", 30)
     steps.done("call-through-iroh")
     steps.click("Disconnect")
     steps.until("the end of the call", lambda: not steps.has("In voice chat"))
