@@ -73,7 +73,6 @@ the reply mention preference across a reload.
 | `RelayRestart.ts`: only errors, notes and texts are repeated (PR 122) | the same from the beginning |
 | `relay_only/017`, `RelayRoute.ts`, `RelayRouteSign.tsx`: the line above the person's name says which way Relay reaches the server on screen | `area-relay/src/relay/{state/relay_route,components/relay_route_sign}.rs`, slot `RELAY_ROUTE_SIGN` |
 | `window/008`, `RelaySharePicker.tsx`: notifications are on until switched off, no address of the page on the start screen, the sound of a shared window is chosen above the pictures | the same: `state/src/notification`, `area-relay/src/layout/auth_layout.rs`, `area-calls/src/relay/share_picker.rs` |
-| `RelayAccountStart.tsx`: every way in stands on the start screen, the guest page is gone | the same: `area-relay/src/relay/screens/relay_account_start.rs` |
 
 Only in ours, on purpose: plain words and a button in an empty friends list, "Friend's username" in the field for adding
 one, "Send this link to a friend" when no friend is listed, no "mobile push notifications" for a folder, and no

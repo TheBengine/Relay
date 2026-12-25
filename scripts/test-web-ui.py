@@ -373,10 +373,12 @@ def sign_in(steps, server, address):
     page.call("Page.addScriptToEvaluateOnNewDocument", source=WATCH)
     page.call("Page.navigate", url=address)
 
-    steps.see("Sign in to a server", 60)
+    steps.see("Continue as guest", 60)
     steps.done("start")
 
-    steps.click("Sign in to a server", seconds=60)
+    steps.click("Continue as guest")
+    steps.click("Saved servers and other options")
+    steps.click("Sign in to a server")
     steps.write("input:not([type=password])", server.base)
     steps.click("Continue")
     steps.until("the password field", lambda: page.evaluate("Boolean(document.querySelector('input[type=password]'))"))

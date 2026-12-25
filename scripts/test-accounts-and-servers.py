@@ -574,7 +574,7 @@ def server_account(bench, start):
     def new():
         with Pc(bench, "new-server-account") as pc:
             steps = pc.steps
-            steps.click("Join with an invitation", seconds=60)
+            steps.click("I have an invitation", seconds=60)
             pc.paste(server.link())
             steps.see(f"Join {ui.COMMUNITY}")
             steps.click("Use an account instead")
@@ -599,7 +599,9 @@ def server_account(bench, start):
     def old():
         with Pc(bench, "old-server-account") as pc:
             steps = pc.steps
-            steps.click("Sign in to a server", seconds=60)
+            steps.click("Continue as guest", seconds=60)
+            steps.click("Saved servers and other options")
+            steps.click("Sign in to a server")
             steps.write("input:not([type=password])", server.base)
             steps.click("Continue")
             steps.see(f"Sign in to {ui.COMMUNITY}")
@@ -635,7 +637,7 @@ def join(bench, start):
 
     with Pc(bench, "guest") as pc:
         steps = pc.steps
-        steps.click("Join with an invitation", seconds=60)
+        steps.click("I have an invitation", seconds=60)
         dead = iroh.invitation(f"http://127.0.0.1:{ui.free_port()}", server.id, "code")
         pc.paste(dead)
         steps.see("Your friend's server didn't respond", 20)
@@ -652,7 +654,7 @@ def join(bench, start):
         steps.see("already been used or has expired")
         steps.done("used-invitation")
         iroh.close(steps)
-        steps.click("Join with an invitation")
+        steps.click("I have an invitation")
         pc.paste(server.link())
         steps.see(f"Join {ui.COMMUNITY}")
         steps.write("input:not([type=password])", "Guest")
@@ -709,9 +711,10 @@ def make_a_server(bench, start):
     def host(owner):
         steps = owner.steps
         # The address says /channels for a moment before it is known that nobody is signed in.
-        steps.until("the window", lambda: steps.has("Sign in to a server") or steps.has("Create server"), 60)
+        steps.until("the window", lambda: steps.has("Continue as guest") or steps.has("Create server"), 60)
         if steps.page.evaluate("!location.pathname.startsWith('/channels')"):
-            steps.click("Host a server on this PC", seconds=60)
+            steps.click("Continue as guest", seconds=60)
+            steps.click("Host a server on this PC")
         steps.click("Create server")
         steps.see("Create the first account", 60)
         steps.done("server-started")
@@ -923,7 +926,7 @@ def make_a_server(bench, start):
             # Without iroh's directory the friend is told where the host listens.
             friend = Pc(bench, "friend", {**helper, "RELAY_IROH_DIRECT": listening.read_text()})
             with friend:
-                friend.steps.click("Join with an invitation", seconds=60)
+                friend.steps.click("I have an invitation", seconds=60)
                 friend.paste(link)
                 friend.steps.see(f"Join {OWN_SERVER}", 60)
                 friend.steps.write("input:not([type=password])", "Freja")
@@ -974,7 +977,7 @@ def make_a_server(bench, start):
                 link = asked.page.evaluate(LINK)
                 asked.done("i-invite-somebody-too")
                 with Pc(bench, "friend-of-a-friend", friend.env | {"RELAY_DEV_VAULT": f"{bench.folder}/friend-of-a-friend/vault"}) as third:
-                    third.steps.click("Join with an invitation", seconds=60)
+                    third.steps.click("I have an invitation", seconds=60)
                     third.paste(link)
                     third.steps.see(f"Join {OWN_SERVER}", 60)
                     third.steps.write("input:not([type=password])", "Frida")
@@ -1080,7 +1083,9 @@ def upkeep(bench, start):
 
     with Pc(bench, "owner-at-work") as pc:
         steps = pc.steps
-        steps.click("Sign in to a server", seconds=60)
+        steps.click("Continue as guest", seconds=60)
+        steps.click("Saved servers and other options")
+        steps.click("Sign in to a server")
         steps.write("input:not([type=password])", server.base)
         steps.click("Continue")
         steps.see(f"Sign in to {ui.COMMUNITY}")

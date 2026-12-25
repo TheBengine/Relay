@@ -250,7 +250,7 @@ def by_choice(person, programs, server, client):
     steps = person.start(programs, client)
     if WINDOWS:
         # Sent to an address while it loads for the first time, the page stays empty.
-        steps.see("Sign in to a server", 90)
+        steps.see("Continue as guest", 90)
         person.address = steps.page.evaluate("location.href")
     ui.sign_in(steps, server, person.address)
     inside(steps, True)

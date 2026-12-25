@@ -2,7 +2,7 @@
 //
 // Relay's start and sign-in screen (relay-patch 010 on LoginPage.tsx).
 //
-// Every way in is shown at once, with and without an account.
+// Guest home is local until an invitation or an explicit account flow succeeds.
 
 import type {RuntimeConfigSnapshot} from '@app/features/app/state/InstanceSnapshotStore';
 import {Routes} from '@app/app/Routes';
@@ -16,6 +16,7 @@ import Modal from '@app/features/ui/state/Modal';
 import {msg} from '@lingui/core/macro';
 import {Trans, useLingui} from '@lingui/react/macro';
 import {useCallback, useEffect, useRef, useState} from 'react';
+import {createPortal} from 'react-dom';
 import {setStartLoginCompleter} from '../RelayStartup';
 import {RelayHost} from '../host/RelayHost';
 import type {PanelView} from '../state/FlowTypes';
@@ -57,6 +58,7 @@ export const RelayAccountStart = observer(function RelayAccountStart({
 
 	const [error, setError] = useState<string | null>(null);
 	const [account, setAccount] = useState<'unknown' | 'unavailable' | 'available' | 'connected'>('unknown');
+	const [guest, setGuest] = useState(false);
 	const [communities, setCommunities] = useState<Array<SavedCommunity>>([]);
 	const [resume, setResume] = useState<string | null>(null);
 
@@ -133,10 +135,13 @@ export const RelayAccountStart = observer(function RelayAccountStart({
 
 	if (!RelayHost.connected) return null;
 
+	const changeGuestMode = (enabled: boolean) => {
+		setError(null);
+		setGuest(enabled);
+	};
 	const open = (kind: 'join' | 'host_setup' | 'sign_in') =>
 		dialog(RelayScreens.openFlow(kind, {}, finish));
 	const accountReady = account === 'available' || account === 'connected';
-	const hasAccounts = accountReady || communities.length > 0;
 	const accountButtons = accountReady && (
 		<>
 			<Button type="button" variant="primary" fitContainer
@@ -165,7 +170,7 @@ export const RelayAccountStart = observer(function RelayAccountStart({
 					)}
 				</p>
 			))}
-			{communities.map((item) => (
+			{communities.slice(0, 3).map((item) => (
 				<Button key={item.url} type="button" variant={accountReady ? 'secondary' : 'primary'} fitContainer
 					onClick={() => dialog(RelayScreens.openFlow('sign_in', {url: item.url}, finish))}
 					data-flx="relay.start.saved-server">
@@ -175,23 +180,75 @@ export const RelayAccountStart = observer(function RelayAccountStart({
 		</>
 	);
 	const alert = error && <p className={styles.error} role="alert" data-flx="relay.start.error">{error}</p>;
+	const join = (
+		<Button type="button" variant="primary" fitContainer onClick={() => open('join')} data-flx="relay.start.join">
+			<Trans>Join with an invitation</Trans>
+		</Button>
+	);
+	const host = (
+		<Button type="button" variant="secondary" fitContainer onClick={() => open('host_setup')} data-flx="relay.start.host">
+			<Trans>Host a server on this PC</Trans>
+		</Button>
+	);
+
+	if (guest) {
+		return createPortal(
+			<div className={styles.home} data-flx="relay.guest.home">
+				<nav className={styles.rail} aria-label={i18n._(msg`Servers`)}>
+					<span className={styles.mark} aria-hidden="true">R</span>
+					<button type="button" className={styles.plus} aria-label={i18n._(msg`Join with an invitation`)}
+						title={i18n._(msg`Join with an invitation`)} onClick={() => open('join')} data-flx="relay.guest.plus">
+						<span aria-hidden="true">+</span>
+					</button>
+				</nav>
+				<div className={styles.workspace}>
+					<header className={styles.bar}>
+						<strong><Trans>Guest</Trans></strong>
+						<button type="button" className={styles.link} onClick={() => changeGuestMode(false)}>
+							<Trans>Back to sign in</Trans>
+						</button>
+					</header>
+					<div className={styles.empty}>
+						<h1><Trans>Welcome to Relay</Trans></h1>
+						<p><Trans>Use the + button to join a server whenever you have an invitation.</Trans></p>
+						{join}
+						{host}
+						<details className={styles.more}>
+							<summary><Trans>Saved servers and other options</Trans></summary>
+							<div className={styles.actions}>
+								{communities.map((item) => (
+									<Button key={item.url} type="button" variant="secondary" fitContainer
+										onClick={() => dialog(RelayScreens.openFlow('sign_in', {url: item.url}, finish))}>
+										{item.name || item.url}
+									</Button>
+								))}
+								<Button type="button" variant="secondary" fitContainer onClick={() => open('sign_in')}
+									data-flx="relay.start.sign-in">
+									<Trans>Sign in to a server</Trans>
+								</Button>
+							</div>
+						</details>
+						{alert}
+						{accountReady && <div className={styles.account}>{accountButtons}</div>}
+					</div>
+				</div>
+			</div>,
+			document.body,
+		);
+	}
+
 	return (
 		<div className={loginStyles.form} data-flx="relay.start-screen">
 			<h1 className={loginStyles.title}><Trans>Welcome to Relay</Trans></h1>
 			<div className={styles.actions}>
 				{accountButtons}
 				{savedLogins}
-				{hasAccounts && <p className={styles.or}><Trans>or without an account</Trans></p>}
-				<Button type="button" variant={hasAccounts ? 'secondary' : 'primary'} fitContainer
-					onClick={() => open('join')} data-flx="relay.start.join">
-					<Trans>Join with an invitation</Trans>
+				<Button type="button" variant={accountReady || communities.length > 0 ? 'secondary' : 'primary'} fitContainer
+					onClick={() => changeGuestMode(true)} data-flx="relay.start.guest">
+					<Trans>Continue as guest</Trans>
 				</Button>
-				<Button type="button" variant="secondary" fitContainer
-					onClick={() => open('host_setup')} data-flx="relay.start.host">
-					<Trans>Host a server on this PC</Trans>
-				</Button>
-				<button type="button" className={styles.link} onClick={() => open('sign_in')} data-flx="relay.start.sign-in">
-					<Trans>Sign in to a server</Trans>
+				<button type="button" className={styles.link} onClick={() => open('join')} data-flx="relay.start.invite">
+					<Trans>I have an invitation</Trans>
 				</button>
 			</div>
 			{alert}
