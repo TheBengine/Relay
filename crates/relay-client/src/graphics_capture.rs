@@ -53,7 +53,6 @@ impl Drop for Apartment {
 fn keep_windows_runtime() {
     static KEPT: std::sync::Once = std::sync::Once::new();
     KEPT.call_once(|| {
-        if std::env::var_os("RELAY_TMP_OLD").is_some() { return; }
         // SAFETY: takes nothing; the count it raises is never lowered.
         let _ = unsafe { windows::Win32::System::Com::CoIncrementMTAUsage() };
     });
