@@ -41,7 +41,7 @@ struct Kept {
 
 impl Kept {
     /// Memory for unpacked files. The interface's ordinary files are a few
-    /// tens of MB; the large WebAssembly files are not kept.
+    /// tens of MB.
     const BUDGET: usize = 160 * 1024 * 1024;
     const LARGEST: usize = 8 * 1024 * 1024;
 }
@@ -72,14 +72,15 @@ impl Archive {
             Some(reader) => reader,
             None => zip::ZipArchive::new(std::fs::File::open(&self.path).ok()?).ok()?,
         };
-        let bytes = Self::unpack(&mut reader, name);
+        let unpacked = Self::unpack(&mut reader, name);
         if let Ok(mut idle) = self.idle.lock() {
             if idle.len() < Self::IDLE_READERS {
                 idle.push(reader);
             }
         }
-        let bytes = bytes?;
-        if bytes.len() <= Kept::LARGEST {
+        let (bytes, was_packed) = unpacked?;
+        // One that lies in the archive as it is comes from Windows' own cache.
+        if was_packed && bytes.len() <= Kept::LARGEST {
             if let Ok(mut kept) = self.kept.lock() {
                 if kept.bytes + bytes.len() <= Kept::BUDGET && !kept.files.contains_key(name) {
                     kept.bytes += bytes.len();
@@ -91,12 +92,13 @@ impl Archive {
         Some(bytes)
     }
 
-    fn unpack(reader: &mut zip::ZipArchive<std::fs::File>, name: &str) -> Option<Vec<u8>> {
+    fn unpack(reader: &mut zip::ZipArchive<std::fs::File>, name: &str) -> Option<(Vec<u8>, bool)> {
         use std::io::Read;
         let mut file = reader.by_name(name).ok()?;
+        let was_packed = file.compression() != zip::CompressionMethod::Stored;
         let mut bytes = Vec::with_capacity(file.size() as usize);
         file.read_to_end(&mut bytes).ok()?;
-        Some(bytes)
+        Some((bytes, was_packed))
     }
 }
 

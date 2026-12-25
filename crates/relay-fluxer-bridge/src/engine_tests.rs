@@ -397,9 +397,24 @@ fn refresh_keeps_the_list_visible_and_replaces_only_changed_pages() {
     for tick in 1..=10 {
         engine.publish_snapshot(guild.clone(), false, NOW + tick, &everyone_online);
         let sent = frames(&engine.take_effects());
-        assert_eq!(sent.len(), 2);
+        // Only the first one is news.
+        assert_eq!(sent.len(), if tick == 1 { 2 } else { 0 });
         assert!(sent.iter().all(|f| f["t"] == "GUILD_SYNC"));
     }
+    // Once in a while it goes out all the same.
+    let later = NOW + 1 + SNAPSHOT_AGAIN_MS;
+    engine.publish_snapshot(guild.clone(), false, later, &everyone_online);
+    assert_eq!(frames(&engine.take_effects()).len(), 2);
+    engine.publish_snapshot(guild.clone(), false, later + 1, &everyone_online);
+    assert_eq!(frames(&engine.take_effects()).len(), 0);
+    // After an event the page may know something else.
+    engine.dispatch(&Dispatch {
+        event: "GUILD_ROLE_UPDATE",
+        data: json!({}),
+    });
+    assert_eq!(frames(&engine.take_effects()).len(), 2);
+    engine.publish_snapshot(guild.clone(), false, later + 2, &everyone_online);
+    assert_eq!(frames(&engine.take_effects()).len(), 2);
     let mut next = bootstrap("srv", "Alpha");
     next.members[1].username = "updated".into();
     engine.set_server(next);
@@ -417,8 +432,9 @@ fn refresh_keeps_the_list_visible_and_replaces_only_changed_pages() {
     assert!(sent[2].to_string().contains("updated"));
     engine.publish_snapshot(guild.clone(), false, NOW + 12, &|_, u| u == "u1");
     let sent = frames(&engine.take_effects());
-    assert_eq!(sent.len(), 4);
-    assert_eq!(sent[2]["d"]["online_count"], 1);
+    // The members' presence is news, the community is not.
+    assert_eq!(sent.len(), 2);
+    assert_eq!(sent[0]["d"]["online_count"], 1);
     engine.text(
         1,
         &json!({"op":14,"d":{"subscriptions":{id:{"member_list_channels":{channel:null}}}}})
@@ -427,7 +443,7 @@ fn refresh_keeps_the_list_visible_and_replaces_only_changed_pages() {
         &everyone_online,
     );
     engine.publish_snapshot(guild, false, NOW + 13, &everyone_online);
-    assert_eq!(frames(&engine.take_effects()).len(), 2);
+    assert_eq!(frames(&engine.take_effects()).len(), 0);
 }
 
 #[test]
