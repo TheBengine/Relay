@@ -13,6 +13,7 @@ use std::{
 };
 use windows::{
     core::{factory, Interface},
+    Foundation::TimeSpan,
     Graphics::{
         Capture::{
             Direct3D11CaptureFrame, Direct3D11CaptureFramePool, GraphicsCaptureItem,
@@ -46,6 +47,17 @@ impl Drop for Apartment {
         }
     }
 }
+/// Windows unloads its capture library when the last thread that uses COM this
+/// way ends, but the `windows` crate keeps pointers into it for the whole run.
+/// The next share then crashed Relay. This keeps the library until Relay ends.
+fn keep_windows_runtime() {
+    static KEPT: std::sync::Once = std::sync::Once::new();
+    KEPT.call_once(|| {
+        // SAFETY: takes nothing; the count it raises is never lowered.
+        let _ = unsafe { windows::Win32::System::Com::CoIncrementMTAUsage() };
+    });
+}
+
 extern "C" {
     fn relay_share_frame(
         src: *mut std::ffi::c_void, slot: *mut std::ffi::c_void, width: u32, height: u32,
@@ -92,6 +104,7 @@ impl GraphicsCapture {
                 .map_err(|e| format!("Initialize Windows capture: {e}"))?;
         }
         let apartment = Apartment;
+        keep_windows_runtime();
         if !GraphicsCaptureSession::IsSupported()
             .map_err(|e| format!("Check Windows capture: {e}"))?
         {
@@ -190,6 +203,11 @@ impl GraphicsCapture {
             let _ = pool.Close();
             return Err("Capture cancelled".into());
         }
+        // Windows 11 24H2 keeps 16 ms between pictures unless told otherwise. On a
+        // 144 Hz screen that leaves every third one, 48 a second, and at about
+        // 60 Hz it loses those that come a little early. `CaptureSession` keeps
+        // the rate. Older versions have neither the setting nor the limit.
+        let _ = session.SetMinUpdateInterval(TimeSpan { Duration: 10_000 });
         session
             .StartCapture()
             .map_err(|e| format!("Start selected Windows capture: {e}"))?;
