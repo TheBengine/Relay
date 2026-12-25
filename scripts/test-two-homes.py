@@ -229,7 +229,8 @@ def judge(result: dict, expected: str) -> str | None:
             return 'the call did not go back to the relay in time'
     if expected == 'relay' and result['direct_s'] is not None:
         return 'these homes cannot have a direct connection; the test itself is wrong'
-    if expected in ('direct', 'relay') and result['shown'] != expected:
+    shown = {'own': 'turn', 'own-gone': 'relay'}.get(expected, expected)
+    if shown in ('direct', 'turn', 'relay') and result['shown'] != shown:
         return f'Relay would show "{result["shown"]}"'
     # Direct is 4 times the delay of one line; through the relay it is 8 times.
     if result['round_trip_ms'] is None or result['round_trip_ms'] > 250:

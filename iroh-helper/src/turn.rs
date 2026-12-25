@@ -721,6 +721,7 @@ impl CustomSender for Sending {
 
 /// Asks for a borrowed address while this friend is stuck on iroh's relay.
 pub async fn watch(connection: iroh::endpoint::Connection, turn: Turn) {
+    let telling = tokio::spawn(tell(connection.clone(), turn.clone()));
     let mut since = None;
     let mut look = tokio::time::interval(Duration::from_secs(1));
     while connection.close_reason().is_none() {
@@ -736,5 +737,27 @@ pub async fn watch(connection: iroh::endpoint::Connection, turn: Turn) {
         } else if since.get_or_insert_with(Instant::now).elapsed() >= STUCK {
             turn.want();
         }
+    }
+    telling.abort();
+}
+
+/// Tells a friend which of the host's addresses is borrowed, once they use it,
+/// so that Relay does not call it a direct connection. A friend with an older
+/// Relay never lets the stream open, and nothing is sent.
+async fn tell(connection: iroh::endpoint::Connection, turn: Turn) -> Result<(), iroh::endpoint::WriteError> {
+    let (mut stream, mut told) = (None, None);
+    loop {
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        let borrowed = turn.shared.now.read().unwrap().as_ref().map(|now| now.relayed);
+        let Some(address) = borrowed.filter(|address| told != Some(*address)) else { continue };
+        if !connection.paths().iter().any(|path| !path.is_ip() && !path.is_relay()) {
+            continue;
+        }
+        let stream = match &mut stream {
+            Some(stream) => stream,
+            None => stream.insert(connection.open_uni().await?),
+        };
+        stream.write_all(&crate::path::Borrowed::encode(address)).await?;
+        told = Some(address);
     }
 }

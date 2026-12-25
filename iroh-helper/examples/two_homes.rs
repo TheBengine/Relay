@@ -110,6 +110,8 @@ async fn main() -> Result<()> {
             let host = EndpointAddr::from_parts(key(1).public(), [TransportAddr::Relay(url)]);
             let connection = endpoint.connect(host, ALPN).await?;
             let connected = start.elapsed();
+            let borrowed = relay_iroh::path::Borrowed::default();
+            tokio::spawn(borrowed.clone().listen(connection.clone()));
             let (mut sent, mut direct, mut delays) = (0usize, None, Vec::new());
             let (mut silence, mut heard) = (Duration::ZERO, None::<Instant>);
             let mut tick = tokio::time::interval(EVERY);
@@ -159,7 +161,7 @@ async fn main() -> Result<()> {
                 serde_json::json!({
                     "connected_s": connected.as_secs_f64(),
                     // What Relay's window says about it.
-                    "shown": relay_iroh::path::of(&connection).kind,
+                    "shown": relay_iroh::path::of(&connection, &borrowed).kind,
                     "direct_s": direct.map(|at| at.as_secs_f64()),
                     "sent": sent,
                     "came_back": delays.len(),
