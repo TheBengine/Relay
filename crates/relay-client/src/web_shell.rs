@@ -928,7 +928,7 @@ mod window {
             .unwrap_or_else(|| "/".to_owned());
         let traced = path_and_query.clone();
         crate::client_log::trace(&format!("asked {traced}"));
-        let reply = Box::new(move |reply: HttpReply| { crate::client_log::trace(&format!("bridge answers {traced}")); match reply {
+        let reply: Box<dyn FnOnce(HttpReply) + Send> = Box::new(move |reply: HttpReply| { crate::client_log::trace(&format!("bridge answers {traced}")); match reply {
             // Files are read off the bridge thread so a large one cannot hold
             // up the gateway.
             HttpReply::File(path) => {
