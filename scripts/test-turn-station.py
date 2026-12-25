@@ -29,7 +29,7 @@ def sent():
 def carries():
     """Two clients send packets to each other through addresses lent to them."""
     here = run('hostname', '-I').stdout.split()[0]
-    secret = run('relay-station', 'secret').stdout.strip()
+    secret = (HOME / 'secret').read_text()
     try:
         done = subprocess.run(['turnutils_uclient', '-y', '-n', '20', '-l', '1000', '-W', secret, here],
                               capture_output=True, text=True, timeout=25)
@@ -59,6 +59,8 @@ def main():
     after = sent()
     expect('it counts what leaves', after > before)
 
+    run('relay-station', 'sign-in')
+    expect('a sign-in is written for one owner', (HOME / 'turn.json').stat().st_mode & 0o777 == 0o600)
     secret = (HOME / 'secret').read_text()
     run('nft', 'delete', 'table', 'inet', 'relay_station')  # as after a start of the machine
     run('systemctl', 'restart', 'relay-station.service', 'coturn.service')

@@ -11,8 +11,10 @@ works as a cloud-init script when a machine is created. Running it again keeps
 the secret and the count.
 
     sudo relay-station status     what was sent in the last 31 days
-    sudo relay-station sign-in    one sign-in for RELAY_TURN_FILE, 24 hours and 5 GB
-    sudo relay-station secret     for RELAY_TURN_SECRET on the Friends server
+    sudo relay-station sign-in    writes one for RELAY_TURN_FILE, 24 hours and 5 GB
+
+RELAY_TURN_SECRET for the Friends server is in /var/lib/relay-station/secret.
+Neither is ever printed.
 
 The stop is in the kernel: past the limit the firewall drops what TURN sends, also
 when this program does not run. A count that is missing or damaged counts as spent.
@@ -145,6 +147,7 @@ def config(secret, public, private):
 
 
 def sign_in(secret, address, most_bytes=5 * GB, now=None):
+    # SHA-1 is what TURN servers with a shared secret expect; HMAC does not need more.
     username = f'{int(now or time.time()) + VALID_SECS}:{secrets.token_hex(8)}'
     password = base64.b64encode(hmac.new(secret.encode(), username.encode(), hashlib.sha1).digest()).decode()
     return {'address': address, 'username': username, 'password': password, 'valid_secs': VALID_SECS, 'most_bytes': most_bytes}
@@ -273,7 +276,7 @@ Unattended-Upgrade::Automatic-Reboot-Time "04:00";
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument('what', nargs='?', default='setup', choices=('setup', 'tick', 'status', 'sign-in', 'secret'))
+    parser.add_argument('what', nargs='?', default='setup', choices=('setup', 'tick', 'status', 'sign-in'))
     parser.add_argument('--monthly-gb', type=int, default=5000)
     parser.add_argument('--public-ip', type=ipaddress.IPv4Address)
     args = parser.parse_args()
@@ -284,10 +287,9 @@ def main():
     elif args.what == 'status':
         left, limit = tick(), int((HOME / 'limit').read_text())
         print(f'{(limit - max(left, 0)) / GB:.1f} of {limit / GB:.0f} GB sent in the last {DAYS} days.')
-    elif args.what == 'sign-in':
-        print(json.dumps(sign_in((HOME / 'secret').read_text(), (HOME / 'address').read_text())))
     else:
-        print((HOME / 'secret').read_text())
+        write(HOME / 'turn.json', json.dumps(sign_in((HOME / 'secret').read_text(), (HOME / 'address').read_text())), 0o600)
+        print(f'Written to {HOME / "turn.json"}. It works for 24 hours and 5 GB.')
 
 
 if __name__ == '__main__':

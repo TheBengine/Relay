@@ -84,7 +84,7 @@ happens when the station is switched off.
 
 In the provider's own firewall, let in UDP 3478 and UDP 49152-50175. Then set
 `RELAY_TURN_SERVER` to `address:3478` and `RELAY_TURN_SECRET` to what
-`sudo relay-station secret` prints. `sudo relay-station status` says how much was
+`/var/lib/relay-station/secret` holds. `sudo relay-station status` says how much was
 sent.
 
 [Step by step for Oracle's free machine](oracle-station.md).
@@ -108,7 +108,7 @@ Without these settings nothing changes. A server that signs people in also hands
 access, never the key or secret itself, to the people named there who host from their own PC.
 
 To try TURN on one hosting PC without a service, write a sign-in to a file with
-`sudo relay-station sign-in` on your station, or with
+`sudo relay-station sign-in` on your station (it goes to `/var/lib/relay-station/turn.json`), or with
 `python scripts/turn-signin.py turn-key.txt turn.json` for Cloudflare, and start Relay with
 `RELAY_TURN_FILE` set to its full path. A sign-in from another TURN provider works
 in the same file. It carries `most_bytes` and then stops.

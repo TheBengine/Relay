@@ -15,7 +15,8 @@ so never press "Upgrade".
 1. **Home region:** Sweden Central (Stockholm), else Germany Central (Frankfurt).
    It cannot be changed later.
 2. **Compute > Instances > Create instance.** Image: Canonical Ubuntu 24.04. Shape:
-   A1.Flex with 1 OCPU and 1 GB; if there is no capacity, E2.1.Micro. Public subnet
+   A1.Flex with 1 OCPU and 1 GB; if there is no capacity, try another
+   availability domain (Frankfurt has three), then E2.1.Micro. Public subnet
    with a public IPv4 address. Save the SSH key. Leave the boot volume as it is.
    Under the advanced options, choose `station.py` as the cloud-init script.
 3. **The subnet's security list > Add ingress rules:** source `0.0.0.0/0`, UDP,
