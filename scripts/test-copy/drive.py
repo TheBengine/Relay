@@ -96,8 +96,8 @@ def main():
         f = PROFILE / 'logs' / 'relay.log'; print('\n'.join(f.read_text(encoding='utf-8', errors='replace').splitlines()[-int(rest[0] if rest else 40):])); return
     page = ui.proof.Page(page_address()); SHOTS.mkdir(exist_ok=True); w = ui.Walk(page, str(SHOTS))
     if what == 'invite':
-        who = json.loads(pathlib.Path(rest[0]).read_text(encoding='utf-8')); w.see('Continue as guest', 60); new = not (PROFILE / 'joined').exists()
-        w.click('I have an invitation'); w.until('the invitation field', lambda: page.evaluate("Boolean(document.querySelector('[role=dialog] input, [role=dialog] textarea'))"))
+        who = json.loads(pathlib.Path(rest[0]).read_text(encoding='utf-8')); w.see('Sign in to a server', 60); new = not (PROFILE / 'joined').exists()
+        w.click('Join with an invitation'); w.until('the invitation field', lambda: page.evaluate("Boolean(document.querySelector('[role=dialog] input, [role=dialog] textarea'))"))
         page.evaluate("document.querySelector('[role=dialog] input, [role=dialog] textarea').focus()"); page.call('Input.insertText', text=who['link'])
         time.sleep(1); w.click('Join server', last=True)
         w.until('the account step', lambda: w.has('Join with only a name') or w.has('Your name') or w.has('Username'), 60)

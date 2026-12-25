@@ -23,7 +23,7 @@
 .PremiumCallbackPage\.module__title___S1BSYl
 .CustomStatusBottomSheet\.module__footer___QllWS0
 .module__dot0___eEN5eU
-.RelayAccountStart\.module__bar___a1M5Qn
+.RelayAccountStart\.module__actions___a1M5Qn
 .module__slotScrolled___cUpwLV
 .module__spin___RzhTbX
 .AudioPlayer\.module__mobile___RUNIdE

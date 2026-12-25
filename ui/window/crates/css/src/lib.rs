@@ -7809,18 +7809,10 @@ pub mod RecoveryKitModal {
 
 /// `src/relay/screens/RelayAccountStart.module.css`
 pub mod RelayAccountStart {
-    pub const account: &str = "RelayAccountStart.module__account___a1M5Qn";
     pub const actions: &str = "RelayAccountStart.module__actions___a1M5Qn";
-    pub const bar: &str = "RelayAccountStart.module__bar___a1M5Qn";
-    pub const empty: &str = "RelayAccountStart.module__empty___a1M5Qn";
     pub const error: &str = "RelayAccountStart.module__error___a1M5Qn";
-    pub const home: &str = "RelayAccountStart.module__home___a1M5Qn";
     pub const link: &str = "RelayAccountStart.module__link___a1M5Qn";
-    pub const mark: &str = "RelayAccountStart.module__mark___a1M5Qn";
-    pub const more: &str = "RelayAccountStart.module__more___a1M5Qn";
-    pub const plus: &str = "RelayAccountStart.module__plus___a1M5Qn";
-    pub const rail: &str = "RelayAccountStart.module__rail___a1M5Qn";
-    pub const workspace: &str = "RelayAccountStart.module__workspace___a1M5Qn";
+    pub const or: &str = "RelayAccountStart.module__or___a1M5Qn";
 }
 
 /// `src/relay/voice/components/RelayConnectionLine.module.css`

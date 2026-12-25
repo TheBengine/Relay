@@ -122,8 +122,7 @@ def walk(page, host, server, route, server_id, address, out):
     page.call("Page.enable")
     page.call("Page.addScriptToEvaluateOnNewDocument", source=ui.WATCH)
     page.call("Page.navigate", url=address)
-    steps.see("Continue as guest", 60)
-    steps.click("Continue as guest")
+    steps.see("Sign in to a server", 60)
     dead = {"endpoint_id": "b" * 64, "token": "B" * 43}
 
     # Older invitations: nobody has to change a setting to use one.

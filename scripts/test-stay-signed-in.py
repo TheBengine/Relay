@@ -330,13 +330,13 @@ def check(run, service):
     steps.click("Sign out")
     time.sleep(1)
     steps.click("Sign out", last=True)
-    steps.see("Continue as guest")
+    steps.see("Sign in to a server")
     run.end(window)
     run.window(profile, port, env)
     steps.page.call("Page.navigate", url=address)
-    steps.see("Continue as guest", 60)
+    steps.see("Sign in to a server", 60)
     time.sleep(8)
-    if not steps.has("Continue as guest"):
+    if not steps.has("Sign in to a server"):
         steps.stop("the window signed in by itself after signing out")
     steps.done("signed-out")
 

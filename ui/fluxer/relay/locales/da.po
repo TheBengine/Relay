@@ -974,32 +974,16 @@ msgid "Create a Relay account"
 msgstr "Opret en Relay-konto"
 
 #: src/relay/screens/RelayAccountStart.tsx
-msgid "Guest"
-msgstr "Gæst"
-
-#: src/relay/screens/RelayAccountStart.tsx
-msgid "Continue as guest"
-msgstr "Fortsæt som gæst"
-
-#: src/relay/screens/RelayAccountStart.tsx
-msgid "I have an invitation"
-msgstr "Jeg har en invitation"
-
-#: src/relay/screens/RelayAccountStart.tsx
 msgid "Join with an invitation"
 msgstr "Deltag med en invitation"
-
-#: src/relay/screens/RelayAccountStart.tsx
-msgid "Back to sign in"
-msgstr "Tilbage til login"
 
 #: src/relay/screens/RelayAccountStart.tsx
 msgid "Servers"
 msgstr "Servere"
 
 #: src/relay/screens/RelayAccountStart.tsx
-msgid "Saved servers and other options"
-msgstr "Gemte servere og andre muligheder"
+msgid "or without an account"
+msgstr "eller uden en konto"
 
 #: src/relay/screens/RelayAccountStart.tsx
 msgid "Host a server on this PC"
@@ -1008,10 +992,6 @@ msgstr "Opret en server på denne pc"
 #: src/relay/screens/RelayAccountStart.tsx
 msgid "Sign in to a server"
 msgstr "Log ind på en server"
-
-#: src/relay/screens/RelayAccountStart.tsx
-msgid "Use the + button to join a server whenever you have an invitation."
-msgstr "Når du har en invitation, kan du trykke på + for at deltage på en server."
 
 #: src/relay/screens/RelayAccountStart.tsx
 msgid "Relay signed in, but this window could not open the community. Try signing in again below."

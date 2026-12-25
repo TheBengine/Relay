@@ -141,11 +141,9 @@ def first_start(page, note, began):
 
 
 def sign_in(steps, server, note, began):
-    steps.see("Continue as guest", 90)
+    steps.see("Sign in to a server", 90)
     first_start(steps.page, note, began)
-    steps.click("Continue as guest")
-    steps.click("Saved servers and other options")
-    steps.click("Sign in to a server")
+    steps.click("Sign in to a server", seconds=60)
     steps.write("input:not([type=password])", server.base)
     steps.click("Continue")
     steps.until("the password field", lambda: steps.page.evaluate("Boolean(document.querySelector('input[type=password]'))"))
@@ -213,7 +211,7 @@ def run(options, note):
                 options.web_port = ui.free_port()
                 with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as empty:
                     with (trying.on_windows if WINDOWS else trying.on_linux)(windows, options, empty) as (page, _, began):
-                        Window(page, out).see("Continue as guest", 90)
+                        Window(page, out).see("Sign in to a server", 90)
                         first_start(page, note, began)
                         windows.stop()
                         windows.started.clear()

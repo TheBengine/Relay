@@ -485,8 +485,10 @@ def run(options):
 def follow(relay, person, accounts, new, payload, closes):
     relay.start()
     steps = relay.steps
-    steps.click('Continue as guest', seconds=90)
-    steps.click('Host a server on this PC')
+    # Up to 2.1.5, hosting was behind "Continue as guest".
+    hosting = 'Host a server on this PC'
+    steps.until('the start screen', lambda: steps.has(hosting) or steps.try_click('Continue as guest'), 90)
+    steps.click(hosting)
     steps.click('Create server')
     steps.see('Create the first account', 90)
     person.account('Olga', accounts.ui.PASSWORD, 'Create the first account')

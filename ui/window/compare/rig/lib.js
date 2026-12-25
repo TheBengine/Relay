@@ -32,9 +32,7 @@ exports.login=async(p,user)=>{
 exports.login=async(p,user)=>{
   await p.waitForTimeout(1500);
   if(new URL(p.url()).pathname.startsWith('/channels')) return;
-  await p.getByText('Continue as guest').click({timeout:20000});
-  await p.getByText('Saved servers and other options').click();
-  await p.getByRole('button',{name:'The Commons'}).last().click();
+  await p.getByRole('button',{name:'Sign in to The Commons'}).last().click({timeout:20000});
   await p.waitForTimeout(700); if(p.stage) await p.shot('login-form');
   const ok=()=>new URL(p.url()).pathname.startsWith('/channels');
   const pw=p.locator('input[type=password]');

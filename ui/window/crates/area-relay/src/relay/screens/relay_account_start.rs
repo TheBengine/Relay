@@ -14,7 +14,7 @@ use host::relay;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use ui::{Button, ButtonVariant, Trans};
-use view::{portal, prelude::*};
+use view::prelude::*;
 
 const OPEN_FAILED: &str = "Relay signed in, but this window could not open the community. Try signing in again below.";
 
@@ -54,14 +54,13 @@ fn url_of(community: &SavedCommunity) -> Params {
     Params::from_iter([("url".to_string(), Value::from(community.url.as_str()))])
 }
 
-/// Relay's start and sign-in screen. The guest's home is local until an
-/// invitation or an explicit account flow succeeds.
+/// Relay's start and sign-in screen: every way in is shown at once, with and
+/// without an account.
 #[component]
 pub fn RelayAccountStart() -> Node {
     use_auth_presentation(AuthCardVariant::Standard);
     let error = use_state(|| None::<Str>);
     let account = use_state(|| Account::Unknown);
-    let guest = use_state(|| false);
     let communities = use_state(Vec::<SavedCommunity>::new);
     let resume = use_state(|| None::<Str>);
 
@@ -163,56 +162,10 @@ pub fn RelayAccountStart() -> Node {
     </> });
     let alert = error.get().map(|error| jsx! { <p className={styles::error} role="alert" data-flx="relay.start.error">{error}</p> });
 
-    if guest.get() {
-        return portal(jsx! {
-            <div className={styles::home} data-flx="relay.guest.home">
-                <nav className={styles::rail} aria-label="Servers">
-                    <span className={styles::mark} aria-hidden="true">"R"</span>
-                    <button type="button" className={styles::plus} aria-label="Join with an invitation" title="Join with an invitation"
-                        onClick={open("join")} data-flx="relay.guest.plus">
-                        <span aria-hidden="true">"+"</span>
-                    </button>
-                </nav>
-                <div className={styles::workspace}>
-                    <header className={styles::bar}>
-                        <strong><Trans>"Guest"</Trans></strong>
-                        <button type="button" className={styles::link} onClick={move || { error.set(None); guest.set(false) }}>
-                            <Trans>"Back to sign in"</Trans>
-                        </button>
-                    </header>
-                    <div className={styles::empty}>
-                        <h1><Trans>"Welcome to Relay"</Trans></h1>
-                        <p><Trans>"Use the + button to join a server whenever you have an invitation."</Trans></p>
-                        <Button type="button" variant={ButtonVariant::Primary} fitContainer onClick={open("join")} data-flx="relay.start.join">
-                            <Trans>"Join with an invitation"</Trans>
-                        </Button>
-                        <Button type="button" variant={ButtonVariant::Secondary} fitContainer onClick={open("host_setup")} data-flx="relay.start.host">
-                            <Trans>"Host a server on this PC"</Trans>
-                        </Button>
-                        <details className={styles::more}>
-                            <summary><Trans>"Saved servers and other options"</Trans></summary>
-                            <div className={styles::actions}>
-                                {known.iter().map(|item| jsx! {
-                                    <Button key={item.url.clone()} type="button" variant={ButtonVariant::Secondary} fitContainer onClick={sign_in_to(item)}>
-                                        {item.shown()}
-                                    </Button>
-                                }).collect::<Vec<_>>()}
-                                <Button type="button" variant={ButtonVariant::Secondary} fitContainer onClick={open("sign_in")} data-flx="relay.start.sign-in">
-                                    <Trans>"Sign in to a server"</Trans>
-                                </Button>
-                            </div>
-                        </details>
-                        {alert}
-                        {account_ready.then(|| jsx! { <div className={styles::account}>{account_buttons}</div> })}
-                    </div>
-                </div>
-            </div>
-        }, &dom::body());
-    }
-
     // Servers this person already has a login on come first: after a sign-in
     // has ended there is nothing to join again.
     let ended = relay_connection().problems().into_iter().filter(|problem| problem.state == ProblemState::SignIn);
+    let has_accounts = account_ready || !known.is_empty();
     let quieter = if account_ready { ButtonVariant::Secondary } else { ButtonVariant::Primary };
     jsx! {
         <div className={login_styles::form} data-flx="relay.start-screen">
@@ -228,17 +181,21 @@ pub fn RelayAccountStart() -> Node {
                         }}
                     </p>
                 }).collect::<Vec<_>>()}
-                {known.iter().take(3).map(|item| jsx! {
+                {known.iter().map(|item| jsx! {
                     <Button key={item.url.clone()} type="button" variant={quieter} fitContainer onClick={sign_in_to(item)} data-flx="relay.start.saved-server">
                         <Trans>{tr!("Sign in to {name}", name = item.shown())}</Trans>
                     </Button>
                 }).collect::<Vec<_>>()}
-                <Button type="button" variant={if known.is_empty() { quieter } else { ButtonVariant::Secondary }} fitContainer
-                    onClick={move || { error.set(None); guest.set(true) }} data-flx="relay.start.guest">
-                    <Trans>"Continue as guest"</Trans>
+                {has_accounts.then(|| jsx! { <p className={styles::or}><Trans>"or without an account"</Trans></p> })}
+                <Button type="button" variant={if has_accounts { ButtonVariant::Secondary } else { ButtonVariant::Primary }} fitContainer
+                    onClick={open("join")} data-flx="relay.start.join">
+                    <Trans>"Join with an invitation"</Trans>
                 </Button>
-                <button type="button" className={styles::link} onClick={open("join")} data-flx="relay.start.invite">
-                    <Trans>"I have an invitation"</Trans>
+                <Button type="button" variant={ButtonVariant::Secondary} fitContainer onClick={open("host_setup")} data-flx="relay.start.host">
+                    <Trans>"Host a server on this PC"</Trans>
+                </Button>
+                <button type="button" className={styles::link} onClick={open("sign_in")} data-flx="relay.start.sign-in">
+                    <Trans>"Sign in to a server"</Trans>
                 </button>
             </div>
             {alert}

@@ -221,7 +221,7 @@ def loading(page):
 def walk(steps, server, measures, began):
     page = steps.page
     with steps.step("start"):
-        steps.see("Continue as guest", 90)
+        steps.see("Sign in to a server", 90)
         measures["seconds_until_start_page"] = round(time.time() - began, 1)
         measures["first_load"] = loading(page)
 
@@ -231,13 +231,11 @@ def walk(steps, server, measures, began):
         page.call("Page.addScriptToEvaluateOnNewDocument", source=WATCH)
         page.call("Page.reload")
         time.sleep(1)
-        steps.see("Continue as guest", 60)
+        steps.see("Sign in to a server", 60)
         measures["second_load"] = loading(page)
 
     with steps.step("sign-in-form"):
-        steps.click("Continue as guest")
-        steps.click("Saved servers and other options")
-        steps.click("Sign in to a server")
+        steps.click("Sign in to a server", seconds=60)
         steps.write("input:not([type=password])", server.base)
         steps.click("Continue")
         steps.until("the password field", lambda: page.evaluate("Boolean(document.querySelector('input[type=password]'))"))
