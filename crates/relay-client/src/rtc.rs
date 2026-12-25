@@ -644,7 +644,8 @@ struct Publication {
     previous_sample_at: Option<Instant>,
     outbound_mbps: Option<(f64, Instant)>,
     sent_video: Option<crate::adaptive_video::SentVideo>,
-    next_frame: Option<Instant>,
+    /// When a lowered rate wants its next picture, on the capture clock.
+    next_frame: Option<i64>,
     next_preview_us: Option<i64>,
     /// Key frames to ask for after a key change (`KEYFRAMES_AFTER_KEY_CHANGE`).
     keyframes_due: Vec<Instant>,
@@ -3142,6 +3143,7 @@ async fn start_publication(
             | "relay-owned-moving-fixture"
             | "relay-owned-still-fixture"
             | "relay-owned-busy-fixture"
+            | "relay-owned-60-hz-fixture"
     );
     #[cfg(not(test))]
     let synthetic = false;
@@ -3151,13 +3153,16 @@ async fn start_publication(
         {
             match capture_source.id.as_str() {
                 "relay-owned-moving-fixture" => {
-                    CaptureSession::synthetic_page(sender, generation, options, true, false)
+                    CaptureSession::synthetic_page(sender, generation, options, true, false, false)
                 }
                 "relay-owned-still-fixture" => {
-                    CaptureSession::synthetic_page(sender, generation, options, false, false)
+                    CaptureSession::synthetic_page(sender, generation, options, false, false, false)
                 }
                 "relay-owned-busy-fixture" => {
-                    CaptureSession::synthetic_page(sender, generation, options, true, true)
+                    CaptureSession::synthetic_page(sender, generation, options, true, true, false)
+                }
+                "relay-owned-60-hz-fixture" => {
+                    CaptureSession::synthetic_page(sender, generation, options, true, true, true)
                 }
                 _ => CaptureSession::synthetic_raw(sender, generation, options),
             }
@@ -3962,10 +3967,15 @@ fn notify_video_ready(ctx: &Context) {
     ctx.request_repaint();
 }
 
-// Use the capture clock. The 5 ms pump can otherwise turn two consecutive
-// 30 fps frames into a short interval and drop the second preview.
 fn preview_deadline(next: Option<i64>, pts: i64, camera: bool) -> Option<i64> {
-    let interval = if camera { 60_000 } else { 1_000_000 / 30 };
+    on_beat(next, pts, if camera { 60_000 } else { 1_000_000 / 30 })
+}
+
+/// Whether a picture taken at `pts` is due when only one per `interval` (both
+/// in microseconds) is wanted, and when the one after it is.
+// Use the capture clock. The 5 ms pump can otherwise turn two consecutive
+// 30 fps frames into a short interval and drop the second.
+fn on_beat(next: Option<i64>, pts: i64, interval: i64) -> Option<i64> {
     let due = next.unwrap_or(pts);
     if pts.saturating_add(4_000) < due {
         return None;
@@ -3973,6 +3983,23 @@ fn preview_deadline(next: Option<i64>, pts: i64, camera: bool) -> Option<i64> {
     // Preserve cadence through jitter without replaying missed frames on resume.
     let base = if pts.saturating_sub(due) >= interval { pts } else { due };
     Some(base.saturating_add(interval))
+}
+
+#[test]
+fn a_lowered_rate_is_still_reached() {
+    // A share of 60 pictures a second that has to come down, each taken up to
+    // 3 ms late. Timed by the 5 ms pump, "30" was often far fewer.
+    for fps in [15, 30] {
+        let (mut next, mut sent) = (None, 0);
+        for i in 0..600 {
+            let pts = i * 1_000_000 / 60 + (i * 7 % 4) * 1_000;
+            if let Some(due) = on_beat(next, pts, 1_000_000 / fps) {
+                next = Some(due);
+                sent += 1;
+            }
+        }
+        assert!((sent - fps * 10).abs() <= 1, "{sent} pictures in 10 s at {fps}");
+    }
 }
 
 #[test]
@@ -4004,20 +4031,14 @@ fn pump_video(
         return Ok(());
     }
     let profile = publication.adaptation.profile();
-    let now = Instant::now();
-    let frame = frame.filter(|_| {
+    let frame = frame.filter(|frame| {
         if profile.fps >= publication.options.fps {
             publication.next_frame = None;
             return true;
         }
-        if publication
-            .next_frame
-            .is_some_and(|deadline| now + Duration::from_millis(3) < deadline)
-        {
-            return false;
-        }
-        publication.next_frame = Some(now + Duration::from_secs_f64(1.0 / f64::from(profile.fps)));
-        true
+        let next = on_beat(publication.next_frame, frame.timestamp_us, 1_000_000 / i64::from(profile.fps));
+        publication.next_frame = next.or(publication.next_frame);
+        next.is_some()
     });
     // Idle polls and encoder work must not block other streams' conversions.
     if let Some((frame, conversion)) = frame.and_then(|frame| {

@@ -100,6 +100,50 @@ fn a_still_screen_stays_shared() {
     assert_eq!(repeats, 1_199);
 }
 
+/// When the next picture is due. Each one has its place on a steady beat, so a
+/// sleep that lasts a little too long delays one picture and not all after it.
+/// Counted from the picture before, 60 a second became 55 and 30 became 28.
+struct Pace {
+    due: Instant,
+}
+impl Pace {
+    fn new(now: Instant) -> Self {
+        Self { due: now }
+    }
+    fn after(&mut self, now: Instant, interval: Duration) -> Instant {
+        self.due += interval;
+        // Too late by a whole picture: go on from here, never hurry to catch up.
+        if now > self.due + interval {
+            self.due = now;
+        }
+        self.due
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn late_sleeps_do_not_lower_the_rate() {
+    let start = Instant::now();
+    for fps in [15, 24, 30, 60] {
+        let interval = Duration::from_secs(1) / fps;
+        let (mut now, mut pictures) = (start, 0_u32);
+        let mut pace = Pace::new(now);
+        while now < start + Duration::from_secs(10) {
+            pictures += 1;
+            // Half a millisecond of work, and each sleep ends 1.5 ms late.
+            now += Duration::from_micros(500);
+            now = pace.after(now, interval).max(now) + Duration::from_micros(1_500);
+        }
+        assert!(pictures.abs_diff(fps * 10) <= 1, "{pictures} pictures in 10 s at {fps}");
+    }
+    // After a second's stop: one picture at once, then the beat again.
+    let interval = Duration::from_millis(20);
+    let mut pace = Pace::new(start);
+    let late = start + Duration::from_secs(1);
+    assert_eq!(pace.after(late, interval), late);
+    assert_eq!(pace.after(late, interval), late + interval);
+}
+
 #[cfg(test)]
 #[test]
 fn ultrawide_displays_can_be_shared() {
@@ -574,7 +618,8 @@ impl CaptureSession {
     /// A detailed picture that needs real bitrate. `moving` scrolls and changes
     /// it every frame, like a game, or when `busy` a small part of it and now and
     /// then all; otherwise nothing changes, and it is sent
-    /// at the pace `QuietSource` gives a still screen.
+    /// at the pace `QuietSource` gives a still screen. With `screen`, a picture is
+    /// ready only when a screen of 60 Hz draws one, and two of them can wait.
     #[cfg(all(test, feature = "native-rtc"))]
     pub(crate) fn synthetic_page(
         tx: SyncSender<RawCaptureFrame>,
@@ -582,6 +627,7 @@ impl CaptureSession {
         options: CaptureOptions,
         moving: bool,
         busy: bool,
+        screen: bool,
     ) -> Result<Self, String> {
         let (width, height) = options.quality.dimensions();
         Self::start(
@@ -605,8 +651,16 @@ impl CaptureSession {
                 }
                 let mut index = 0_usize;
                 let begun = std::time::Instant::now();
+                let mut drawn = 0_u128;
                 Ok((
                     move || {
+                        if screen {
+                            let now = || begun.elapsed().as_nanos() * 60 / 1_000_000_000;
+                            drawn = (drawn + 1).max(now().saturating_sub(1));
+                            while now() < drawn {
+                                thread::sleep(QuietSource::POLL);
+                            }
+                        }
                         if !moving && index > 0 {
                             for _ in 0..50 {
                                 if stop.load(Ordering::Acquire) {
@@ -955,8 +1009,8 @@ impl CaptureSession {
                 let capture_clock = Instant::now();
                 let mut measured_since = Instant::now();
                 let mut measured_frames = 0;
+                let mut pace = Pace::new(Instant::now());
                 while !worker_stop.load(Ordering::Acquire) {
-                    let started = Instant::now();
                     let result = capture().and_then(|image| {
                         let encode_started = Instant::now();
                         let timestamp = capture_clock.elapsed().as_micros().min(i64::MAX as u128) as i64;
@@ -1035,12 +1089,14 @@ impl CaptureSession {
                     } else {
                         target_interval
                     };
-                    let delay = interval
-                        .saturating_sub(started.elapsed())
-                        .max(work / 2);
-                    let until = Instant::now() + delay;
-                    while !worker_stop.load(Ordering::Acquire) && Instant::now() < until {
-                        thread::sleep(Duration::from_millis(2));
+                    let now = Instant::now();
+                    let until = pace.after(now, interval).max(now + work / 2);
+                    while !worker_stop.load(Ordering::Acquire) {
+                        let left = until.saturating_duration_since(Instant::now());
+                        if left.is_zero() {
+                            break;
+                        }
+                        thread::sleep(left.min(Duration::from_millis(2)));
                     }
                 }
             })
@@ -1963,6 +2019,47 @@ mod tests {
             Some(modes[0])
         );
         assert!(choose_camera_format(&[], CaptureOptions::default()).is_none());
+    }
+
+    /// Shares scripts/test-copy/test-window.py, which must be open and draws with
+    /// every picture of the screen. RELAY_TEST_WINDOW_DRAWS is the file with what
+    /// it prints: how many it drew each second. Nothing else is captured.
+    #[cfg(all(windows, feature = "native-rtc"))]
+    #[test]
+    #[ignore = "captures the open window of scripts/test-copy/test-window.py"]
+    fn actual_test_window_is_captured_at_the_chosen_rate() {
+        let source = native_windows::enumerate()
+            .unwrap()
+            .into_iter()
+            .find(|source| source.name.contains("Relay testvindue"))
+            .expect("open scripts/test-copy/test-window.py first");
+        for fps in [60, 30] {
+            let options = CaptureOptions { fps, ..Default::default() };
+            let (sender, frames) = mpsc::sync_channel(1);
+            let session =
+                CaptureSession::start_screen_raw(sender, 1, source.clone(), options, true).unwrap();
+            frames.recv_timeout(Duration::from_secs(10)).expect("a first picture");
+            let (start, mut last) = (Instant::now(), Instant::now());
+            let (mut pictures, mut longest) = (0, Duration::ZERO);
+            while start.elapsed() < Duration::from_secs(8) {
+                if frames.recv_timeout(Duration::from_millis(100)).is_ok() {
+                    pictures += 1;
+                    longest = longest.max(last.elapsed());
+                    last = Instant::now();
+                }
+            }
+            let rate = f64::from(pictures) / start.elapsed().as_secs_f64();
+            println!(
+                "measure capture: {fps} chosen, {rate:.1} captured, longest wait {} ms, {:?}, {:?}",
+                longest.as_millis(), session.diagnostics(), session.take_error(),
+            );
+            // A machine without a graphics card draws fewer than 60 itself.
+            let drawn = std::fs::read_to_string(std::env::var("RELAY_TEST_WINDOW_DRAWS").unwrap()).unwrap();
+            let drawn: Vec<f64> = drawn.lines().rev().take(7).map(|line| line["draws ".len()..].trim().parse().unwrap()).collect();
+            let drawn = drawn.iter().sum::<f64>() / drawn.len() as f64;
+            println!("measure capture: the window drew {drawn:.1}");
+            assert!(rate > drawn.min(f64::from(fps)) * 0.9, "{rate:.1} pictures a second of {fps}, {drawn:.1} drawn");
+        }
     }
 
     #[cfg(windows)]

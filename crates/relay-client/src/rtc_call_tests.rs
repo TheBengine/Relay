@@ -223,6 +223,44 @@ async fn actual_share_reaches_the_chosen_quality_on_a_good_connection() {
     assert_eq!(sent.map(|sent| (sent.width, sent.height)), Some((1920, 1080)));
 }
 
+/// What Bob sees each second of a 60 Hz screen, at both ordinary choices. Only
+/// an optimised build (`--profile fast`) has time to encode this many.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "Explicit local SFU, optimised build; generated frames only"]
+async fn actual_share_keeps_the_chosen_rate() {
+    let _serial = SFU_TEST_LOCK.lock().await;
+    let fixture = fixture();
+    let mut alice = RtcSession::connect(enter(&fixture, "alice").await, Context::default(), fixture_call_keys(&fixture, "alice")).unwrap();
+    let mut bob = RtcSession::connect(enter(&fixture, "bob").await, Context::default(), fixture_call_keys(&fixture, "bob")).unwrap();
+    wait_active(&alice).await;
+    wait_active(&bob).await;
+    let mut seen = Vec::new();
+    for fps in [60, 30] {
+        let options = CaptureOptions { adaptive_video: false, ..software(CaptureQuality::P720, fps) };
+        alice.start_screen(page("relay-owned-60-hz-fixture"), options).unwrap();
+        let before = bob.decoded_frames();
+        until("the first picture", 15, || bob.decoded_frames() > before).await;
+        tokio::time::sleep(Duration::from_secs(3)).await;
+        let (before, start) = (bob.decoded_frames(), Instant::now());
+        let gap = longest_gap(&bob, &[&alice, &bob], Duration::from_secs(10)).await;
+        let rate = (bob.decoded_frames() - before) as f64 / start.elapsed().as_secs_f64();
+        let diagnostics = alice.source_diagnostics(false).unwrap();
+        println!(
+            "measure rate: {fps} chosen, {:.1} captured, {:.1} sent, {rate:.1} seen, longest wait {} ms, {} dropped",
+            diagnostics.delivered_fps, diagnostics.sent.map_or(0.0, |sent| sent.fps), gap.as_millis(), diagnostics.dropped_frames,
+        );
+        seen.push((fps, rate));
+        alice.stop_screen();
+        tokio::time::sleep(Duration::from_secs(1)).await;
+    }
+    for session in [&mut alice, &mut bob] {
+        close_controller(session).await;
+    }
+    for (fps, rate) in seen {
+        assert!(rate > f64::from(fps) * 0.97, "{rate:.1} pictures a second of {fps}");
+    }
+}
+
 /// Bob's way from the video server takes less than Alice's share wants to send.
 /// Run in a network of its own, which the script makes slow:
 /// `unshare -n python3 scripts/test-rtc-linux.py --viewers-take 400 ...`
