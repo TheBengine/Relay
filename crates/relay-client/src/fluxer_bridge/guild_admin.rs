@@ -853,7 +853,7 @@ fn invitation_link(
     // 127.0.0.1 address works only on this PC, so it never goes in a link:
     // on a friend's PC it reaches their own Relay and the join fails.
     let iroh = crate::iroh_route::hosted_status(server_id);
-    let address = match invite_address(&url, iroh.as_ref().map(|r| r.address()), || {
+    let address = match invite_address(&url, iroh.map(|r| r.address()), || {
         crate::local_host::shared_address(server_id)
     }) {
         Ok(address) => address,
@@ -866,8 +866,8 @@ fn invitation_link(
             bootstrap.host_authority.as_ref(),
             None,
         )?)?;
-        Ok(match &iroh {
-            Some(route) => invite.with_iroh(route.to_invitation()?),
+        Ok(match crate::iroh_route::for_invitation(server_id, &address)? {
+            Some(route) => invite.with_iroh(route),
             None => invite,
         })
     });
