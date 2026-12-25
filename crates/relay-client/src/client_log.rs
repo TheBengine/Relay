@@ -34,6 +34,12 @@ macro_rules! log_line {
     };
 }
 
+/// Temporary: when each step of a start happens.
+pub(crate) fn trace(what: &str) {
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
+    log_line!("trace", "{now} {what}");
+}
+
 struct Log {
     folder: PathBuf,
     file: Option<File>,

@@ -623,6 +623,7 @@ pub(crate) fn run(launch: crate::invitation_launch::Launch, previous: crate::cli
             return 2;
         }
     };
+    crate::client_log::trace("client open");
     let config = config_dir();
     if let Err(error) = std::fs::create_dir_all(&config) {
         crate::start_problem::fatal(&format!("It cannot use its data folder: {error}"));
@@ -658,6 +659,7 @@ pub(crate) fn run(launch: crate::invitation_launch::Launch, previous: crate::cli
         }
     }
     drop(preferences);
+    crate::client_log::trace("shell ready");
     match options.loopback {
         #[cfg(feature = "web-ui-loopback")]
         Some(port) => {
@@ -910,7 +912,9 @@ mod window {
             .path_and_query()
             .map(|value| value.as_str().to_owned())
             .unwrap_or_else(|| "/".to_owned());
-        let reply = Box::new(move |reply: HttpReply| match reply {
+        let traced = path_and_query.clone();
+        crate::client_log::trace(&format!("asked {traced}"));
+        let reply = Box::new(move |reply: HttpReply| { crate::client_log::trace(&format!("bridge answers {traced}")); match reply {
             // Files are read off the bridge thread so a large one cannot hold
             // up the gateway.
             HttpReply::File(path) => {
@@ -928,7 +932,8 @@ mod window {
             }
             HttpReply::Page => {
                 std::thread::spawn(move || {
-                    responder.respond(match client.page() {
+                    let page = client.page(); crate::client_log::trace("page read");
+                    responder.respond(match page {
                         Some(html) => answer(
                             200,
                             "text/html; charset=utf-8",
@@ -955,7 +960,7 @@ mod window {
                 );
                 responder.respond(response);
             }
-        });
+        }});
         // If the bridge is gone the closure is dropped with the event and the
         // page's request fails, which is all that can be done then.
         send(
@@ -1352,7 +1357,10 @@ mod window {
                         return;
                     }
                 }
-                match self.open(ctx) {
+                crate::client_log::trace("open view");
+                let opened = self.open(ctx);
+                crate::client_log::trace("view opened");
+                match opened {
                     Ok(view) => {
                         watch_browser(&view, ctx.clone());
                         self.view = Some(view);
@@ -1595,6 +1603,9 @@ mod window {
 
     impl eframe::App for App {
         fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+            crate::client_log::trace("update");
+            struct End; impl Drop for End { fn drop(&mut self) { crate::client_log::trace("update end"); } }
+            let _end = End;
             self.look_after(ctx);
             self.fill_window();
             ctx.input(|input| {
@@ -1763,6 +1774,7 @@ mod window {
                 height,
             });
         }
+        crate::client_log::trace("icon");
         let options = eframe::NativeOptions {
             renderer: eframe::Renderer::Glow,
             viewport,
@@ -1786,6 +1798,7 @@ mod window {
             "Relay",
             options,
             Box::new(move |cc| {
+                crate::client_log::trace("window made");
                 // A window hidden behind the icon by the clock has a paused
                 // render loop; this wakes it at once for a notification
                 // click or a second start of Relay.
@@ -1885,7 +1898,8 @@ mod window {
                 if proof_port().is_some() {
                     cloak(&parent);
                 }
-                Box::new(App {
+                crate::client_log::trace("app");
+                let app = Box::new(App {
                     parent: Parent(parent),
                     context: wry::WebContext::new(Some(profile)),
                     view: None,
@@ -1928,7 +1942,9 @@ mod window {
                     placement,
                     links,
                     _native_wake: native_wake,
-                })
+                });
+                crate::client_log::trace("app made");
+                app
             }),
         );
         // The window's exit told the bridge to stop; let it save its state.

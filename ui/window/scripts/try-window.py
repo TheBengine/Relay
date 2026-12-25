@@ -182,6 +182,8 @@ def on_windows(start, options, folder):
             log = profile / "logs/relay.log"
             if log.exists():
                 pathlib.Path(start.out, "relay-own.log").write_bytes(log.read_bytes())
+                import re
+                print('TRACE', *[f'{int(m[1]) - began * 1000:.0f} {m[2]}' for m in re.finditer(r'(\d{13}) (.*)', log.read_text(encoding='utf-8')) if int(m[1]) > began * 1000][:140], sep='\n  ', flush=True)
 
 
 @contextlib.contextmanager

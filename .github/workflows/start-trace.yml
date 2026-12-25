@@ -1,0 +1,82 @@
+name: Trace a start (temporary)
+on:
+  push:
+    branches: [claude/project-thread-emhl26]
+concurrency:
+  group: start-trace
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      RELAY_ACCOUNT_ISSUER: https://relay-accounts.tail787aee.ts.net/realms/relay-accounts
+      RELAY_ACCOUNT_CLIENT_ID: relay-desktop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+      - uses: actions/cache@v4
+        with:
+          path: work/webrtc-sdk
+          key: webrtc-sdk-v1-${{ hashFiles('scripts/fetch-webrtc.ps1', 'scripts/prepare-webrtc.ps1', 'vendor/relay-frame-crypto/**') }}
+          fail-on-cache-miss: true
+      - shell: pwsh
+        run: '"LK_CUSTOM_WEBRTC=$PWD\work\webrtc-sdk" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8'
+      - uses: ./.github/actions/rust-build
+        with:
+          name: copy-relay.exe
+      - shell: pwsh
+        run: cargo build --locked --profile fast -p relay-client --bin relay
+      - uses: actions/upload-artifact@v4
+        with:
+          name: relay
+          path: target/fast/relay.exe
+          retention-days: 3
+  measure:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [1, 2, 3]
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/windows-like-a-pc
+      - uses: actions/download-artifact@v4
+        with:
+          name: relay
+          path: relay-new
+      - shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $got = "$env:RUNNER_TEMP\got"
+          python scripts/test-copy.py fetch main --to $got
+          python -c "import json,lzma,pathlib,sys; got,to=map(pathlib.Path,sys.argv[1:]); to.mkdir(); [(to/name).write_bytes(lzma.open(got/entry['asset']).read()) for name,entry in json.loads((got/'index.json').read_text())['files'].items() if name.endswith('.exe')]" $got "$env:RUNNER_TEMP\main"
+          7z x (Get-Item "$got\web-*.zip") "-o$env:RUNNER_TEMP\web" | Out-Null
+          Remove-Item "$env:RUNNER_TEMP\web\index.html"
+          Move-Item "$env:RUNNER_TEMP\web\index-rust.html" "$env:RUNNER_TEMP\web\index.html"
+          Copy-Item -Recurse "$env:RUNNER_TEMP\main" "$env:RUNNER_TEMP\new"
+          Copy-Item -Force relay-new\relay.exe "$env:RUNNER_TEMP\new\relay.exe"
+      - shell: pwsh
+        run: |
+          foreach ($kind in 'main', 'new', 'main', 'new') {
+            python ui/window/scripts/measure-window.py --programs "$env:RUNNER_TEMP\$kind" --client "$env:RUNNER_TEMP\web" --out "numbers-$kind-${{ matrix.machine }}-$([guid]::NewGuid()).json" --name $kind --first 3 --starts 3
+          }
+          python ui/window/scripts/measure-window.py --table (Get-Item numbers-*.json)
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: numbers-${{ matrix.machine }}
+          path: numbers-*.json
