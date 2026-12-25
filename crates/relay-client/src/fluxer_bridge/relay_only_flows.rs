@@ -713,8 +713,8 @@ fn invitation_link(
     if let Some(share) = &invite.network_share {
         invitation = invitation.with_network_share(share)?;
     }
-    if let Some(route) = crate::iroh_route::hosted_status(&origin.server_id) {
-        invitation = invitation.with_iroh(route.to_invitation()?);
+    if let Some(route) = crate::iroh_route::for_invitation(&origin.server_id, server)? {
+        invitation = invitation.with_iroh(route);
     }
     let local_only = invitation.same_network_only();
     Ok((invitation.for_sharing().browser_link(), local_only))
@@ -875,6 +875,24 @@ mod tests {
         assert!(!local_only);
         let parsed = crate::invitation::Invitation::parse(&link).unwrap();
         assert_eq!((parsed.server_id.as_str(), parsed.code.as_str()), ("759d7267-21d3-43f0-a557-f294f6a2bb6b", "abc123"));
+    }
+
+    #[test]
+    fn an_invitation_to_a_joined_server_carries_the_way_to_it() {
+        let saved = crate::iroh_route::SavedIroh {
+            endpoint_id: "c7".repeat(32),
+            relay: None,
+            token: "t".repeat(43),
+        };
+        let mut joined = flow(Invite::Waiting);
+        joined.origin.url = saved.address();
+        // Without the way it would be useless, so the inviter is told instead.
+        assert!(invitation_link(&joined, "abc123", None).unwrap_err().contains("would not work"));
+        crate::iroh_route::register(&saved);
+        let (link, local_only) = invitation_link(&joined, "abc123", None).unwrap();
+        assert!(!local_only);
+        let route = crate::invitation::Invitation::parse(&link).unwrap().iroh.unwrap();
+        assert_eq!(crate::iroh_route::SavedIroh::from_invitation(&route), saved);
     }
 
     #[test]
