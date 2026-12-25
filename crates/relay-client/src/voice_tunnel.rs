@@ -296,7 +296,10 @@ mod tests {
         ready.recv_timeout(Duration::from_secs(2)).unwrap();
         let start = Instant::now();
         drop(tunnel);
-        assert!(start.elapsed() < Duration::from_millis(500));
+        // Without the interruption this waits for the 2 second read limit. A
+        // busy test machine has needed over half a second for its threads.
+        let took = start.elapsed();
+        assert!(took < Duration::from_millis(1500), "{took:?}");
         server.join().unwrap();
     }
     #[test]
