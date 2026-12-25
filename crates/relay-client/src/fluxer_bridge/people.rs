@@ -321,7 +321,9 @@ fn start_calls(
     ticket: Option<Ticket>,
     before: Option<Local>,
 ) {
-    let calls = choose(core.active_server(), calls);
+    // The password is changed where the Account page says.
+    let shown = calls.iter().any(|call| call.path == "/api/password").then(|| super::relay_only::shown_community(core)).flatten();
+    let calls = choose(shown.as_deref().or(core.active_server()), calls);
     if calls.is_empty() {
         if let Some(before) = before {
             with_state(|state| state.local = Some(before));

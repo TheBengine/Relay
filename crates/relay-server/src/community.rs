@@ -988,7 +988,7 @@ pub async fn edit_member(
 ) -> ApiResult<Json<User>> {
     let auth = state.auth(&headers)?;
     require_moderator(&auth)?;
-    let result = {
+    let (result, stays) = {
         let mut db = lock(&state.0.db);
         let tx = db.transaction()?;
         let target = get_user(&tx, &id)?;
@@ -1037,13 +1037,23 @@ pub async fn edit_member(
                 if status == "active" { "joined" } else { "left" },
             )?;
         }
-        tx.execute("DELETE FROM sessions WHERE user_id=?1", [&id])?;
+        // What somebody may do is read again for every request, so another role
+        // needs no new sign-in. Only leaving ends their sessions.
+        let stays = status == "active";
+        if !stays {
+            tx.execute("DELETE FROM sessions WHERE user_id=?1", [&id])?;
+        }
         roles::audit(&tx, &auth.user.id, "member.updated", &id)?;
         tx.commit()?;
-        get_user(&db, &id)?
+        (get_user(&db, &id)?, stays)
     };
-    state.remove_voice(&lock(&state.0.db), &id, None)?;
+    if stays {
+        state.enforce_voice_permissions()?;
+    } else {
+        state.remove_voice(&lock(&state.0.db), &id, None)?;
+    }
     state.notify("members", None, Some(id), None);
+    state.notify("channels", None, None, None);
     Ok(Json(result))
 }
 
@@ -1902,6 +1912,91 @@ pub(super) fn check_request_admission(state: &AppState, path: &str, mutation: bo
     Ok(())
 }
 
+/// How long an upload may stand still. A slow connection takes minutes for a
+/// large file, so the whole time says nothing.
+const UPLOAD_STALL: Duration = Duration::from_secs(60);
+
+/// An upload whose file is read already, with its place among the transfers.
+#[derive(Clone)]
+pub(super) struct UploadRead(#[allow(dead_code)] Arc<tokio::sync::OwnedSemaphorePermit>);
+
+/// Reads the file of `POST /api/uploads` before anything is held: a security
+/// change waits for the requests under way, and must not wait for a slow line.
+async fn read_upload(
+    state: &AppState,
+    request: axum::extract::Request,
+) -> ApiResult<axum::extract::Request> {
+    let auth = state.auth(request.headers())?;
+    let limit = upload_policy::for_user(&lock(&state.0.db), &auth.user.id)?.effective();
+    if limit == 0 {
+        return Err(ApiError::new(
+            StatusCode::FORBIDDEN,
+            "File uploads are disabled for your roles",
+        ));
+    }
+    let permit = state.0.transfer_jobs.clone().try_acquire_owned().map_err(|_| {
+        ApiError::new(
+            StatusCode::TOO_MANY_REQUESTS,
+            "Upload service is busy. Try again shortly",
+        )
+    })?;
+    let (mut parts, body) = request.into_parts();
+    let bytes = read_while_it_moves(body, limit, UPLOAD_STALL).await?;
+    // Someone removed meanwhile is told so, not that their sign-in is wrong.
+    upload_policy::for_user(&lock(&state.0.db), &auth.user.id)?;
+    parts.extensions.insert(UploadRead(Arc::new(permit)));
+    Ok(axum::extract::Request::from_parts(parts, bytes.into()))
+}
+
+/// The whole body, as long as no pause in it is longer than `stall`.
+async fn read_while_it_moves(
+    body: axum::body::Body,
+    limit: u64,
+    stall: Duration,
+) -> ApiResult<Vec<u8>> {
+    let mut stream = body.into_data_stream();
+    let mut bytes = Vec::new();
+    loop {
+        let next = std::future::poll_fn(|cx| {
+            futures_util::Stream::poll_next(std::pin::Pin::new(&mut stream), cx)
+        });
+        match tokio::time::timeout(stall, next).await {
+            Ok(None) => return Ok(bytes),
+            Ok(Some(Ok(chunk))) if (bytes.len() + chunk.len()) as u64 <= limit => {
+                bytes.extend_from_slice(&chunk)
+            }
+            Ok(Some(Ok(_))) => return Err(upload_policy::too_large(limit)),
+            Ok(Some(Err(_))) => return Err(bad("The file did not arrive whole. Send it again")),
+            Err(_) => {
+                return Err(ApiError::new(
+                    StatusCode::REQUEST_TIMEOUT,
+                    "The file stopped arriving for a minute, so the server gave up. Check the connection and send it again",
+                ))
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+#[tokio::test]
+async fn a_slow_upload_is_read_as_long_as_it_moves() {
+    let stall = Duration::from_millis(300);
+    let body = |pauses: &'static [u64]| {
+        axum::body::Body::from_stream(futures_util::stream::unfold(0, move |at| async move {
+            tokio::time::sleep(Duration::from_millis(*pauses.get(at)?)).await;
+            Some((Ok::<_, std::io::Error>("four"), at + 1))
+        }))
+    };
+    // Far longer than the pause allowed, but never still for that long.
+    let slow = read_while_it_moves(body(&[100; 8]), 32, stall).await;
+    assert_eq!(slow.ok().map(|bytes| bytes.len()), Some(32));
+    let refused = |result: ApiResult<Vec<u8>>| result.err().map(|e| e.into_response().status());
+    let still = read_while_it_moves(body(&[10, 2_000]), 32, stall).await;
+    assert_eq!(refused(still), Some(StatusCode::REQUEST_TIMEOUT));
+    let large = read_while_it_moves(body(&[1; 3]), 11, stall).await;
+    assert_eq!(refused(large), Some(StatusCode::PAYLOAD_TOO_LARGE));
+}
+
 /// Bounded blocking workers isolate synchronous SQLite/filesystem work from Tokio IO.
 /// Security changes serialize with outstanding requests so stale Auth values cannot
 /// commit after a permission/session revocation. Guard/body waits have bounded timeouts.
@@ -1954,6 +2049,14 @@ pub async fn dispatch(
                     "/api/hosting/handover/export" | "/api/hosting/handover/part"
                 )));
     let admission_path = path.to_owned();
+    let request = if mutation && path == "/api/uploads" {
+        match read_upload(&state, request).await {
+            Ok(request) => request,
+            Err(error) => return error.into_response(),
+        }
+    } else {
+        request
+    };
     let handle = tokio::runtime::Handle::current();
     let work_state = state.clone();
     let run = move |request| {

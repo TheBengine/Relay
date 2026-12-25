@@ -36,8 +36,11 @@ struct Panel {
 
 impl Panel {
     fn reload(self) {
+        // Settings that name no community are about the one on screen.
+        let on_screen = rx::untracked(|| state::selected_guild().selected_guild_id());
         view::spawn(async move {
-            match relay::invoke::<PanelView>("panel.get", &json!({"panel": self.name, "guild_id": self.guild})).await {
+            let params = json!({"panel": self.name, "guild_id": self.guild, "on_screen": on_screen});
+            match relay::invoke::<PanelView>("panel.get", &params).await {
                 Ok(view) => self.view.set(Some(Rc::new(view))),
                 Err(refused) => self.error.set(Some(refused)),
             }

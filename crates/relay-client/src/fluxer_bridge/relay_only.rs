@@ -82,8 +82,12 @@ struct State {
     /// A refresh was asked for and has not been answered.
     crypto_asked: bool,
     /// The community the Relay settings are about (`communities.switch`),
-    /// by server URL. None: the first signed-in one.
+    /// by server URL: the one on screen when a page of the settings was
+    /// opened, or else the one chosen since. None: the first signed-in one.
     selected_url: Option<String>,
+    /// The server on screen at the last look, and whether another was chosen since.
+    on_screen: Option<String>,
+    chosen: bool,
     /// The open-mode consent last handed to the core, per server id.
     consent_sent: std::collections::HashMap<String, Option<u64>>,
     /// Screens Relay asked the page to open, oldest first (`screens.take`).
@@ -270,6 +274,23 @@ pub(super) fn community_of(core: &mut Core, params: &Value) -> Option<String> {
         (Kind::Community, id) => Some(id.to_owned()),
         _ => None,
     }
+}
+
+/// The server the Account page is about.
+pub(super) fn shown_community(core: &Core) -> Option<String> {
+    selected(core, None).map(|(bootstrap, _)| bootstrap.server_id.clone())
+}
+
+/// The settings were opened over this community, so they are about it. While
+/// the same one stays on screen, a choice made under Network holds.
+fn seen_on_screen(server_id: &str, url: &str) {
+    STATE.with(|state| {
+        let mut state = state.borrow_mut();
+        if !std::mem::take(&mut state.chosen) && state.on_screen.as_deref() != Some(server_id) {
+            state.selected_url = Some(url.to_owned());
+        }
+        state.on_screen = Some(server_id.to_owned());
+    });
 }
 
 /// The community a call is about: the one named by `guild_id`, else the one
@@ -627,7 +648,11 @@ fn communities_switch(core: &mut Core, params: &Value) -> Result<Value, ApiError
     if !known {
         return Err(ApiError::new(ErrorCode::NotSignedIn, "Relay is not signed in to that community in this window."));
     }
-    STATE.with(|state| state.borrow_mut().selected_url = Some(url.to_owned()));
+    STATE.with(|state| {
+        let mut state = state.borrow_mut();
+        state.selected_url = Some(url.to_owned());
+        state.chosen = true;
+    });
     push(core, "e2ee");
     push(core, "connection");
     Ok(json!({}))
@@ -730,6 +755,11 @@ pub(super) fn drop_guild(core: &mut Core, server_id: &str) {
 
 fn panel_get(core: &mut Core, params: &Value) -> Result<Value, ApiError> {
     let panel = relay_fluxer_bridge::relay_host::dispatch::param_str(params, "panel")?.to_owned();
+    if let Some(id) = community_of(core, &json!({ "guild_id": params["on_screen"] })) {
+        if let Some(url) = core.server_url(&id).map(str::to_owned) {
+            seen_on_screen(&id, &url);
+        }
+    }
     let community = community_of(core, params);
     let guild = params.get("guild_id").and_then(Value::as_str).map(str::to_owned);
     let view = match panel.as_str() {
@@ -833,6 +863,25 @@ mod tests {
         assert_eq!(page_login(false, open.into_iter().take(1)).as_deref(), Some("alex@https://people.example"));
         assert_eq!(page_login(true, open.into_iter()), None);
         assert_eq!(page_login(false, std::iter::empty()), None);
+    }
+
+    #[test]
+    fn the_settings_are_about_the_community_on_screen_until_another_is_chosen() {
+        let about = || STATE.with(|state| state.borrow().selected_url.clone());
+        let choose = |url: &str| STATE.with(|state| {
+            let mut state = state.borrow_mut();
+            (state.selected_url, state.chosen) = (Some(url.into()), true);
+        });
+        // Chosen before any page was opened over a community.
+        choose("https://two.example");
+        for _ in 0..2 {
+            seen_on_screen("one", "https://one.example");
+            assert_eq!(about().as_deref(), Some("https://two.example"));
+        }
+        seen_on_screen("three", "https://three.example");
+        assert_eq!(about().as_deref(), Some("https://three.example"));
+        seen_on_screen("one", "https://one.example");
+        assert_eq!(about().as_deref(), Some("https://one.example"));
     }
 
     #[test]

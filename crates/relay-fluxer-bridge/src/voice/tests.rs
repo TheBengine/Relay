@@ -633,6 +633,24 @@ fn a_call_ended_by_the_server_does_not_send_leave_again() {
         .any(|item| matches!(item, Out::Gateway(_))));
 }
 
+/// The member list may never have shown this seat, so nothing else tells the page.
+#[test]
+fn the_end_of_a_call_names_the_seat_that_is_left() {
+    type End = fn(&mut CallController<Fake>) -> Vec<Out>;
+    let ends: [End; 3] = [
+        |c| c.on_call_failed("v1", 2, "Your call ended".into(), Ending::Final, Instant::now()),
+        |c| c.on_left(),
+        |c| c.on_op4(op(None), Target::Leave),
+    ];
+    for end in ends {
+        let (mut c, _) = joined();
+        let out = end(&mut c);
+        let (_, data) = &dispatches(&out)[0];
+        assert_eq!(data["connection_id"], "relay-7");
+        assert!(data["channel_id"].is_null());
+    }
+}
+
 #[test]
 fn paused_encryption_stops_media_and_new_keys_restart_it() {
     let (mut c, _) = joined();

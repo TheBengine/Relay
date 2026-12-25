@@ -213,6 +213,37 @@ pub(super) fn start(params: &Value) -> Join {
     join
 }
 
+/// How Relay reached a server whose address was given without an invitation.
+fn route_note(url: &str, tried_https: bool) -> Option<String> {
+    let note = if crate::iroh_route::is_iroh(url) {
+        // Its address begins with http://, but iroh encrypts all of it.
+        "Connected over iroh (encrypted)."
+    } else if url.starts_with("https://") {
+        "Connected over HTTPS (encrypted)."
+    } else if tried_https {
+        "HTTPS was not available; connected over HTTP (not encrypted)."
+    } else if url.starts_with("http://") {
+        "Connected over HTTP (not encrypted)."
+    } else {
+        return None;
+    };
+    Some(note.into())
+}
+
+/// Someone who already goes by a name in another community need not type it again.
+pub(super) fn with_known_name(core: &Core, mut join: Join) -> Join {
+    if join.guest_name.is_empty() {
+        if let Some((bootstrap, _)) = super::super::selected(core, None) {
+            let user = &bootstrap.user;
+            let shown = Some(user.profile.display_name.trim()).filter(|name| !name.is_empty()).unwrap_or(&user.username);
+            join.guest_name = shown.to_owned();
+            // A guest's user name ends in a number Relay made.
+            join.form.username = if user.role == relay_protocol::GUEST_ROLE { shown } else { &user.username }.to_owned();
+        }
+    }
+    join
+}
+
 /// `flow.open {kind: "password_reset", params: {url}}` for a saved community,
 /// and `kind: "sign_in"` (`resetting` false) either for a saved community
 /// (`params.url`) or from the start screen ("Sign in to a server", no `url`).
@@ -773,15 +804,7 @@ pub(super) fn on_update(core: &mut Core, join: &mut Join, update: &Update) -> (b
                     && join.form.setup.invitation.is_none()
                     && !join.own_server
                 {
-                    join.form.setup.route_note = if join.form.url.starts_with("https://") {
-                        Some("Connected over HTTPS (encrypted).".into())
-                    } else if join.tried_https {
-                        Some("HTTPS was not available; connected over HTTP (not encrypted).".into())
-                    } else if join.form.url.starts_with("http://") {
-                        Some("Connected over HTTP (not encrypted).".into())
-                    } else {
-                        None
-                    };
+                    join.form.setup.route_note = route_note(&join.form.url, join.tried_https);
                 }
                 join.step = Step::Account;
             } else if let Some(Err(error)) = &join.form.setup.result {
@@ -1538,6 +1561,13 @@ mod tests {
         let v = view(&j);
         assert!(v.blocks.iter().any(|b| matches!(b, Block::Warning { title, .. } if title == "This connection is not encrypted")));
         assert!(v.actions.iter().any(|a| a.id == "allow_plain") && v.actions.iter().any(|a| a.id == "cancel_plain"));
+    }
+
+    #[test]
+    fn a_server_over_iroh_is_not_called_unencrypted() {
+        let iroh = format!("http://{}.iroh:4580", "ab".repeat(32));
+        assert_eq!(route_note(&iroh, false).as_deref(), Some("Connected over iroh (encrypted)."));
+        assert!(route_note("http://192.0.2.7:4580", false).unwrap().contains("not encrypted"));
     }
 
     #[test]

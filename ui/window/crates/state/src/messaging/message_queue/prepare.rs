@@ -80,7 +80,7 @@ impl MessageQueueStore {
         }
         let plans = match request_presigned_attachment_uploads(channel_id, &raw.attachments, &raw.files, signal).await {
             Ok(plans) => plans_by_id(plans),
-            Err(error) if error.is_abort_error() => return Err(error),
+            Err(error) if error.is_abort_error() || error.is_refused_by_relay() => return Err(error),
             Err(error) if error.is_presigned_upload_endpoint_unreachable() && exceeds_multipart_fallback_request_size(&raw.files) => {
                 LOGGER.warn(format!("Presigned attachment upload URL request failed and the files are too large to go with the message: {error}"));
                 return Err(SendError::PresignedUploadFallbackUnavailable);
@@ -100,6 +100,7 @@ impl MessageQueueStore {
                 abort_multipart_attachment_uploads(channel_id, to_complete);
                 return Err(error);
             }
+            Err(error) if error.is_refused_by_relay() => return Err(error),
             Err(error) if exceeds_multipart_fallback_request_size(&raw.files) => {
                 LOGGER.warn(format!("Presigned attachment upload failed and the files are too large to go with the message: {error}"));
                 return Err(SendError::PresignedUploadFallbackUnavailable);

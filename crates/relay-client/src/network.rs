@@ -1051,6 +1051,10 @@ pub enum Update {
         operation_id: String,
         attachment: Attachment,
     },
+    /// The file of `Command::FetchAttachmentBytes` is still on its way.
+    AttachmentProgress {
+        request_id: u64,
+    },
     /// Answer to `Command::FetchAttachmentBytes`. The plain bytes are wiped
     /// when dropped.
     AttachmentBytes {
@@ -1477,6 +1481,8 @@ struct Worker {
     transfer_completed: idle::Sender<TransferResult>,
     transfers: HashMap<String, Arc<AtomicBool>>,
     transfer_active: Arc<AtomicUsize>,
+    /// Files from memory that wait for the two before them.
+    uploads_waiting: std::collections::VecDeque<(CommandOrigin, Target, String, zeroize::Zeroizing<Vec<u8>>, String)>,
     transfer_commit: Arc<std::sync::Mutex<()>>,
     background_at: Instant,
     background_jobs: HashMap<String, String>,
@@ -2023,7 +2029,7 @@ fn validate_asset_attachment(attachment: &Attachment) -> Result<(), String> {
 
 fn fetch_chat_media(http: &Client, job: &ChatMediaJob) -> Result<chat_media::DecodedMedia, String> {
     if !job.avatar {
-        let plain = fetch_attachment_plain(http, job, chat_media::MAX_COMPRESSED_BYTES)?;
+        let plain = fetch_attachment_plain(http, job, chat_media::MAX_COMPRESSED_BYTES, || true)?;
         return if job.original {
             chat_media::decode(&plain)
         } else {
@@ -2031,7 +2037,7 @@ fn fetch_chat_media(http: &Client, job: &ChatMediaJob) -> Result<chat_media::Dec
         };
     }
     validate_avatar_attachment(&job.attachment)?;
-    let bytes = download_attachment(http, job, 2 * 1024 * 1024)?;
+    let bytes = download_attachment(http, job, 2 * 1024 * 1024, || true)?;
     if !matches!(image::guess_format(&bytes), Ok(image::ImageFormat::Png)) {
         return Err("The avatar response is not a bounded PNG.".into());
     }
@@ -2051,8 +2057,13 @@ fn fetch_chat_media(http: &Client, job: &ChatMediaJob) -> Result<chat_media::Dec
 }
 
 /// The attachment's bytes from the server, at most `limit` of them.
-fn download_attachment(http: &Client, job: &ChatMediaJob, limit: usize) -> Result<Vec<u8>, String> {
-    let mut response = checked(
+fn download_attachment(
+    http: &Client,
+    job: &ChatMediaJob,
+    limit: usize,
+    step: impl FnMut() -> bool,
+) -> Result<Vec<u8>, String> {
+    let response = checked(
         http.get(crate::embedded_network::endpoint(&format!(
             "{}{}",
             job.url, job.attachment.url
@@ -2070,12 +2081,7 @@ fn download_attachment(http: &Client, job: &ChatMediaJob, limit: usize) -> Resul
             limit / (1024 * 1024)
         ));
     }
-    let mut bytes = Vec::new();
-    std::io::Read::read_to_end(
-        &mut std::io::Read::take(&mut response, (limit + 1) as u64),
-        &mut bytes,
-    )
-    .map_err(|_| "The file download failed.".to_string())?;
+    let bytes = slow_line::read_moving(response, limit, step)?;
     if bytes.len() > limit {
         return Err(format!(
             "The file exceeds the {} MiB limit for this view.",
@@ -2091,6 +2097,7 @@ fn fetch_attachment_plain(
     http: &Client,
     job: &ChatMediaJob,
     limit: usize,
+    step: impl FnMut() -> bool,
 ) -> Result<zeroize::Zeroizing<Vec<u8>>, String> {
     validate_chat_attachment(&job.attachment)?;
     let wire_size = job
@@ -2118,7 +2125,7 @@ fn fetch_attachment_plain(
                 .into(),
         );
     }
-    let bytes = download_attachment(http, job, limit)?;
+    let bytes = download_attachment(http, job, limit, step)?;
     match job.encrypted.as_ref() {
         Some(metadata) => {
             if metadata.id != job.attachment.id || metadata.file.size != job.attachment.size {
@@ -2277,6 +2284,7 @@ impl Worker {
             transfer_completed,
             transfers: HashMap::new(),
             transfer_active: work.transfers.clone(),
+            uploads_waiting: std::collections::VecDeque::new(),
             transfer_commit: Arc::new(std::sync::Mutex::new(())),
             background_at: Instant::now(),
             background_jobs: HashMap::new(),
@@ -4181,15 +4189,28 @@ impl Worker {
             .spawn(move || {
                 let limit = relay_protocol::uploads::MAX_SUPPORTED_UPLOAD_BYTES
                     + relay_crypto::files::FILE_OVERHEAD;
-                let result = fetch_attachment_plain(&http, &job, limit);
-                if epoch.load(Ordering::SeqCst) == job.epoch {
-                    let _ = updates.send(Update::AttachmentBytes {
-                        request_id,
-                        attachment_id: job.attachment.id.clone(),
-                        result,
-                    });
+                let tell = |update| {
+                    let _ = updates.send(update);
                     wake_window(&ctx);
+                };
+                let here = || epoch.load(Ordering::SeqCst) == job.epoch;
+                let mut told = Instant::now();
+                tell(Update::AttachmentProgress { request_id });
+                let mut result = fetch_attachment_plain(&http, &job, limit, || {
+                    if told.elapsed() >= Duration::from_secs(1) {
+                        told = Instant::now();
+                        tell(Update::AttachmentProgress { request_id });
+                    }
+                    here()
+                });
+                if !here() {
+                    result = Err(slow_line::DOWNLOAD_LEFT.into());
                 }
+                tell(Update::AttachmentBytes {
+                    request_id,
+                    attachment_id: job.attachment.id.clone(),
+                    result,
+                });
                 ACTIVE.fetch_sub(1, Ordering::SeqCst);
             });
         if let Err(error) = spawned {
@@ -5811,6 +5832,10 @@ mod history_transfer;
 mod legacy_reactions;
 #[path = "network_reactions.rs"]
 mod reactions;
+#[path = "network_slow_line.rs"]
+mod slow_line;
+#[cfg(feature = "web-ui")]
+pub(crate) use slow_line::PAGE_WAITS;
 #[path = "network_replica.rs"]
 mod replica_token;
 #[path = "network_voice_recovery.rs"]

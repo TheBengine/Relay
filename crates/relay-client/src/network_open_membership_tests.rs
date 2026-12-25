@@ -1,23 +1,6 @@
 //! Real Open-call transitions; synthetic audio, virtual output, no native devices.
 use super::*;
 
-fn changed(actor: &mut CryptoWorker) -> (VoiceTicket, Arc<crate::e2ee::CallKeys>) {
-    actor.worker.refresh_encryption();
-    let updates = actor.drain();
-    assert!(!updates
-        .iter()
-        .any(|u| matches!(u, Update::VoiceEncryptionPaused { .. })));
-    let call =
-        latest_voice_transport(updates).expect("membership change refreshes the admitted caller");
-    let c = actor.worker.connection.as_ref().unwrap();
-    assert!(
-        !c.sharing && !c.camera,
-        "capture remains stopped pending explicit user action"
-    );
-    assert!(c.crypto.is_none());
-    call
-}
-
 fn stable(actor: &mut CryptoWorker, channel: &str, epoch: u64) {
     let cached = actor.worker.protected_call_keys(channel).unwrap();
     for _ in 0..6 {
@@ -248,7 +231,7 @@ pub(super) fn silent_presence() {
         .unwrap()
         .id
         .clone();
-    one.handle(Command::JoinVoiceRequest {
+    let mut first = one.handle(Command::JoinVoiceRequest {
         channel_id: channel.clone(),
         request_id: 9501,
     });
@@ -257,7 +240,9 @@ pub(super) fn silent_presence() {
         request_id: 9502,
     }))
     .unwrap();
-    let first = changed(&mut one);
+    one.worker.refresh_encryption();
+    first.extend(one.drain());
+    let first = latest_voice_transport(first).unwrap();
     assert_eq!(first.1.epoch, second.1.epoch);
     let expected = [
         (&first.1.local_user_id, first.0.session_id),

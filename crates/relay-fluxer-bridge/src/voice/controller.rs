@@ -554,6 +554,8 @@ impl<E: CallEngine> CallController<E> {
                 body: json!({"action": "end"}),
             }));
         }
+        // Before the media stops: it still names the seat the page has to clear.
+        let left = self.self_state(false);
         self.stop_media();
         if connected {
             self.engine.play(Cue::CallEnd);
@@ -561,7 +563,7 @@ impl<E: CallEngine> CallController<E> {
         if was_in_room {
             out.push(Out::Net(NetOut::Leave));
         }
-        out.push(self.self_state(false));
+        out.push(left);
         out.push(self.host_state());
     }
 
@@ -1022,8 +1024,9 @@ impl<E: CallEngine> CallController<E> {
         }
         let mut out = vec![Self::error(error)];
         self.private = None;
+        let left = self.self_state(false);
         self.stop_media();
-        out.push(self.self_state(false));
+        out.push(left);
         out.push(self.host_state());
         out
     }

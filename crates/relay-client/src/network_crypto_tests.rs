@@ -3861,13 +3861,18 @@ fn latest_call_keys(updates: Vec<Update>) -> Option<Arc<crate::e2ee::CallKeys>> 
     })
 }
 
+/// The newest transport of a call, with the newest keys it was given since.
 fn latest_voice_transport(
     updates: Vec<Update>,
 ) -> Option<(VoiceTicket, Arc<crate::e2ee::CallKeys>)> {
-    updates.into_iter().rev().find_map(|update| match update {
-        Update::VoiceJoined { ticket, keys, .. }
-        | Update::VoiceEncryptionChanged { ticket, keys, .. } => Some((ticket, keys)),
-        _ => None,
+    updates.into_iter().fold(None, |call, update| match (update, call) {
+        (
+            Update::VoiceJoined { ticket, keys, .. }
+            | Update::VoiceEncryptionChanged { ticket, keys, .. },
+            _,
+        ) => Some((ticket, keys)),
+        (Update::VoiceKeysRotated { keys, .. }, Some((ticket, _))) => Some((ticket, keys)),
+        (_, call) => call,
     })
 }
 
@@ -5854,4 +5859,42 @@ fn actual_server_people_let_go_of_a_room_can_talk_there_without_the_last_one() {
     assert_eq!(own.map(|k| k.1), Some(1));
     assert!(two[0].is_some() && two[0] == two[1] && two[0].unwrap().1 == 2);
     assert!(all[0].is_some() && all[0] == all[1] && all[1] == all[2] && all[0].unwrap().1 == 3);
+}
+
+#[test]
+#[ignore = "requires RELAY_NETWORK_TEST_SERVER; protected logical voice joins, no devices"]
+fn actual_server_the_first_call_goes_on_when_somebody_joins() {
+    let server = CryptoServer::start();
+    let (mut alice, mut bob, _eve, _text) = workers(&server);
+    let publics = [alice.own(), bob.own()];
+    alice.pin(&publics[1]);
+    bob.pin(&publics[0]);
+    let bootstrap: Bootstrap = alice.worker.get("/api/bootstrap").unwrap();
+    let channel = bootstrap.channels.iter().find(|c| c.kind == "voice").unwrap().id.clone();
+    alice.handle(Command::JoinVoiceRequest { channel_id: channel.clone(), request_id: 1 });
+    // The window asks for its video connection at once, before Relay has
+    // looked again at who is in the room. This server has no video to give.
+    let _ = alice.worker.handle(Command::RtcToken { channel_id: channel.clone(), request_id: 2 });
+    alice.drain();
+    bob.handle(Command::JoinVoiceRequest { channel_id: channel.clone(), request_id: 3 });
+    let (mut stops, mut rotated) = (Vec::new(), false);
+    for _ in 0..8 {
+        // The keys are looked after on their own clock, and may know of Bob
+        // before Relay has looked again at who is in the room.
+        alice.worker.refresh_encryption();
+        for update in alice.drain() {
+            match update {
+                Update::VoiceEncryptionPaused { error, .. } => stops.push(error),
+                Update::VoiceEncryptionChanged { .. } => {
+                    stops.push("the call began again".into());
+                    let _ = alice.worker.handle(Command::RtcToken { channel_id: channel.clone(), request_id: 4 });
+                }
+                Update::VoiceKeysRotated { .. } => rotated = true,
+                _ => {}
+            }
+        }
+        bob.worker.refresh_encryption();
+        bob.drain();
+    }
+    assert!(stops.is_empty() && rotated, "{stops:?}, new keys in place {rotated}");
 }

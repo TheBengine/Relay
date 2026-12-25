@@ -34,7 +34,8 @@ make-a-server   Host a server on this PC, make its first account, invite a
                 Someone signed in to their own server, a friend's and the Relay
                 account still is at the next start; with `--before <folder>`
                 that is an update from the earlier Relay in that folder. The
-                friend's server is there before their own has started.
+                friend's server is there before their own has started. A friend
+                who may invite gets a third person in with a link of their own.
 groups          Two friends in a group: each reads what the other writes there,
                 encrypted. One asks something in a poll, the other votes. One
                 rings for the first time and is told that nobody answered.
@@ -55,6 +56,7 @@ and 4583 must be free.
 import argparse
 import base64
 import concurrent.futures
+import contextlib
 import hashlib
 import importlib.util
 import json
@@ -65,6 +67,7 @@ import secrets
 import shutil
 import signal
 import socket
+import sqlite3
 import sys
 import tempfile
 import threading
@@ -119,6 +122,12 @@ PICTURE = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADh
 
 THANKS = "Thanks for the invitation."
 AGAIN = "We are both back."
+INVITED = "Good to see you here too."
+# The link an invitation dialog shows.
+LINK = (
+    "[...document.querySelectorAll('[role=dialog] div')].map(node => node.innerText.trim())"
+    ".find(text => /^(https|relay):\\/\\/\\S+$/.test(text))"
+)
 EARLY = "Written as soon as I could."
 
 # In place of scripts/launch-stack.ps1: starts the server as that script does,
@@ -907,10 +916,7 @@ def make_a_server(bench, start):
             steps = host(owner)
             steps.click("Invite friends")
             steps.see("Send this link to a friend")
-            link = steps.page.evaluate(
-                "[...document.querySelectorAll('[role=dialog] div')].map(node => node.innerText.trim())"
-                ".find(text => /^(https|relay):\\/\\/\\S+$/.test(text))"
-            )
+            link = steps.page.evaluate(LINK)
             if not link:
                 steps.stop("the invitation shows no link")
             steps.click("Done")
@@ -941,6 +947,9 @@ def make_a_server(bench, start):
                 owner.start.stop()
                 power_cut()
                 listening.unlink()
+                # From here on the friend may invite others.
+                with contextlib.closing(sqlite3.connect(data / "relay.sqlite3")) as db, db:
+                    db.execute("UPDATE users SET role='moderator' WHERE role='guest'")
 
                 owner.on()
                 owner.inside()
@@ -956,6 +965,55 @@ def make_a_server(bench, start):
                 friend.say(AGAIN)
                 owner.steps.see(AGAIN, 60)
                 friend.steps.done("back-at-my-friends")
+
+                # Their invitation must carry the way to a server they do not run.
+                asked = friend.steps
+                asked.until("the channel's menu", lambda: asked.has("Copy invitation to this channel") or asked.page.evaluate(
+                    "[...document.querySelectorAll('[aria-label]')].filter(node => /^general/.test(node.ariaLabel)).forEach(node => {"
+                    "const at = node.getBoundingClientRect(); node.dispatchEvent(new MouseEvent('contextmenu',"
+                    "{bubbles: true, cancelable: true, button: 2, clientX: at.x + 9, clientY: at.y + 9}))})"))
+                asked.click("Copy invitation to this channel")
+                asked.see("Send this link to a friend")
+                link = asked.page.evaluate(LINK)
+                asked.done("i-invite-somebody-too")
+                with Pc(bench, "friend-of-a-friend", friend.env | {"RELAY_DEV_VAULT": f"{bench.folder}/friend-of-a-friend/vault"}) as third:
+                    third.steps.click("I have an invitation", seconds=60)
+                    third.paste(link)
+                    third.steps.see(f"Join {OWN_SERVER}", 60)
+                    third.steps.write("input:not([type=password])", "Frida")
+                    third.steps.click("Join", last=True)
+                    third.inside()
+                    third.enter(OWN_SERVER)
+                    owner.say(INVITED)
+                    third.steps.see(INVITED, 60)
+                    third.steps.done("invited-by-a-friend")
+
+                # In a second community their name is there already, and the
+                # Account page is about the community that is open.
+                asked.click("Done")
+                second = bench.server(start, "second-server", called=FRIENDS_SERVER)
+                second.seed()
+                asked.click("User settings")
+                asked.click("Network")
+                asked.click("Add a community")
+                friend.paste(second.link())
+                asked.see(f"Join {FRIENDS_SERVER}", 60)
+                asked.until("the name already filled in", lambda: asked.page.evaluate(
+                    "[...document.querySelectorAll('[role=dialog] input')].some(field => field.value === 'Freja')"))
+                asked.done("my-name-is-there")
+                asked.click("Join", last=True)
+                asked.until("the end of the dialog", lambda: not asked.has(f"Join {FRIENDS_SERVER}"), 60)
+                asked.key("Escape", 27)
+                for community in (FRIENDS_SERVER, OWN_SERVER):
+                    friend.enter(community)
+                    asked.until(f"{community} on the screen", lambda: (asked.page.evaluate(
+                        f"document.querySelector('[aria-label*={json.dumps(community)}]')?.click()"), time.sleep(1),
+                        asked.page.evaluate(f"document.title.includes({json.dumps(community)})"))[2])
+                    asked.click("User settings")
+                    asked.click("Account")
+                    asked.see(f"Your account in {community}")
+                    asked.done("account-page")
+                    asked.key("Escape", 27)
     finally:
         power_cut()
         for log in data.glob("logs/*.log"):

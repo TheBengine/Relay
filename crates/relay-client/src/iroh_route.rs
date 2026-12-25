@@ -270,6 +270,20 @@ pub fn saved_for(address: &str) -> Option<SavedIroh> {
     known().lock().ok()?.get(&id).cloned()
 }
 
+/// The way to a server that an invitation to it must carry: this PC's own when
+/// it runs the server, and otherwise the one this PC itself connects through.
+/// An iroh address without its way is refused, because nobody can use it.
+pub fn for_invitation(
+    server_id: &str,
+    address: &str,
+) -> Result<Option<crate::invitation_routes::IrohRoute>, String> {
+    let route = hosted_status(server_id).or_else(|| saved_for(address));
+    if route.is_none() && is_iroh(address) {
+        return Err("Relay is missing part of the way to this community, so an invitation from here would not work. Ask the person who runs it to send the invitation.".into());
+    }
+    route.map(|route| route.to_invitation()).transpose()
+}
+
 fn api<T: for<'de> Deserialize<'de>>(
     helper: &Helper,
     path: &str,

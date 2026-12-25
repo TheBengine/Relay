@@ -1042,6 +1042,21 @@ fn vote(request: &Request, ids: &mut dyn Ids, conversation: Conversation, id: &s
     }
 }
 
+fn too_large(name: &str, size: u64, limit: u64) -> String {
+    if limit == 0 {
+        return "This server does not let you send files.".into();
+    }
+    // Rounded up and down, so that the two never read the same.
+    let mb = |bytes: u64, up: bool| {
+        let tenths = bytes as f64 * 10.0 / 1_048_576.0;
+        (if up { tenths.ceil() } else { tenths.floor() }) / 10.0
+    };
+    // The limit is a little below a round number, since encryption adds bytes.
+    let allowed = mb(limit + 64 * 1024, false);
+    let size = mb(size, true).max(allowed + 0.1);
+    format!("\"{name}\" is too large: it is {size:.1} MB, and this server takes files of up to {allowed} MB.")
+}
+
 fn prepare_uploads(
     request: &Request,
     directory: &dyn Directory,
@@ -1060,11 +1075,13 @@ fn prepare_uploads(
                 .to_owned()
         };
         let size = file.get("file_size").and_then(Value::as_u64).unwrap_or(0);
-        if limit.is_some_and(|limit| size > limit) {
+        if let Some(limit) = limit.filter(|limit| size > *limit) {
+            // The page shows the words of a code that starts with RELAY_. Its
+            // own text for this names Fluxer's limit, not this server's.
             return Plan::Now(Response::error(
                 413,
-                "FILE_SIZE_TOO_LARGE",
-                "This file is larger than the community allows.",
+                "RELAY_FILE_TOO_LARGE",
+                &too_large(&text("filename"), size, limit),
             ));
         }
         let filename = text("filename");

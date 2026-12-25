@@ -387,6 +387,16 @@ pub(super) fn wants_gif(id: &str) -> bool {
     state(|state| state.gif_saves.contains_key(id))
 }
 
+/// Who waits for files that are being uploaded for a message.
+pub(super) fn sending() -> Vec<Ticket> {
+    state(|state| state.sends.values().map(|sending| sending.ticket).collect())
+}
+
+/// Who waits for a file that is being fetched for a save.
+pub(super) fn saving(request_id: u64) -> Option<Ticket> {
+    state(|state| state.saves.get(&request_id).map(|saving| saving.ticket))
+}
+
 /// An attachment download for a save arrived; `false` when it is not one.
 pub(super) fn bytes_arrived(core: &mut Core, request_id: u64, result: Result<&[u8], &str>) -> bool {
     let Some(saving) = state(|state| state.saves.remove(&request_id)) else {
@@ -537,6 +547,7 @@ pub(super) fn send_files(core: &mut Core, ticket: Ticket, out: Outgoing) {
         finish(core, group);
         return;
     }
+    super::wait_for_file(core, ticket);
     for (slot, (name, bytes)) in out.files.into_iter().enumerate() {
         let operation_id = uuid::Uuid::new_v4().to_string();
         state(|state| state.operations.insert(operation_id.clone(), (group, slot)));

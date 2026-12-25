@@ -8,6 +8,7 @@
 
 import {SettingsSection} from '@app/features/app/components/dialogs/shared/SettingsSection';
 import {SettingsTabContainer, SettingsTabContent} from '@app/features/app/components/dialogs/shared/SettingsTabLayout';
+import SelectedGuild from '@app/features/navigation/state/SelectedGuild';
 import {Button} from '@app/features/ui/button/Button';
 import * as ModalCommands from '@app/features/ui/commands/ModalCommands';
 import {modal} from '@app/features/ui/commands/ModalCommands';
@@ -39,7 +40,8 @@ export function RelayPanel({panel, guildId, tabId}: Props) {
 	const scope = {panel, guild_id: guildId ?? null};
 
 	const reload = useCallback(() => {
-		RelayHost.call<PanelView>('panel.get', {panel, guild_id: guildId ?? null})
+		// Settings that name no community are about the one on screen.
+		RelayHost.call<PanelView>('panel.get', {panel, guild_id: guildId ?? null, on_screen: SelectedGuild.selectedGuildId})
 			.then(setView)
 			.catch(setError);
 	}, [panel, guildId]);

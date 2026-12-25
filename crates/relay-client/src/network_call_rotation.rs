@@ -102,6 +102,24 @@ impl Worker {
             });
         }
     }
+    /// The keys are looked after on their own clock, so they can hold somebody
+    /// who came after Relay last looked at who is in the room. Whether that
+    /// person's app takes new keys in a running call is not known then, and
+    /// the call would stop for nothing. Look again before deciding.
+    pub(super) fn know_everyone_with_keys(&mut self, keys: &crate::e2ee::CallKeys) {
+        let Some(c) = &self.connection else {
+            return;
+        };
+        if members_of(keys).iter().all(|member| c.call_rotation.present.contains(member)) {
+            return;
+        }
+        let (server_id, user_id) = (c.server_id.clone(), c.session.user.id.clone());
+        if let Ok(bootstrap) = self.get::<Bootstrap>("/api/bootstrap") {
+            if validate_bootstrap_identity(&server_id, &user_id, &bootstrap).is_ok() {
+                self.note_call_members(&bootstrap);
+            }
+        }
+    }
     /// A video ticket goes out with these keys. Returns how that connection
     /// must handle key changes, and remembers the answer for the call.
     pub(super) fn video_changes_in_place(
@@ -109,6 +127,7 @@ impl Worker {
         channel: &str,
         keys: &crate::e2ee::CallKeys,
     ) -> bool {
+        self.know_everyone_with_keys(keys);
         let live = self.live_call(channel).is_some();
         let Some(c) = &mut self.connection else {
             return false;
@@ -228,6 +247,9 @@ impl Worker {
         channel: &str,
         keys: &Arc<crate::e2ee::CallKeys>,
     ) -> bool {
+        if self.live_call(channel).is_some_and(|live| live.epoch != keys.epoch) {
+            self.know_everyone_with_keys(keys);
+        }
         if !self.call_changes_in_place(channel) {
             return false;
         }

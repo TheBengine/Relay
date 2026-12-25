@@ -11,6 +11,8 @@ may touch lines the other areas changed. Each place is marked
 | `003-letters-typed-at-once.patch` | Letters typed right after opening the quick switcher, a list with a search field or a message for editing are kept |
 | `004-calls-between-friends.patch` | Calls are offered only to friends; the call buttons in a conversation with anyone else are grey and say why |
 | `005-calls-that-ring.patch` | While a call rings the window waits as long as Relay does; declined, it stops at once; hanging up, mute and deafen reach Relay before the call is up; a friend in another call is named as such (`relay/voice/RelayCallAttempt.ts`) |
+| `007-drafts-stay.patch` | Fluxer's one-time clean-up of old storage deleted the drafts of every channel that was not known yet, so all of them when a server was slow at that start |
+| `006-files-on-a-slow-connection.patch` | The window has no time limit of its own for a file Relay is still sending or loading, and shows Relay's reason when a file is refused instead of sending it a second time |
 
 **Hidden features** go through `relayOffers('<name>')` in
 `ui/fluxer/relay/guild_admin/RelayGuildAdmin.ts`. It always answers no; the names

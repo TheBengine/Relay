@@ -2109,6 +2109,8 @@ mod loopback {
             let app = Router::new()
                 .route("/__relay/host", get(host_channel))
                 .fallback(page)
+                // A file to send is larger than axum's 2 MB. Windows' window has no such limit.
+                .layer(axum::extract::DefaultBodyLimit::disable())
                 .with_state(shared.clone());
             let listener = match tokio::net::TcpListener::bind(("127.0.0.1", port)).await {
                 Ok(listener) => listener,

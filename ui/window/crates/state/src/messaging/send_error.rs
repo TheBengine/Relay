@@ -50,6 +50,10 @@ impl SendError {
     pub fn has_code(&self, code: &str) -> bool {
         self.http().is_some_and(|error| error.has_code(code))
     }
+    /// Relay says why it did not take a file. Sending it again with the message would only end the same way.
+    pub(crate) fn is_refused_by_relay(&self) -> bool {
+        self.http().and_then(|error| error.code.as_ref()).is_some_and(|code| code.starts_with("RELAY_"))
+    }
     pub(crate) fn no_answer(&self) -> bool {
         matches!(self, Self::Http(error) if matches!(error.kind, Kind::Network | Kind::Timeout | Kind::NoServer))
     }
