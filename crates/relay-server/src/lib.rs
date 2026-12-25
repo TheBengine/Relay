@@ -2813,7 +2813,14 @@ async fn events_socket(
                 },
                 Err(_)=>break,
             },
-            input=socket.recv()=>match input {Some(Ok(WsMessage::Ping(bytes)))=>{if !send_event(&mut socket,WsMessage::Pong(bytes)).await{break;}},Some(Ok(WsMessage::Close(_)))|None|Some(Err(_))=>break,_=>{}},
+            input=socket.recv()=>{
+                // An open Relay that answers is online, also while its window
+                // shows another community and asks this one for nothing.
+                if matches!(input,Some(Ok(WsMessage::Ping(_)|WsMessage::Pong(_)))) && state.writes_allowed() {
+                    let _=social::heartbeat(&lock(&state.0.db),&auth.user.id);
+                }
+                match input {Some(Ok(WsMessage::Ping(bytes)))=>{if !send_event(&mut socket,WsMessage::Pong(bytes)).await{break;}},Some(Ok(WsMessage::Close(_)))|None|Some(Err(_))=>break,_=>{}}
+            },
             _=heartbeat.tick()=>{
                 let active=lock(&state.0.db).query_row("SELECT COUNT(*) FROM sessions WHERE token_hash=?1 AND expires>?2",params![auth.token_hash,now()],|r|r.get::<_,i64>(0)).unwrap_or(0)>0;
                 if !active {let _=send_event(&mut socket,WsMessage::Close(None)).await;break;}

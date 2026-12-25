@@ -164,7 +164,7 @@ fn open(core: &mut Core, params: &Value) -> Result<Value, ApiError> {
             let channel = channel_of(core, &inner);
             Flow::Invite(start_invite_for(core, community, channel)?)
         }
-        "join" => Flow::Join(Box::new(join::start(&inner))),
+        "join" => Flow::Join(Box::new(join::with_known_name(core, join::start(&inner)))),
         "password_reset" => Flow::Join(Box::new(join::start_saved(core, &inner, true)?)),
         "sign_in" => Flow::Join(Box::new(join::start_saved(core, &inner, false)?)),
         "host_setup" => Flow::Host(Box::new(host::start())),
@@ -220,7 +220,7 @@ fn action(core: &mut Core, params: &Value) -> Result<Value, ApiError> {
                 return Ok(json!({}));
             }
             Ok(relay_account::Outcome::Close) => None,
-            Ok(relay_account::Outcome::Join) => Some(Flow::Join(Box::new(join::start(&json!({}))))),
+            Ok(relay_account::Outcome::Join) => Some(Flow::Join(Box::new(join::with_known_name(core, join::start(&json!({})))))),
             Ok(relay_account::Outcome::Host) => Some(Flow::Host(Box::new(host::start()))),
             Ok(relay_account::Outcome::Stay) | Err(_) => Some(Flow::Account(flow)),
         };

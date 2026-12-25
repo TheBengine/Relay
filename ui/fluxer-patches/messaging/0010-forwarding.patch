@@ -1,5 +1,5 @@
 diff --git a/fluxer_app/src/features/app/components/dialogs/shared/UseForwardDestinations.ts b/fluxer_app/src/features/app/components/dialogs/shared/UseForwardDestinations.ts
-index 683113f..860b8a0 100644
+index 683113fb..860b8a07 100644
 --- a/fluxer_app/src/features/app/components/dialogs/shared/UseForwardDestinations.ts
 +++ b/fluxer_app/src/features/app/components/dialogs/shared/UseForwardDestinations.ts
 @@ -228,7 +228,8 @@ function resolveForwardMediaNeeds(
@@ -13,23 +13,33 @@ index 683113f..860b8a0 100644
  }
  
 diff --git a/fluxer_app/src/features/messaging/components/modals/ForwardModal.tsx b/fluxer_app/src/features/messaging/components/modals/ForwardModal.tsx
-index 3b57d98..296072d 100644
+index 3b57d98e..42cefd40 100644
 --- a/fluxer_app/src/features/messaging/components/modals/ForwardModal.tsx
 +++ b/fluxer_app/src/features/messaging/components/modals/ForwardModal.tsx
 @@ -23,6 +23,7 @@ import {ExpressionPickerPopout} from '@app/features/expressions/components/popou
  import {dropTrailingEmptyBlockquoteLines} from '@app/features/lexical/composer/blockquoteLines';
  import {LexicalRichInput, type LexicalRichInputHandle} from '@app/features/lexical/composer/LexicalRichInput';
  import * as MessageCommands from '@app/features/messaging/commands/MessageCommands';
-+import {RelayForwardNotice} from '@app/relay/messaging/RelayForwardNotice'; // relay-patch
++import {RelayForwardNotice, RelayForwardProgress} from '@app/relay/messaging/RelayForwardNotice'; // relay-patch
  import {ForwardDestinationIcon} from '@app/features/messaging/components/modals/ForwardDestinationIcon';
  import {ForwardMessagePreview} from '@app/features/messaging/components/modals/ForwardMessagePreview';
  import modalStyles from '@app/features/messaging/components/modals/ForwardModal.module.css';
-@@ -467,6 +468,8 @@ export const ForwardModal = observer(
+@@ -467,6 +468,10 @@ export const ForwardModal = observer(
  					</div>
  				</Modal.Content>
  				<div className={modalStyles.footerSection} data-flx="messaging.forward-modal.div--8">
 +					{/* relay-patch: say when an encrypted message would be readable for the people who run the other community */}
 +					<RelayForwardNotice message={message} selected={selected} />
++					{/* relay-patch: files are fetched and sent again, which takes a while on a slow connection */}
++					<RelayForwardProgress message={message} attachmentIds={mediaSelection?.attachmentIds} active={isForwarding} />
  					<ForwardMessagePreview
  						message={message}
  						mediaSelection={mediaSelection}
+@@ -621,6 +626,7 @@ export const ForwardModal = observer(
+ 							isSendBlockedBySlowmode ||
+ 							(!isCommentComposerDisabled && isCommentOverLimit)
+ 						}
++						submitting={isForwarding} // relay-patch
+ 						data-flx="messaging.forward-modal.button.forward"
+ 					>
+ 						{i18n._(SEND_SELECTED_COUNT_DESCRIPTOR, {

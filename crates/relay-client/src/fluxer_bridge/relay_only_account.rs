@@ -335,6 +335,14 @@ fn view(core: &Core, bootstrap: Option<&Bootstrap>) -> PanelView {
     let mut sections: Vec<Section> = ACCOUNT.with(|account| account_section(&account.borrow(), friends)).into_iter().collect();
     if let Some(bootstrap) = bootstrap {
         let key = scope(bootstrap);
+        // Each community has its own password, so say which one this is.
+        if !bootstrap.capabilities.iter().any(|c| c == "people-v1") {
+            sections.push(Section::new(
+                "relay-account-community",
+                &format!("Your account in {}", bootstrap.server_name),
+                Some("The password, two-step sign-in, passkeys and data on this page belong to this community. For another one, open it first, or choose \u{201c}Show its settings\u{201d} under Network."),
+            ));
+        }
         sections.extend(super::two_step::section(bootstrap));
         let community = COMMUNITIES.with(|all| all.borrow().get(&key).map(|state| community_sections(bootstrap, state)));
         sections.extend(community.unwrap_or_else(|| community_sections(bootstrap, &Community::default())));

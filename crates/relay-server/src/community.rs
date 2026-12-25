@@ -985,7 +985,7 @@ pub async fn edit_member(
 ) -> ApiResult<Json<User>> {
     let auth = state.auth(&headers)?;
     require_moderator(&auth)?;
-    let result = {
+    let (result, stays) = {
         let mut db = lock(&state.0.db);
         let tx = db.transaction()?;
         let target = get_user(&tx, &id)?;
@@ -1034,13 +1034,23 @@ pub async fn edit_member(
                 if status == "active" { "joined" } else { "left" },
             )?;
         }
-        tx.execute("DELETE FROM sessions WHERE user_id=?1", [&id])?;
+        // What somebody may do is read again for every request, so another role
+        // needs no new sign-in. Only leaving ends their sessions.
+        let stays = status == "active";
+        if !stays {
+            tx.execute("DELETE FROM sessions WHERE user_id=?1", [&id])?;
+        }
         roles::audit(&tx, &auth.user.id, "member.updated", &id)?;
         tx.commit()?;
-        get_user(&db, &id)?
+        (get_user(&db, &id)?, stays)
     };
-    state.remove_voice(&lock(&state.0.db), &id, None)?;
+    if stays {
+        state.enforce_voice_permissions()?;
+    } else {
+        state.remove_voice(&lock(&state.0.db), &id, None)?;
+    }
     state.notify("members", None, Some(id), None);
+    state.notify("channels", None, None, None);
     Ok(Json(result))
 }
 

@@ -987,6 +987,33 @@ def make_a_server(bench, start):
                     owner.say(INVITED)
                     third.steps.see(INVITED, 60)
                     third.steps.done("invited-by-a-friend")
+
+                # In a second community their name is there already, and the
+                # Account page is about the community that is open.
+                asked.click("Done")
+                second = bench.server(start, "second-server", called=FRIENDS_SERVER)
+                second.seed()
+                asked.click("User settings")
+                asked.click("Network")
+                asked.click("Add a community")
+                friend.paste(second.link())
+                asked.see(f"Join {FRIENDS_SERVER}", 60)
+                asked.until("the name already filled in", lambda: asked.page.evaluate(
+                    "[...document.querySelectorAll('[role=dialog] input')].some(field => field.value === 'Freja')"))
+                asked.done("my-name-is-there")
+                asked.click("Join", last=True)
+                asked.until("the end of the dialog", lambda: not asked.has(f"Join {FRIENDS_SERVER}"), 60)
+                asked.key("Escape", 27)
+                for community in (FRIENDS_SERVER, OWN_SERVER):
+                    friend.enter(community)
+                    asked.until(f"{community} on the screen", lambda: (asked.page.evaluate(
+                        f"document.querySelector('[aria-label*={json.dumps(community)}]')?.click()"), time.sleep(1),
+                        asked.page.evaluate(f"document.title.includes({json.dumps(community)})"))[2])
+                    asked.click("User settings")
+                    asked.click("Account")
+                    asked.see(f"Your account in {community}")
+                    asked.done("account-page")
+                    asked.key("Escape", 27)
     finally:
         power_cut()
         for log in data.glob("logs/*.log"):

@@ -282,3 +282,26 @@ async fn custom_channel_overrides_member_final_precedence_and_deletion_persist()
         0
     );
 }
+
+#[tokio::test]
+async fn a_new_built_in_role_keeps_somebody_signed_in_and_removal_does_not() {
+    let temp = tempfile::tempdir().unwrap();
+    let state = AppState::open(temp.path(), "built-in roles", 0).unwrap();
+    let app = router(state.clone());
+    let admin = signup(&app, "Admin", "").await;
+    let member = signup(&app, "Member", &new_invite(&app, &admin).await).await;
+    let path = format!("/api/members/{}", member.user.id);
+    let bootstrap = || request(&app, "GET", "/api/bootstrap", Some(&member.token), Value::Null);
+    let invite = || request(&app, "POST", "/api/invites", Some(&member.token), json!({}));
+    // Each role counts at once, on the session that was already there.
+    for (role, invites) in [("admin", StatusCode::OK), ("member", StatusCode::FORBIDDEN)] {
+        let (status, _) = request(&app, "PATCH", &path, Some(&admin.token), json!({"role": role})).await;
+        assert_eq!(status, StatusCode::OK);
+        let (status, boot) = bootstrap().await;
+        assert_eq!((status, boot["user"]["role"].as_str()), (StatusCode::OK, Some(role)));
+        assert_eq!(invite().await.0, invites, "{role}");
+    }
+    let (status, _) = request(&app, "PATCH", &path, Some(&admin.token), json!({"status": "removed"})).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(bootstrap().await.0, StatusCode::UNAUTHORIZED);
+}
