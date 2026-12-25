@@ -182,8 +182,14 @@ def on_windows(start, options, folder):
             log = profile / "logs/relay.log"
             if log.exists():
                 pathlib.Path(start.out, "relay-own.log").write_bytes(log.read_bytes())
-                import re
-                print('TRACE', *[f'{int(m[1]) - began * 1000:.0f} {m[2]}' for m in re.finditer(r'(\d{13}) (.*)', log.read_text(encoding='utf-8')) if int(m[1]) > began * 1000][:140], sep='\n  ', flush=True)
+                import datetime
+                rows = []
+                for line in log.read_text(encoding='utf-8').splitlines():
+                    with contextlib.suppress(ValueError):
+                        at = datetime.datetime.strptime(line[:23], '%Y-%m-%d %H:%M:%S.%f').timestamp() - began
+                        if at > 0 and len(rows) < 220:
+                            rows.append(f'{at * 1000:.0f} {line[24:120]}')
+                print('TRACE', *rows, sep='\n  ', flush=True)
 
 
 @contextlib.contextmanager

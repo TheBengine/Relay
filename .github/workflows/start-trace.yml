@@ -71,7 +71,7 @@ jobs:
           Copy-Item -Force relay-new\relay.exe "$env:RUNNER_TEMP\new\relay.exe"
       - shell: pwsh
         run: |
-          foreach ($kind in 'main', 'new', 'main', 'new') {
+          foreach ($kind in 'new', 'main', 'new') {
             python ui/window/scripts/measure-window.py --programs "$env:RUNNER_TEMP\$kind" --client "$env:RUNNER_TEMP\web" --out "numbers-$kind-${{ matrix.machine }}-$([guid]::NewGuid()).json" --name $kind --first 3 --starts 3
           }
           python ui/window/scripts/measure-window.py --table (Get-Item numbers-*.json)

@@ -138,6 +138,18 @@ impl Client {
     }
 }
 
+/// The page and its files need nothing from the bridge: they are read at once,
+/// also while it is still starting or busy with something else.
+#[cfg(any(windows, feature = "web-ui-loopback"))]
+fn file_asked_for(method: &str, path_and_query: &str) -> Option<crate::fluxer_bridge::HttpReply> {
+    use relay_fluxer_bridge::rest::{classify, Target};
+    match classify(method, path_and_query, &[]) {
+        Target::Asset(path) => Some(crate::fluxer_bridge::HttpReply::File(path)),
+        Target::Page => Some(crate::fluxer_bridge::HttpReply::Page),
+        _ => None,
+    }
+}
+
 /// How long the page may keep a file. Files under `assets/` carry a hash of
 /// their content in their name, so a new Relay version brings new names and
 /// the old copy can be kept for good. Everything else is asked for again.
@@ -963,6 +975,9 @@ mod window {
                 responder.respond(response);
             }
         }});
+        if let Some(file) = super::file_asked_for(&method, &path_and_query) {
+            return reply(file);
+        }
         // If the bridge is gone the closure is dropped with the event and the
         // page's request fails, which is all that can be done then.
         send(
@@ -1779,6 +1794,9 @@ mod window {
         crate::client_log::trace("icon");
         let options = eframe::NativeOptions {
             renderer: eframe::Renderer::Glow,
+            // What eframe draws lies behind the page. Waiting for the screen would only hold up this thread, which
+            // also hands the page its files, answers and events.
+            vsync: false,
             viewport,
             ..Default::default()
         };
@@ -2156,14 +2174,15 @@ mod loopback {
         if !shared.allowed(&headers) {
             return StatusCode::FORBIDDEN.into_response();
         }
+        let path = uri.path_and_query().map(|value| value.as_str()).unwrap_or("/");
         let (reply, answer) = tokio::sync::oneshot::channel();
+        if let Some(file) = super::file_asked_for(method.as_str(), path) {
+            let _ = reply.send(file);
+            return respond(&shared, answer).await;
+        }
         let sent = shared.send(HostEvent::Http {
             method: method.as_str().to_owned(),
-            path_and_query: uri
-                .path_and_query()
-                .map(|value| value.as_str())
-                .unwrap_or("/")
-                .to_owned(),
+            path_and_query: path.to_owned(),
             body: body.to_vec(),
             reply: Box::new(move |reply_value| {
                 let _ = reply.send(reply_value);
@@ -2172,6 +2191,10 @@ mod loopback {
         if !sent {
             return StatusCode::SERVICE_UNAVAILABLE.into_response();
         }
+        respond(&shared, answer).await
+    }
+
+    async fn respond(shared: &Shared, answer: tokio::sync::oneshot::Receiver<HttpReply>) -> HttpResponse {
         match answer.await {
             Ok(HttpReply::File(path)) => match shared.client.read(&path) {
                 Some(bytes) => (

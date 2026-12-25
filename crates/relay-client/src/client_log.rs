@@ -36,8 +36,8 @@ macro_rules! log_line {
 
 /// Temporary: when each step of a start happens.
 pub(crate) fn trace(what: &str) {
-    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
-    log_line!("trace", "{now} {what}");
+    static COUNT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    log_line!("trace", "{} {what}", COUNT.fetch_add(1, Ordering::Relaxed));
 }
 
 struct Log {
