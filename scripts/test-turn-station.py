@@ -7,8 +7,11 @@ It replaces the firewall and coturn's settings, so never run it on a PC in use.
 """
 import json
 import pathlib
+import secrets
+import socket
 import subprocess
 import sys
+import time
 
 STATION = pathlib.Path(__file__).resolve().parent.parent / 'deploy/turn-station/station.py'
 HOME = pathlib.Path('/var/lib/relay-station')
@@ -26,16 +29,39 @@ def sent():
     return sum(json.loads((HOME / 'sent.json').read_text()).values())
 
 
+def answers(here):
+    """systemd calls coturn started a moment before it listens."""
+    for _ in range(20):
+        try:
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as line:
+                line.settimeout(0.5)
+                line.connect((here, 3478))
+                line.send(b'\x00\x01\x00\x00\x21\x12\xa4\x42' + secrets.token_bytes(12))
+                line.recv(2048)
+                return True
+        except TimeoutError:
+            pass
+        except OSError:  # nobody listens yet
+            time.sleep(0.5)
+    return False
+
+
 def carries():
     """Two clients send packets to each other through addresses lent to them."""
     here = run('hostname', '-I').stdout.split()[0]
+    if not answers(here):
+        print('coturn does not answer')
+        return False
     secret = (HOME / 'secret').read_text()
     try:
         done = subprocess.run(['turnutils_uclient', '-y', '-n', '20', '-l', '1000', '-W', secret, here],
                               capture_output=True, text=True, timeout=25)
     except subprocess.TimeoutExpired:
         return False
-    return 'Total lost packets 0 ' in done.stdout
+    whole = 'Total lost packets 0 ' in done.stdout
+    if not whole:
+        print(done.stdout[-3000:], done.stderr[-3000:])
+    return whole
 
 
 def expect(what, right):
