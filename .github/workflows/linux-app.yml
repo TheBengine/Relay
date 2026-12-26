@@ -61,7 +61,7 @@ jobs:
           path: ${{ runner.temp }}/web
       - run: |
           sudo apt-get update -q
-          sudo apt-get install -yq --no-install-recommends build-essential cmake dbus-daemon nasm pkg-config unzip xz-utils \
+          sudo apt-get install -yq --no-install-recommends build-essential cmake dbus-daemon nasm pkg-config unzip xz-utils zstd \
             libasound2-dev libglib2.0-dev libpulse-dev libxcb1-dev libx11-dev libxkbcommon-dev libudev-dev libdbus-1-dev
       - uses: actions/setup-python@v5
         with:
@@ -97,4 +97,35 @@ jobs:
           path: |
             ${{ runner.temp }}/build/packages/*
           compression-level: 0
+          retention-days: 7
+
+  cachyos:
+    name: Start the app on CachyOS
+    needs: app
+    # Built on Arch: always the newest libraries, and packages of its own.
+    runs-on: ubuntu-latest
+    container:
+      image: cachyos/cachyos:latest
+      options: --privileged
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: relay-linux
+          path: packages
+      - name: Install and start
+        run: |
+          pacman -Syu --noconfirm --needed xorg-server-xvfb openbox dbus gnome-keyring pulseaudio xdotool imagemagick
+          pacman -U --noconfirm packages/relay-linux-x86_64.pkg.tar.zst
+          ! ldd /opt/relay/relay /opt/relay/window/relay-window | grep "not found"
+          useradd -m person
+          install -d -o person shots
+          runuser -u person -- bash linux/scripts/try.sh shots
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pictures-cachyos
+          path: shots
+          if-no-files-found: ignore
           retention-days: 7

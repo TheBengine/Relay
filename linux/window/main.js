@@ -296,6 +296,17 @@ function showRecovery(items) {
 	void recovery.webContents.loadFile(path.join(__dirname, 'recovery.html'));
 }
 
+let aside = false;
+
+/** Make room for a question of the desktop, and come back after it. Hidden,
+ * not minimized: on Wayland a window cannot end that by itself. */
+function stepAside({aside: wanted}) {
+	if (wanted === aside || (wanted && (!win.isVisible() || win.isMinimized()))) return;
+	aside = wanted;
+	if (wanted) win.hide();
+	else if (!win.isVisible()) win.show();
+}
+
 const notices = new Map();
 
 function notify({id, title, body}) {
@@ -348,6 +359,7 @@ const actions = {
 	copy: ({text}) => clipboard.writeText(text),
 	badge: ({count}) => void app.setBadgeCount(count),
 	notify,
+	aside: stepAside,
 	recovery: ({items}) => showRecovery(items),
 	end: () => {
 		ending = true;

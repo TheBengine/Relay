@@ -9,7 +9,7 @@ use livekit::webrtc::desktop_capturer::{
 };
 use std::{
     sync::{
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicUsize, Ordering},
         Arc, Mutex, Once,
     },
     time::{Duration, Instant},
@@ -26,6 +26,22 @@ use x11rb::{
 
 /// The entry that opens the desktop's own choice.
 const ASK: &str = "monitor:ask-the-desktop";
+/// The same with the sound of one app; its process number follows. The desktop
+/// does not say whose window was chosen, so the person says whose sound it is.
+const ASK_WITH_SOUND: &str = "window:0:";
+
+/// The shares that the desktop was asked for and that show something.
+static CHOSEN: AtomicUsize = AtomicUsize::new(0);
+
+/// Did the person answer the desktop's question? Before that nobody may hear
+/// the app either.
+pub(crate) fn chosen(window: u32) -> bool {
+    window != 0 || CHOSEN.load(Ordering::Acquire) > 0
+}
+
+fn asks(source: &CaptureSource) -> bool {
+    source.id == ASK || source.id.starts_with(ASK_WITH_SOUND)
+}
 
 pub(crate) fn wayland() -> bool {
     std::env::var_os("WAYLAND_DISPLAY").is_some_and(|name| !name.is_empty())
@@ -170,7 +186,8 @@ pub(crate) fn window_of(source: &CaptureSource) -> Option<(u32, u32)> {
 
 /// The window is still there and still that process's.
 pub(crate) fn still_owned(window: u32, process: u32) -> bool {
-    X::open().is_ok_and(|x| x.process(window) == Some(process))
+    // The desktop itself ends a share that it chose.
+    window == 0 || X::open().is_ok_and(|x| x.process(window) == Some(process))
 }
 
 fn capturer(kind: DesktopCaptureSourceType) -> Result<DesktopCapturer, String> {
@@ -181,13 +198,12 @@ fn capturer(kind: DesktopCaptureSourceType) -> Result<DesktopCapturer, String> {
 
 pub(crate) fn sources() -> Result<Vec<CaptureSource>, String> {
     if wayland() {
-        return Ok(vec![CaptureSource {
-            id: ASK.into(),
-            name: "Choose a screen or window".into(),
-            kind: SourceKind::Monitor,
-            width: 0,
-            height: 0,
-        }]);
+        let entry = |id: String, name: String, kind| CaptureSource { id, name, kind, width: 0, height: 0 };
+        let mut sources = vec![entry(ASK.into(), "Choose a screen or window".into(), SourceKind::Monitor)];
+        sources.extend(crate::process_audio::playing().into_iter().map(|(process, name)| {
+            entry(format!("{ASK_WITH_SOUND}{process}"), format!("{name}, with sound"), SourceKind::Window)
+        }));
+        return Ok(sources);
     }
     let x = X::open()?;
     let mut sources = x.monitors().ok_or("Enumerate displays: the display did not answer")?;
@@ -249,6 +265,23 @@ fn keep_main_loop() {
     });
 }
 
+/// The desktop's question does not know that it belongs to Relay, and KDE opens
+/// it behind the window in use. Relay's window steps aside until it is answered.
+struct Aside;
+
+impl Aside {
+    fn step() -> Self {
+        crate::linux::shell::tell(&serde_json::json!({"op": "aside", "aside": true}));
+        Self
+    }
+}
+
+impl Drop for Aside {
+    fn drop(&mut self) {
+        crate::linux::shell::tell(&serde_json::json!({"op": "aside", "aside": false}));
+    }
+}
+
 type Latest = Arc<Mutex<Option<Result<RgbaImage, CaptureError>>>>;
 
 /// One share. It is made and used on the thread that captures.
@@ -259,11 +292,12 @@ pub(crate) struct ScreenCapture {
     seen: Option<(X, Target)>,
     stop: Arc<AtomicBool>,
     started: bool,
+    aside: Option<Aside>,
 }
 
 impl ScreenCapture {
     pub(crate) fn open(source: &CaptureSource, stop: Arc<AtomicBool>) -> Result<Self, String> {
-        let asked = source.id == ASK;
+        let asked = asks(source);
         let (kind, seen) = if asked {
             keep_main_loop();
             (DesktopCaptureSourceType::Generic, None)
@@ -295,7 +329,7 @@ impl ScreenCapture {
                 }
             }
         });
-        Ok(Self { capturer, latest, seen, stop, started: false })
+        Ok(Self { capturer, latest, seen, stop, started: false, aside: asked.then(Aside::step) })
     }
 
     pub(crate) fn describe(&self) -> &'static str {
@@ -317,7 +351,11 @@ impl ScreenCapture {
             let result = self.latest.lock().ok().and_then(|mut latest| latest.take());
             match result {
                 Some(Ok(mut picture)) => {
+                    if !self.started && self.seen.is_none() {
+                        CHOSEN.fetch_add(1, Ordering::AcqRel);
+                    }
                     self.started = true;
+                    self.aside = None;
                     if let Some((x, target)) = &self.seen {
                         x.draw_pointer(&mut picture, *target);
                     }
@@ -339,9 +377,17 @@ impl ScreenCapture {
     }
 }
 
-/// A small picture for the list. The Wayland entry has none.
+impl Drop for ScreenCapture {
+    fn drop(&mut self) {
+        if self.started && self.seen.is_none() {
+            CHOSEN.fetch_sub(1, Ordering::AcqRel);
+        }
+    }
+}
+
+/// A small picture for the list. The Wayland entries have none.
 pub(crate) fn picture_of(source: &CaptureSource) -> Option<RgbaImage> {
-    if source.id == ASK {
+    if asks(source) {
         return None;
     }
     let mut capture = ScreenCapture::open(source, Arc::default()).ok()?;

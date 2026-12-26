@@ -38,13 +38,14 @@ When shared source changed under a patch, `assemble.sh` names the patch that no 
 
 ## Install
 
-    sudo apt install ./relay-linux-amd64.deb
+    sudo apt install ./relay-linux-amd64.deb            # Debian, Ubuntu, Mint
+    sudo pacman -U ./relay-linux-x86_64.pkg.tar.zst     # Arch, CachyOS
 
-This works on Ubuntu 22.04, Debian 12 and Linux Mint 21, and newer ones. For other systems, unpack `relay-linux-x64.tar.gz` and start `relay/relay`; Relay then does not start with the PC and does not open invitation links.
+This works on Ubuntu 22.04, Debian 12 and Linux Mint 21, on newer ones, and on Arch and CachyOS. For other systems, unpack `relay-linux-x64.tar.gz` and start `relay/relay`; Relay then does not start with the PC and does not open invitation links.
 
 ## Not as on Windows
 
 - Passkeys: there is no Windows Hello. Sign in with a password.
 - Videos are encoded by the processor, not by the graphics card.
-- On Wayland the desktop itself asks which screen or window to share. Push-to-talk outside Relay's window needs a desktop that offers global shortcuts.
+- On Wayland the desktop itself asks which screen or window to share. It does not say whose window that is: to share an app's sound too, choose that app under Applications while it has sound open. Push-to-talk outside Relay's window needs a desktop that offers global shortcuts.
 - Relay does not install updates by itself.

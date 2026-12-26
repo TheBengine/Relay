@@ -6,16 +6,19 @@
 
 WORK is the source made by assemble.sh; FOLDER holds relay, relay-server,
 relay-iroh, relay-network and livekit-server. The result is
-relay-linux-amd64.deb and relay-linux-x64.tar.gz, each with its SHA256.
+relay-linux-amd64.deb (Debian, Ubuntu), relay-linux-x86_64.pkg.tar.zst (Arch,
+CachyOS) and relay-linux-x64.tar.gz, each with its SHA256.
 """
 import argparse
 import hashlib
+import io
 import re
 import shutil
 import subprocess
 import tarfile
 import tempfile
 import zipfile
+from datetime import datetime
 from pathlib import Path
 
 LINUX = Path(__file__).resolve().parents[1]
@@ -35,6 +38,15 @@ DEPENDS = [
 ]
 RECOMMENDS = ["gnome-keyring | kwalletmanager", "xdg-desktop-portal", "libpipewire-0.3-0t64 | libpipewire-0.3-0",
               "libayatana-appindicator3-1"]
+ARCH_DEPENDS = [
+    "alsa-lib", "at-spi2-core", "cairo", "dbus", "expat", "gcc-libs", "glib2", "glibc", "gtk3", "libcups", "libdrm",
+    "libpulse", "libx11", "libxcb", "libxcomposite", "libxdamage", "libxext", "libxfixes", "libxkbcommon", "libxrandr",
+    "mesa", "nspr", "nss", "pango", "systemd-libs", "xdg-utils",
+]
+ARCH_OPTIONAL = [
+    "kwallet: keeps saved sign-ins (KDE)", "gnome-keyring: keeps saved sign-ins (other desktops)",
+    "xdg-desktop-portal: screen sharing and push-to-talk on Wayland", "libpipewire: screen sharing on Wayland",
+]
 
 
 def digest(path: Path) -> str:
@@ -97,6 +109,35 @@ def payload(app: Path) -> str:
     return whole.hexdigest()
 
 
+def member(info: tarfile.TarInfo) -> tarfile.TarInfo:
+    info.uid = info.gid = 0
+    info.uname = info.gname = "root"
+    return info
+
+
+def arch_package(root: Path, version: str, sequence: str, package: Path) -> None:
+    """What makepkg makes: the files, with .PKGINFO in front of them."""
+    size = sum(path.stat().st_size for path in root.rglob("*") if path.is_file() and not path.is_symlink())
+    built = int(datetime.strptime(sequence + "+0000", "%Y%m%d%H%M%S%z").timestamp())
+    lines = ["pkgname = relay", "pkgbase = relay", f"pkgver = {version}.{sequence}-1",
+             "pkgdesc = Talk, call and share your screen with friends", "url = https://github.com/TheBengine/Relay",
+             f"builddate = {built}", "packager = Relay <https://github.com/TheBengine/Relay>", f"size = {size}",
+             "arch = x86_64", "license = AGPL-3.0-or-later"]
+    lines += [f"depend = {name}" for name in ARCH_DEPENDS] + [f"optdepend = {name}" for name in ARCH_OPTIONAL]
+    information = "".join(line + "\n" for line in lines).encode()
+    with package.open("wb") as file:
+        pack = subprocess.Popen(["zstd", "-q", "-T0", "-15", "-c"], stdin=subprocess.PIPE, stdout=file)
+        with tarfile.open(fileobj=pack.stdin, mode="w|", format=tarfile.GNU_FORMAT) as archive:
+            info = tarfile.TarInfo(".PKGINFO")
+            info.size, info.mtime, info.mode = len(information), built, 0o644
+            archive.addfile(member(info), io.BytesIO(information))
+            for name in ["opt", "usr"]:
+                archive.add(root / name, arcname=name, filter=member)
+        pack.stdin.close()
+        if pack.wait() != 0:
+            raise SystemExit("zstd could not make the package")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     for name in ["work", "programs", "electron", "web", "output"]:
@@ -119,10 +160,6 @@ def main() -> None:
 
         portable = args.output / "relay-linux-x64.tar.gz"
         with tarfile.open(portable, "w:gz", compresslevel=6) as archive:
-            def member(info):
-                info.uid = info.gid = 0
-                info.uname = info.gname = "root"
-                return info
             archive.add(app, arcname="relay", filter=member)
 
         # Only the package is an installed Relay: it starts with the PC and
@@ -160,9 +197,11 @@ def main() -> None:
                 path.chmod(0o755)
             elif not path.is_symlink() and not path.stat().st_mode & 0o111:
                 path.chmod(0o644)
+        arch = args.output / "relay-linux-x86_64.pkg.tar.zst"
+        arch_package(root, version, args.sequence, arch)
         package = args.output / "relay-linux-amd64.deb"
         subprocess.run(["dpkg-deb", "--root-owner-group", "-Zxz", "-z6", "--build", root, package], check=True)
-    for file in [package, portable]:
+    for file in [package, arch, portable]:
         file.with_name(file.name + ".sha256").write_text(f"{digest(file)}  {file.name}\n")
         print(f"{file}: {file.stat().st_size:,} bytes")
 

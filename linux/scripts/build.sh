@@ -10,7 +10,7 @@
 #
 # RELAY_TEST=1 also runs the tests of the Linux parts.
 #
-# Needs Rust, Go, Node 22, git, curl, unzip, xz, cmake, nasm, dpkg-deb and the
+# Needs Rust, Go, Node 22, git, curl, unzip, xz, zstd, cmake, nasm, dpkg-deb and the
 # packages named in .github/workflows/linux-app.yml. An x64 PC only.
 set -euo pipefail
 build=${1:?say which folder to build in}
@@ -82,7 +82,7 @@ profile=${RELAY_PROFILE:-release}
     cargo build --profile "$profile" --locked -p relay-server)
 if [ -n "${RELAY_TEST:-}" ]; then
     (cd "$work" && dbus-run-session -- cargo test --profile "$profile" --locked -p relay-client --bin relay -- \
-        linux:: release_notice camera_watch streamer_mode installation)
+        linux:: release_notice camera_watch streamer_mode installation::)
 fi
 cp "$build/target/$profile/relay" "$build/target/$profile/relay-server" "$build/programs/"
 

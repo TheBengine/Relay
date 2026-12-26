@@ -180,6 +180,56 @@ fn read(listener: &mut Listener) -> bool {
     true
 }
 
+const SILENT: &str = "The sound of the selected app is not available: Relay cannot reach the desktop's sound server.";
+
+fn connect(stop: &AtomicBool, patience: Duration) -> Result<Option<(Mainloop, Context)>, String> {
+    let mut mainloop = Mainloop::new().ok_or(SILENT)?;
+    let mut context = Context::new(&mainloop, "Relay").ok_or(SILENT)?;
+    context.connect(None, ContextFlags::NOAUTOSPAWN, None).map_err(|_| SILENT)?;
+    let deadline = Instant::now() + patience;
+    while context.get_state() != ContextState::Ready {
+        if stop.load(Ordering::Acquire) {
+            return Ok(None);
+        }
+        if matches!(context.get_state(), ContextState::Failed | ContextState::Terminated) || Instant::now() > deadline {
+            return Err(SILENT.into());
+        }
+        turn(&mut mainloop)?;
+        thread::sleep(Duration::from_millis(5));
+    }
+    Ok(Some((mainloop, context)))
+}
+
+/// The apps that have a sound stream open now, other than Relay: the process
+/// and the name of each.
+pub(crate) fn playing() -> Vec<(u32, String)> {
+    let Ok(Some((mut mainloop, context))) = connect(&AtomicBool::new(false), Duration::from_secs(1)) else {
+        return Vec::new();
+    };
+    let found: Rc<RefCell<Vec<(u32, String)>>> = Rc::default();
+    let done = Rc::new(std::cell::Cell::new(false));
+    context.introspect().get_sink_input_info_list({
+        let (found, done) = (found.clone(), done.clone());
+        move |list| match list {
+            libpulse_binding::callbacks::ListResult::Item(input) => {
+                let text = |name: &str| input.proplist.get_str(name).filter(|text| !text.trim().is_empty());
+                let Some(process) = text("application.process.id").and_then(|text| text.parse::<u32>().ok()) else { return };
+                let name = text("application.name").or_else(|| text("application.process.binary"));
+                let mut found = found.borrow_mut();
+                if process > 0 && !belongs(process, std::process::id()) && found.iter().all(|(known, _)| *known != process) {
+                    found.push((process, name.unwrap_or_else(|| "App".into())));
+                }
+            }
+            _ => done.set(true),
+        }
+    });
+    let deadline = Instant::now() + Duration::from_secs(1);
+    while !done.get() && Instant::now() < deadline && turn(&mut mainloop).is_ok() {
+        thread::sleep(Duration::from_millis(3));
+    }
+    found.take()
+}
+
 fn capture(
     window: u32,
     process: u32,
@@ -187,21 +237,9 @@ fn capture(
     stop: &AtomicBool,
     ready: &AtomicBool,
 ) -> Result<(), String> {
-    const NONE: &str = "The sound of the selected app is not available: Relay cannot reach the desktop's sound server.";
-    let mut mainloop = Mainloop::new().ok_or(NONE)?;
-    let mut context = Context::new(&mainloop, "Relay").ok_or(NONE)?;
-    context.connect(None, ContextFlags::NOAUTOSPAWN, None).map_err(|_| NONE)?;
-    let deadline = Instant::now() + Duration::from_secs(5);
-    while context.get_state() != ContextState::Ready {
-        if stop.load(Ordering::Acquire) {
-            return Ok(());
-        }
-        if matches!(context.get_state(), ContextState::Failed | ContextState::Terminated) || Instant::now() > deadline {
-            return Err(NONE.into());
-        }
-        turn(&mut mainloop)?;
-        thread::sleep(Duration::from_millis(5));
-    }
+    let Some((mut mainloop, mut context)) = connect(stop, Duration::from_secs(5))? else {
+        return Ok(());
+    };
     ready.store(true, Ordering::Release);
     let mut listeners: HashMap<u32, Listener> = HashMap::new();
     let mut asked: Option<Playing> = None;
@@ -211,7 +249,7 @@ fn capture(
     while !stop.load(Ordering::Acquire) {
         turn(&mut mainloop)?;
         if context.get_state() != ContextState::Ready {
-            return Err(NONE.into());
+            return Err(SILENT.into());
         }
         // A game starts and ends its streams as it likes.
         if asked.is_none() && looked.is_none_or(|at| at.elapsed() > Duration::from_millis(500)) {
@@ -235,6 +273,9 @@ fn capture(
             }
         }
         listeners.retain(|_, listener| read(listener));
+        if !screen::chosen(window) {
+            listeners.values_mut().for_each(|listener| listener.samples.clear());
+        }
         // One piece each 20 ms, also when the app is quiet.
         while began.elapsed() >= Duration::from_millis(20 * (sent + 1)) {
             let mut mixed = vec![0i32; PIECE];
