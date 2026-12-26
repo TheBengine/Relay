@@ -14,6 +14,7 @@ web_ui = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(web_ui)
 server = web_ui.Server(4700)
 count = 20
+failed = []
 
 
 def adb(*words, check=True):
@@ -30,6 +31,12 @@ def picture(name):
     (out / f"{count}-{name}.png").write_bytes(adb("exec-out", "screencap", "-p"))
 
 
+def wrong(what):
+    """The rest is tried too: a round on GitHub takes long."""
+    failed.append(what)
+    print(f"FAILED: {what}", flush=True)
+
+
 def until(what, look, seconds=30):
     began = time.monotonic()
     while time.monotonic() - began < seconds:
@@ -40,7 +47,7 @@ def until(what, look, seconds=30):
         time.sleep(0.3)
     picture("stopped")
     print(shown(), flush=True)
-    raise SystemExit(f"FAILED: {what}")
+    wrong(what)
 
 
 def shown():
@@ -90,8 +97,9 @@ def on_screen(text):
 
 
 def tap(text):
-    x, y = until(f"“{text}” is on the screen", lambda: on_screen(text))
-    shell(f"input tap {x} {y}")
+    place = until(f"“{text}” is on the screen", lambda: on_screen(text))
+    if place:
+        shell("input tap %d %d" % place)
 
 
 def process():
@@ -144,10 +152,12 @@ home()
 say("Nothing for you here", plans, mention=False)
 say("Can you come **tonight**?", plans)
 name = until("a mention is told while Relay is away", says("Can you come tonight?"))
-assert not says("Nothing for you here")(), "a message without a mention was told"
+if says("Nothing for you here")():
+    wrong("a message without a mention is not told")
 say("Or tomorrow?", plans)
 until("the next one joins it", says("Or tomorrow?"))
-assert len(shown()) == 1 and says("Can you come tonight?")(), shown().keys()
+if len(shown()) != 1 or not says("Can you come tonight?")():
+    wrong(f"one notification holds both: {list(shown())}")
 open_from_shade("mention", "tomorrow")  # the newest shows, folded or not
 until("a tap opens that chat", lambda: f"/{name}" in page())
 until("the notification is gone", lambda: not shown())
@@ -159,7 +169,8 @@ home()
 until("the core hears of the switch", lambda: '"on":false' in kept())
 say("Not now", general)
 time.sleep(4)
-assert not shown(), "told although notifications are off"
+if shown():
+    wrong("nothing is told while notifications are off")
 shell(f"am start -W -n {app}/io.github.thebengine.relay.MainActivity")
 turn("on")
 
@@ -214,3 +225,5 @@ time.sleep(5)
 say("Good morning", general)
 until("and tells messages before anybody opened it", says("Good morning"), 60)
 picture("after-start-of-the-phone")
+if failed:
+    raise SystemExit("FAILED:\n" + "\n".join(failed))

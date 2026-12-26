@@ -166,6 +166,9 @@ fn told(state: &mut State, message: &str) -> bool {
 /// The page wants to tell something. It may still run while Relay is away;
 /// what the core has told then is not said twice.
 pub(super) fn from_page(title: &str, body: &str, url: &str) -> bool {
+    if !focused() && !ON.load(Ordering::Relaxed) {
+        return true;
+    }
     let mut parts = url.trim_start_matches("/channels/").split('/').skip(1);
     let (channel, message) = (parts.next(), parts.next());
     let known = match message {

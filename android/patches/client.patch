@@ -2646,7 +2646,7 @@ index 055534b1a963275bd536a5f8281f5f3a84607975..a2f6dabb30d9790ef27bb627433a34a5
      pub(super) fn own_started(&mut self, now: u64) {
          self.own_starting = false;
 diff --git a/crates/relay-client/src/fluxer_bridge/messaging.rs b/crates/relay-client/src/fluxer_bridge/messaging.rs
-index e3efd77f84591c323247a1cab0730fc1c6a755af..944e20e6c5f84611312836fb90bb11914cafd109 100644
+index f7b5afa96cb660e59711d95621e7128200d6dda1..aa57c77799c38ea97d82fba5d0a674725a409e86 100644
 --- a/crates/relay-client/src/fluxer_bridge/messaging.rs
 +++ b/crates/relay-client/src/fluxer_bridge/messaging.rs
 @@ -4170,7 +4170,7 @@ fn conversation_channel(core: &mut Core, server_id: &str, target: &Target) -> Op
