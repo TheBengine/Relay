@@ -107,9 +107,11 @@ def page():
         return ""
 
 
-def open_from_shade(name, text):
+def open_from_shade(name, text, *others):
     shell("cmd statusbar expand-notifications")
     time.sleep(1.5)
+    for other in others:
+        until(f"“{other}” is there too", lambda: on_screen(other))
     picture(f"{name}-shade")
     tap(text)
 
@@ -148,7 +150,7 @@ assert not says("Nothing for you here")(), "a message without a mention was told
 say("Or tomorrow?", plans)
 until("the next one joins it", says("Or tomorrow?"))
 assert len(shown()) == 1, shown().keys()
-open_from_shade("mention", "tonight")
+open_from_shade("mention", "tonight", "tomorrow")
 until("a tap opens that chat", lambda: f"/{name}" in page())
 until("the notification is gone", lambda: not shown())
 time.sleep(3)

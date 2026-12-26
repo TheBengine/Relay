@@ -12,18 +12,22 @@ try {
     const base = await wait(frame.contentWindow.indexedDB.open('fluxer-app-storage'));
     const store = base.transaction('entries', 'readwrite').objectStore('entries');
     const all = await wait(store.getAll());
-    const entry = all.find((one) => one.key === 'Notification');
-    if (!entry) return { missing: all.map((one) => one.id) };
+    // Nothing is kept while the switch stands as it came; then it is made like the
+    // person's other settings.
+    let entry = all.find((one) => one.key === 'Notification');
+    if (!entry) {
+      const like = all.find((one) => one.id.includes('::') && one.key === 'Slowmode');
+      entry = { ...like, id: like.id.replace('Slowmode', 'Notification'), key: 'Notification', value: typeof like.value === 'string' ? '{}' : {} };
+    }
     const text = typeof entry.value === 'string';
-    const value = text ? JSON.parse(entry.value) : entry.value;
+    const value = text ? JSON.parse(entry.value) : { ...entry.value };
     value.relayNotificationsEnabled = on;
     await wait(store.put({ ...entry, value: text ? JSON.stringify(value) : value }));
     base.close();
     frame.remove();
-    return { id: entry.id, text };
+    return { ...entry, value };
   }, to === 'on');
   console.log(`switch ${to}:`, JSON.stringify(answer));
-  if (answer.missing) process.exitCode = 1;
 } finally {
   await device.close();
 }

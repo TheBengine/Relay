@@ -26,7 +26,8 @@
             .filter((entry) => entry.key === 'Notification')
             .map((entry) => (typeof entry.value === 'string' ? JSON.parse(entry.value) : entry.value)?.relayNotificationsEnabled)
             .filter((on) => typeof on === 'boolean');
-          if (switches.length) host.postMessage(`notifications ${switches.includes(true) ? 'on' : 'off'}`);
+          // Nothing is kept while the switch stands as it came: on.
+          host.postMessage(`notifications ${switches.length && !switches.includes(true) ? 'off' : 'on'}`);
         };
       } finally {
         store.close(); // once the reading is done
