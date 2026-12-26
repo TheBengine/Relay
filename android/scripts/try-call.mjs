@@ -73,6 +73,8 @@ const part = async (name, work) => {
   } catch (error) {
     failed++;
     console.log('FAILED:', name, String(error).slice(0, 700));
+    // Why Android ended the app, if it did.
+    console.log(shell('dumpsys', 'activity', 'exit-info', app).split('\n').filter((line) => /reason=|description=|pss=/.test(line)).slice(0, 6).join('\n'));
     picture('failed');
     console.log('what the page shows:', (await page.locator('body').innerText().catch(() => '')).slice(0, 800));
   }
@@ -238,14 +240,17 @@ await part("the phone's screen", async () => {
 
   // Relay goes behind; what comes in front is what Mira sees: her own app.
   shell('am', 'start', '-W', '-n', `${friend}/io.github.thebengine.relay.MainActivity`);
-  // A share is watched only when the person asks for it.
   await pause(3000);
+  // Her app's question about the battery would lie over all of it.
+  await pressOnPhone(/^deny$/i, 5).catch(() => {});
+  // A share is watched only when the person asks for it.
   picture('offered-to-the-friend');
   const watch = hers.getByRole('button', { name: /watch/i }).locator('visible=true').first();
   if (await watch.isVisible()) await watch.click();
+  // Taller than her own camera, which is 16 to 9.
   const tall = async () => {
     const seen = await hers.evaluate(() => [...document.querySelectorAll('video')].map((one) => [one.videoWidth, one.videoHeight, one.currentTime]));
-    return seen.find(([width, height, time]) => time > 0 && height > 1.5 * width);
+    return seen.find(([width, height, time]) => time > 0 && height > 2 * width);
   };
   console.log('the screen upright:', await until('the upright screen', tall, 60));
   await pause(3000);
