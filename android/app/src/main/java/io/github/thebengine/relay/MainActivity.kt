@@ -34,6 +34,7 @@ import androidx.webkit.WebViewFeature
 class MainActivity : ComponentActivity() {
     private lateinit var root: FrameLayout
     private var web: WebView? = null
+    @Volatile
     private var toPage: JavaScriptReplyProxy? = null
     private var notice: View? = null
 
@@ -46,7 +47,12 @@ class MainActivity : ComponentActivity() {
         attached?.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result.resultCode, result.data))
         attached = null
     }
-    private val permission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    /** Android asks one thing at a time. */
+    private val questions = ArrayDeque<Pair<String, (Boolean) -> Unit>>()
+    private val permission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
+        questions.removeFirstOrNull()?.second?.invoke(allowed)
+        questions.firstOrNull()?.let { askNow(it.first) }
+    }
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
@@ -79,7 +85,7 @@ class MainActivity : ComponentActivity() {
         val problem = Core.start(this, invitation(intent))
         if (problem != null) return tell(problem, "Try again") { recreate() }
         ConnectionService.start(this)
-        if (Build.VERSION.SDK_INT >= 33) permission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        if (Build.VERSION.SDK_INT >= 33) ask(Manifest.permission.POST_NOTIFICATIONS) {}
         tapped(intent)
         if (Core.origin != null) load()
     }
@@ -102,16 +108,21 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         web?.onResume()
         Core.happened("focus", true)
+        // A call that rings is shown by the page from here on.
+        root.post(Ringing::look)
     }
 
     override fun onStop() {
         Core.happened("focus", false)
         super.onStop()
+        root.post(Ringing::look)
     }
 
     override fun onDestroy() {
         if (Phone.window === this) Phone.window = null
         dropPage()
+        // Whoever waits for an answer gets one.
+        while (true) (questions.removeFirstOrNull() ?: break).second(false)
         super.onDestroy()
     }
 
@@ -162,7 +173,9 @@ class MainActivity : ComponentActivity() {
             webChromeClient = Chrome()
             WebViewCompat.addWebMessageListener(this, "relayHost", setOf(origin)) { _, message, _, mainFrame, reply ->
                 if (mainFrame) {
+                    val fresh = toPage == null
                     toPage = reply
+                    if (fresh && Ringing.answering) answer()
                     val said = message.data ?: return@addWebMessageListener
                     if (said.startsWith(SURROUND)) {
                         runCatching { surround(Color.parseColor(said.removePrefix(SURROUND))) }
@@ -178,6 +191,31 @@ class MainActivity : ComponentActivity() {
 
     fun toPage(message: String) {
         toPage?.postMessage(message)
+    }
+
+    private val showsPictures by lazy { WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_ARRAY_BUFFER) }
+
+    /** From the core's thread. False when there is no page for it. */
+    @SuppressLint("RequiresFeature")
+    fun picture(message: ByteArray): Boolean {
+        if (toPage == null || !showsPictures) return false
+        return root.post { toPage?.postMessage(message) }
+    }
+
+    /** The page takes the call that rings, as if the person pressed its button. */
+    fun answer() {
+        val page = toPage ?: return
+        page.postMessage("{\"kind\":\"answer\"}")
+        Ringing.handedOver()
+    }
+
+    fun ask(what: String, answered: (Boolean) -> Unit) {
+        questions.addLast(what to answered)
+        if (questions.size == 1) askNow(what)
+    }
+
+    private fun askNow(what: String) {
+        permission.launch(what)
     }
 
     fun trouble(what: String?) {

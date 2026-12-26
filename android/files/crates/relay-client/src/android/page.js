@@ -2,13 +2,52 @@
 // app's message channel; it exists only for Relay's own page.
 (() => {
   const host = window.relayHost;
+
+  // A picture of a call; `android/pictures.rs` packs it. The page takes it like
+  // the shared memory it gets from the browser surface on Windows.
+  const waiting = new Set();
+  const surface = Object.freeze({
+    addEventListener: (name, listener) => void (name === 'sharedbufferreceived' && waiting.add(listener)),
+    removeEventListener: (name, listener) => void (name === 'sharedbufferreceived' && waiting.delete(listener)),
+  });
+  const chrome = window.chrome ?? {};
+  Object.defineProperty(chrome, 'webview', { value: surface });
+  if (!window.chrome) Object.defineProperty(window, 'chrome', { value: chrome });
+  const picture = (bytes) => {
+    const end = bytes.byteLength - 4;
+    const length = new DataView(bytes).getUint32(end, true);
+    const what = JSON.parse(new TextDecoder().decode(new Uint8Array(bytes, end - length, length)));
+    const received = { additionalData: { stream: what.stream, slot: what.slot }, getBuffer: () => bytes };
+    for (const listener of waiting) listener(received);
+    window.__relayHost?.deliver(what.event);
+  };
+
+  // The person took a call on the phone's own notice. The page answers it with
+  // its own button, so that it knows of the call like of any other. After a
+  // start it first has to sign in and hear of the call.
+  const answer = (until) => {
+    const accept = document.querySelectorAll('[data-flx="voice.incoming-call-ui.actions"] button')[1];
+    if (accept) accept.click();
+    else if (Date.now() < until) setTimeout(answer, 200, until);
+  };
+
   host.onmessage = (event) => {
+    if (typeof event.data !== 'string') return picture(event.data);
     const message = JSON.parse(event.data);
     if (message.kind === 'ws.text') window.__relayWs.text(message.conn, message.text);
     else if (message.kind === 'ws.close') window.__relayWs.close(message.conn, message.code, message.reason);
     else if (message.kind === 'deliver' && window.__relayHost) window.__relayHost.deliver(message.value);
+    else if (message.kind === 'answer') answer(Date.now() + 40000);
+    else if (message.kind === 'hangup') window.__relayHangUp?.();
   };
   Object.defineProperty(window, 'ipc', { value: Object.freeze({ postMessage: (text) => host.postMessage(text) }) });
+
+  // Relay cannot share the phone's screen, so a call has no button for it. And
+  // a private call's strip begins below the bar with the name, not behind it.
+  const looks = new CSSStyleSheet();
+  looks.replaceSync(`[data-flx="channel.channel-view.dm-channel-view.div--3"] { padding-top: 4.75rem !important }
+    [data-flx$="button-container.screen-share-settings"], [data-flx$="stage-control-slot.screen-share"] { display: none !important }`);
+  document.adoptedStyleSheets = [...document.adoptedStyleSheets, looks];
 
   // Android shows the app a request without its body. The body goes ahead over
   // the message channel, and the request names it.

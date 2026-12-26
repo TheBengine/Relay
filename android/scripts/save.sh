@@ -17,6 +17,7 @@ patch() { # name, places
 }
 patch client Cargo.lock crates/relay-client
 patch opus vendor/audiopus_sys
+patch sound vendor/cpal-0.15.3
 patch iroh-helper iroh-helper
 find "$android/patches" -empty -delete
 git ls-files --others --exclude-standard -z -- crates iroh-helper vendor |
@@ -24,7 +25,7 @@ git ls-files --others --exclude-standard -z -- crates iroh-helper vendor |
         mkdir -p "$android/files/$(dirname "$name")"
         cp "$name" "$android/files/$name"
     done
-left=$(git diff --name-only base -- . ':!Cargo.lock' ':!crates/relay-client' ':!vendor/audiopus_sys' ':!iroh-helper' ':!android')
+left=$(git diff --name-only base -- . ':!Cargo.lock' ':!crates/relay-client' ':!vendor/audiopus_sys' ':!vendor/cpal-0.15.3' ':!iroh-helper' ':!android')
 if [ -n "$left" ]; then
     echo "changed, but in no patch:" $left >&2
     exit 1

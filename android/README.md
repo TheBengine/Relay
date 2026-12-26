@@ -35,6 +35,23 @@ the rest of that interface.
 - The core lives as long as the process. `ConnectionService` keeps the process
   while the window is away.
 
+## Calls
+
+- The core records and plays (cpal, `patches/sound.patch`). `call.rs` tells the app
+  when a call begins and ends; `Sound.kt` makes it a call for Android and picks
+  the earpiece, the speaker or a headset. The person changes it in Relay's list of
+  output devices.
+- The core never waits for the question about the microphone. It plays the others
+  meanwhile and opens the microphone when the answer comes.
+- `CallService` keeps a call going without a window. Android gives it the microphone
+  and the camera only if the call began while Relay was seen, so a call that is
+  answered on a locked phone goes through `CallActivity`.
+- `Ringing.kt` rings for a private call. Answering presses the button of the page
+  (`page.js`), so that the page knows of the call like of any other.
+- `Camera.kt` hands the camera's pictures to `camera.rs`. The pictures of a call go
+  to the page as binary messages (`pictures.rs`), which `page.js` shows it like
+  the shared memory of Windows.
+
 ## The screens
 
 The interface is the same as in the window on a PC. It knows that it is on a

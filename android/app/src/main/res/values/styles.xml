@@ -2,6 +2,8 @@
 <resources>
     <color name="background">#1a1b1e</color>
     <color name="accent">#5865f2</color>
+    <color name="answer">#248046</color>
+    <color name="decline">#da373c</color>
     <style name="Relay" parent="@android:style/Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/background</item>
         <item name="android:colorAccent">@color/accent</item>
