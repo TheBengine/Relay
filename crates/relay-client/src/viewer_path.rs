@@ -11,8 +11,13 @@
 //! gets through. It says so (`behind`), and nothing has to be left out.
 use std::time::{Duration, Instant};
 
-/// Requests further apart than this have nothing to do with each other.
+/// This long without a request, and everybody is well again.
 const TOGETHER: Duration = Duration::from_secs(10);
+/// Whoever opens a share needs one key frame. Whoever cannot go on asks every
+/// three or four seconds and does not stop: requests with no longer pause than
+/// this between them, for this long.
+const PAUSE: Duration = Duration::from_secs(5);
+const STUCK: Duration = Duration::from_millis(5_500);
 /// What was sent before a change is still on its way for this long.
 const SETTLE: Duration = Duration::from_secs(5);
 /// Someone who joins needs one key frame.
@@ -40,7 +45,8 @@ pub(crate) struct ViewerPath {
     worked: Option<u64>,
     /// After a change a single request is enough to act on.
     alert: bool,
-    requests: Vec<Instant>,
+    /// The first and the last of the requests which go on now.
+    requests: Option<(Instant, Instant)>,
     ignore_until: Instant,
     clean_since: Instant,
     try_more_after: Duration,
@@ -55,7 +61,7 @@ impl ViewerPath {
             limit: None,
             worked: None,
             alert: false,
-            requests: Vec::new(),
+            requests: None,
             ignore_until: now + JOINING,
             clean_since: now,
             try_more_after: TRY_MORE_AFTER,
@@ -95,7 +101,7 @@ impl ViewerPath {
             self.try_more_after = (self.try_more_after * 2).min(TRY_MORE_AT_MOST);
         }
         self.limit = Some(limit.max(LEAST).min(self.chosen));
-        self.requests.clear();
+        self.requests = None;
         self.ignore_until = self.ignore_until.max(now + SETTLE);
         self.clean_since = now;
     }
@@ -104,12 +110,18 @@ impl ViewerPath {
     /// last one, and the bits per second sent meanwhile.
     pub(crate) fn observe(&mut self, asked: bool, sent: u64, now: Instant) {
         if asked && now >= self.ignore_until {
-            self.requests.push(now);
+            let first = match self.requests {
+                Some((first, last)) if now.saturating_duration_since(last) <= PAUSE => first,
+                _ => now,
+            };
+            self.requests = Some((first, now));
             self.clean_since = now;
         }
-        self.requests.retain(|at| now.saturating_duration_since(*at) < TOGETHER);
+        let stuck = self.requests.is_some_and(|(first, last)| {
+            last == now && (self.alert || last.saturating_duration_since(first) >= STUCK)
+        });
         let clean = now.saturating_duration_since(self.clean_since);
-        if self.requests.len() >= if self.alert { 1 } else { 2 } {
+        if stuck {
             if let Some(worked) = self.worked.take() {
                 self.limit = Some(worked);
                 self.try_more_after = (self.try_more_after * 2).min(TRY_MORE_AT_MOST);
@@ -118,7 +130,7 @@ impl ViewerPath {
                 let now_at = self.limit.map_or(sent, |limit| limit.min(sent));
                 self.limit = Some((now_at / 2).max(LEAST).min(self.chosen));
             }
-            self.requests.clear();
+            self.requests = None;
             self.alert = true;
             self.ignore_until = now + SETTLE;
             self.clean_since = now + SETTLE;
@@ -191,11 +203,11 @@ mod tests {
     fn a_limit_which_is_not_used_does_not_climb() {
         let start = Instant::now();
         let mut path = ViewerPath::new(4_000_000, start);
-        for (second, sent) in [(6, 604_000), (8, 604_000)] {
+        for (second, sent) in [(6, 604_000), (10, 604_000), (14, 604_000)] {
             path.observe(true, sent, start + Duration::from_secs(second));
         }
         assert_eq!(path.limit(), Some(302_000));
-        for second in 9..60 {
+        for second in 15..60 {
             path.observe(false, 200_000, start + Duration::from_secs(second));
         }
         assert_eq!(path.limit(), Some(302_000));
@@ -246,6 +258,38 @@ mod tests {
             // A newcomer's request and its repetition, and a lost one later.
             path.observe([1, 3, 15].contains(&(second % 20)), 4_000_000, now);
             assert_eq!(path.limit(), None, "after {second} s");
+        }
+    }
+
+    /// Measured with a real server: every opening is one request, now and then on
+    /// both sides of a sample. Two within ten seconds halved the share on a
+    /// perfect line, and it stayed small for over two minutes.
+    #[test]
+    fn viewers_who_open_the_share_change_nothing() {
+        for samples in [&[5, 6][..], &[5, 8], &[4, 5, 8, 9]] {
+            let start = Instant::now();
+            let mut path = ViewerPath::new(4_000_000, start);
+            for sample in 0..150u64 {
+                let asked = samples.contains(&(sample % 12));
+                path.observe(asked, 4_000_000, start + Duration::from_secs(sample * 2));
+                assert_eq!(path.limit(), None, "{samples:?} after {} s", sample * 2);
+            }
+        }
+    }
+
+    /// The samples in which someone behind 400 kbit/s asked a real server, and
+    /// the same for slower and faster asking.
+    #[test]
+    fn a_viewer_who_goes_on_asking_is_noticed() {
+        for pattern in [&[true, true, false][..], &[true, false], &[true]] {
+            let start = Instant::now();
+            let mut path = ViewerPath::new(4_000_000, start);
+            let noticed = (0..20u64).find(|sample| {
+                let asked = pattern[*sample as usize % pattern.len()];
+                path.observe(asked, 4_000_000, start + Duration::from_secs(6 + sample * 2));
+                path.limit().is_some()
+            });
+            assert!(noticed.is_some_and(|sample| sample <= 4), "{pattern:?}: {noticed:?}");
         }
     }
 
