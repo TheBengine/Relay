@@ -149,6 +149,15 @@ await part('a call on a locked phone', async () => {
   await until('the end of the call', async () => !(await seat()) && !inCall());
 });
 
+await part('saying no on a locked phone', async () => {
+  shell('input', 'keyevent', 'SLEEP');
+  await pause(1500);
+  const { id } = await mirasServer('POST', '/api/private-calls', { peer_id: alexId });
+  await pressOnPhone(/^decline$/i, 25);
+  const rings = async () => (await mirasServer('GET', '/api/bootstrap')).social.calls.some((one) => one.id === id && one.state === 'ringing');
+  await until('the end of the ringing', async () => !(await rings()), 15);
+});
+
 await part('a friend with a camera', async () => {
   shell('input', 'keyevent', 'WAKEUP');
   shell('am', 'start', '-W', '-n', `${friend}/io.github.thebengine.relay.MainActivity`);
