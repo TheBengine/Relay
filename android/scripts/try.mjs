@@ -55,8 +55,16 @@ try {
   adb('shell', 'am', 'force-stop', app);
   adb('shell', 'am', 'start', '-W', '-n', `${app}/io.github.thebengine.relay.MainActivity`);
   const again = await (await device.webView({ pkg: app }, { timeout: 90_000 })).page();
-  await again.locator('[aria-label*="The Commons"]').first().waitFor({ timeout: 60_000 });
-  picture('again');
+  // Relay opens where the person was: in the channel, or at the list of communities.
+  const inside = again.getByText('Hello from a phone').or(again.locator('[aria-label*="The Commons"]'));
+  try {
+    await inside.locator('visible=true').first().waitFor({ timeout: 60_000 });
+  } catch (error) {
+    console.log('the page after the restart:', again.url(), (await again.locator('body').innerText()).slice(0, 1500));
+    throw error;
+  } finally {
+    picture('again');
+  }
 } finally {
   if (faults.length) console.log('faults of the page:\n' + faults.join('\n'));
   await device.close();

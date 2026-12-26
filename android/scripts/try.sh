@@ -22,6 +22,20 @@ finish() {
     adb logcat -d > "$out/phone.log" || true
     adb exec-out run-as $app sh -c 'cat files/data/*/logs/*' > "$out/relay.log" 2>/dev/null || true
     rm -rf "$data"
+    if [ "${GITHUB_ACTIONS:-}" ]; then
+        echo "::group::What Relay and Android wrote"
+        tail -60 "$out/relay.log" || true
+        grep -E ' [EF] |relay' "$out/phone.log" | grep -v -E 'gfxstream|EGL|OpenGL' | tail -80 | cut -c1-300 || true
+        echo "::endgroup::"
+        # Small copies in the log, for whoever cannot fetch the run's files.
+        echo "::group::Pictures"
+        for one in "$out"/*.png; do
+            convert "$one" -resize 420x -quality 60 "$data.jpg" 2>/dev/null || continue
+            echo "picture-start $(basename "$one" .png)"; base64 -w 4000 "$data.jpg"; echo picture-end
+        done
+        rm -f "$data.jpg"
+        echo "::endgroup::"
+    fi
 }
 trap finish EXIT
 for _ in $(seq 50); do curl -fs http://127.0.0.1:4700/api/health > /dev/null && break; sleep 0.2; done

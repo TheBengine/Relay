@@ -55,24 +55,36 @@ jobs:
     timeout-minutes: 90
     steps: &build
       - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      # A change of the test alone uses the package made before.
+      - id: ready
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/build/packages
+          key: android-${{ github.job }}-${{ hashFiles('android/app/**', 'android/files/**', 'android/patches/**', 'android/scripts/*.py', 'android/scripts/build.sh', 'android/scripts/assemble.sh', 'android/scripts/patch-webrtc.sh', 'android/scripts/relay-clang', 'Cargo.toml', 'Cargo.lock', 'crates/**', 'vendor/**', 'iroh-helper/**', 'ui/fluxer*/**', 'scripts/build-web-ui.sh') }}
+      - if: steps.ready.outputs.cache-hit != 'true'
+        uses: actions/download-artifact@v4
         with:
           name: web
           path: ${{ runner.temp }}/web
-      - uses: actions/setup-java@v4
+      - if: steps.ready.outputs.cache-hit != 'true'
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 21
-      - uses: gradle/actions/setup-gradle@v4
+      - if: steps.ready.outputs.cache-hit != 'true'
+        uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.14.3"
-      - uses: dtolnay/rust-toolchain@master
+      - if: steps.ready.outputs.cache-hit != 'true'
+        uses: dtolnay/rust-toolchain@master
         with:
           toolchain: "1.97.0"
           targets: aarch64-linux-android,x86_64-linux-android
-      - name: Android's tools
+      - if: steps.ready.outputs.cache-hit != 'true'
+        name: Android's tools
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358" > /dev/null
-      - name: Build
+      - if: steps.ready.outputs.cache-hit != 'true'
+        name: Build
         env:
           ANDROID_NDK_HOME: ""
           RELAY_KIND: ${{ github.job == 'phone' && 'tryout' || 'debug' }}
