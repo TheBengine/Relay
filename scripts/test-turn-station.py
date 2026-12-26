@@ -75,6 +75,9 @@ def expect(what, right):
 def main():
     if sys.argv[1:] != ['--yes-change-this-machine']:
         sys.exit(__doc__)
+    # The clients here run on the station itself, where the firewall drops what comes
+    # from a port it lends out and goes to another. Linux may give them such a port.
+    run('sysctl', '-w', 'net.ipv4.ip_local_port_range=32768 49151')
     print(run(sys.executable, str(STATION), 'setup', '--public-ip', '203.0.113.7').stdout.splitlines()[-1])
     for unit in ('coturn.service', 'relay-station.service', 'relay-station-count.timer'):
         expect(f'{unit} runs', run('systemctl', 'is-active', unit, check=False).stdout.strip() == 'active')
