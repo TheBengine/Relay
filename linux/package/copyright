@@ -1,0 +1,11 @@
+Relay
+Source: https://github.com/TheBengine/Relay
+
+Relay is free software under the GNU Affero General Public License, version 3
+or later. The full text is in /opt/relay/LICENSE.
+
+The licences of the parts that Relay is built with are in
+/opt/relay/THIRD_PARTY_NOTICES.txt and /opt/relay/LICENSES, those of the
+window program in /opt/relay/window/LICENSE and
+/opt/relay/window/LICENSES.chromium.html, and those of the interface in
+/opt/relay/web.zip.

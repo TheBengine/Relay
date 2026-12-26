@@ -1,0 +1,78 @@
+diff --git a/vendor/cpal-0.15.3/Cargo.toml b/vendor/cpal-0.15.3/Cargo.toml
+index 8df046c11c433f3222b92244b85b054efbe38792..73ca24c3c9046d6553ae93dce9b7639099433d3c 100644
+--- a/vendor/cpal-0.15.3/Cargo.toml
++++ b/vendor/cpal-0.15.3/Cargo.toml
+@@ -87,16 +87,19 @@ features = [
+     "AudioContextState",
+ ]
+ 
+-[target."cfg(any(target_os = \"linux\", target_os = \"dragonfly\", target_os = \"freebsd\", target_os = \"netbsd\"))".dependencies.alsa]
++[target."cfg(any(target_os = \"dragonfly\", target_os = \"freebsd\", target_os = \"netbsd\"))".dependencies.alsa]
+ version = "0.9"
+ 
+-[target."cfg(any(target_os = \"linux\", target_os = \"dragonfly\", target_os = \"freebsd\", target_os = \"netbsd\"))".dependencies.jack]
++[target."cfg(any(target_os = \"dragonfly\", target_os = \"freebsd\", target_os = \"netbsd\"))".dependencies.jack]
+ version = "0.11"
+ optional = true
+ 
+-[target."cfg(any(target_os = \"linux\", target_os = \"dragonfly\", target_os = \"freebsd\", target_os = \"netbsd\"))".dependencies.libc]
++[target."cfg(any(target_os = \"dragonfly\", target_os = \"freebsd\", target_os = \"netbsd\"))".dependencies.libc]
+ version = "0.2"
+ 
++[target."cfg(target_os = \"linux\")".dependencies.libpulse-binding]
++version = "2.28"
++
+ [target."cfg(any(target_os = \"macos\", target_os = \"ios\"))".dependencies.core-foundation-sys]
+ version = "0.8.2"
+ 
+diff --git a/vendor/cpal-0.15.3/src/host/mod.rs b/vendor/cpal-0.15.3/src/host/mod.rs
+index 8de06cbe011df50379c94405e60df98ccfc5409d..1d877ae6bacd2d287811f4182a9e73cda528ff88 100644
+--- a/vendor/cpal-0.15.3/src/host/mod.rs
++++ b/vendor/cpal-0.15.3/src/host/mod.rs
+@@ -1,5 +1,4 @@
+ #[cfg(any(
+-    target_os = "linux",
+     target_os = "dragonfly",
+     target_os = "freebsd",
+     target_os = "netbsd"
+@@ -22,6 +21,8 @@ pub(crate) mod emscripten;
+ ))]
+ pub(crate) mod jack;
+ pub(crate) mod null;
++#[cfg(target_os = "linux")]
++pub mod pulse;
+ #[cfg(target_os = "android")]
+ pub(crate) mod oboe;
+ #[cfg(windows)]
+diff --git a/vendor/cpal-0.15.3/src/platform/mod.rs b/vendor/cpal-0.15.3/src/platform/mod.rs
+index 4cb4d5a29c613af6b5b980b9efe669030849e980..76ac97488c27d0aea4afca462b2a839e53bdc291 100644
+--- a/vendor/cpal-0.15.3/src/platform/mod.rs
++++ b/vendor/cpal-0.15.3/src/platform/mod.rs
+@@ -570,9 +570,26 @@ macro_rules! impl_platform_host {
+     };
+ }
+ 
++#[cfg(target_os = "linux")]
++mod platform_impl {
++    pub use crate::host::pulse::{
++        Device as PulseDevice, Devices as PulseDevices, Host as PulseHost, Stream as PulseStream,
++        SupportedInputConfigs as PulseSupportedInputConfigs,
++        SupportedOutputConfigs as PulseSupportedOutputConfigs, STREAM_THREAD,
++    };
++
++    impl_platform_host!(Pulse pulse "PulseAudio");
++
++    /// The default host for the current compilation target platform.
++    pub fn default_host() -> Host {
++        PulseHost::new()
++            .expect("the default host should always be available")
++            .into()
++    }
++}
++
+ // TODO: Add pulseaudio and jack here eventually.
+ #[cfg(any(
+-    target_os = "linux",
+     target_os = "dragonfly",
+     target_os = "freebsd",
+     target_os = "netbsd"

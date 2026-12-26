@@ -1,0 +1,10 @@
+{
+  "name": "relay",
+  "productName": "Relay",
+  "desktopName": "relay.desktop",
+  "description": "The window of Relay on Linux",
+  "license": "AGPL-3.0-or-later",
+  "private": true,
+  "version": "0.0.0",
+  "main": "main.js"
+}

@@ -1,0 +1,3392 @@
+diff --git a/Cargo.lock b/Cargo.lock
+index ba7a38c0fef8fcd1634304bdece0a56a6328a622..023553e018e309b88d1e9a3210c9bce3b04489e1 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -610,6 +610,29 @@ version = "1.8.3"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "2af50177e190e07a26ab74f8b1efbfe2ef87da2116221318cb1c2e82baf7de06"
+ 
++[[package]]
++name = "bindgen"
++version = "0.65.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "cfdf7b466f9a4903edc73f95d6d2bcd5baf8ae620638762244d3f60143643cc5"
++dependencies = [
++ "bitflags 1.3.2",
++ "cexpr",
++ "clang-sys",
++ "lazy_static",
++ "lazycell",
++ "log",
++ "peeking_take_while",
++ "prettyplease",
++ "proc-macro2",
++ "quote",
++ "regex",
++ "rustc-hash 1.1.0",
++ "shlex 1.3.0",
++ "syn 2.0.119",
++ "which",
++]
++
+ [[package]]
+ name = "bindgen"
+ version = "0.72.1"
+@@ -625,7 +648,7 @@ dependencies = [
+  "proc-macro2",
+  "quote",
+  "regex",
+- "rustc-hash",
++ "rustc-hash 2.1.3",
+  "shlex 1.3.0",
+  "syn 2.0.119",
+ ]
+@@ -724,6 +747,15 @@ dependencies = [
+  "hybrid-array",
+ ]
+ 
++[[package]]
++name = "block-padding"
++version = "0.3.3"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "a8894febbff9f758034a5b8e12d87918f56dfc64a8e1fe757d65e29041538d93"
++dependencies = [
++ "generic-array",
++]
++
+ [[package]]
+ name = "block-sys"
+ version = "0.2.1"
+@@ -912,6 +944,15 @@ dependencies = [
+  "wayland-client 0.31.15",
+ ]
+ 
++[[package]]
++name = "cbc"
++version = "0.1.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "26b52a9543ae338f279b96b0b9fed9c8093744685043739079ce85cd58f289a6"
++dependencies = [
++ "cipher",
++]
++
+ [[package]]
+ name = "cc"
+ version = "1.6.0"
+@@ -1337,7 +1378,7 @@ version = "0.2.18"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "b9b4739a805a62757a83e5654fa3faabec0442666b263bb2287d5a8185bfd953"
+ dependencies = [
+- "bindgen",
++ "bindgen 0.72.1",
+ ]
+ 
+ [[package]]
+@@ -1351,6 +1392,7 @@ dependencies = [
+  "jni",
+  "js-sys",
+  "libc",
++ "libpulse-binding",
+  "mach2",
+  "ndk 0.8.0",
+  "ndk-context",
+@@ -1385,7 +1427,7 @@ version = "0.2.6"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "cc7459e07732f6de74001fcf73a3fdfbb0f368e4fd8e2392f4a2206a065e6e95"
+ dependencies = [
+- "bindgen",
++ "bindgen 0.72.1",
+  "cc",
+  "pkg-config",
+ ]
+@@ -3423,6 +3465,7 @@ version = "0.1.4"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "879f10e63c20629ecabbb64a8010319738c66a5cd0c29b02d63d272b03751d01"
+ dependencies = [
++ "block-padding",
+  "generic-array",
+ ]
+ 
+@@ -3682,6 +3725,12 @@ dependencies = [
+  "spin",
+ ]
+ 
++[[package]]
++name = "lazycell"
++version = "1.3.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "830d08ce1d1d941e6b30645f1a0eb5643013d835ce3779a5fc208261dbe10f55"
++
+ [[package]]
+ name = "lebe"
+ version = "0.5.3"
+@@ -3939,6 +3988,33 @@ version = "0.2.16"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "b6d2cec3eae94f9f509c767b45932f1ada8350c4bdb85af2fcab4a3c14807981"
+ 
++[[package]]
++name = "libpulse-binding"
++version = "2.30.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "909eb3049e16e373680fe65afe6e2a722ace06b671250cc4849557bc57d6a397"
++dependencies = [
++ "bitflags 2.13.2",
++ "libc",
++ "libpulse-sys",
++ "num-derive",
++ "num-traits",
++ "winapi",
++]
++
++[[package]]
++name = "libpulse-sys"
++version = "1.23.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "d74371848b22e989f829cc1621d2ebd74960711557d8b45cfe740f60d0a05e61"
++dependencies = [
++ "libc",
++ "num-derive",
++ "num-traits",
++ "pkg-config",
++ "winapi",
++]
++
+ [[package]]
+ name = "libredox"
+ version = "0.1.25"
+@@ -4589,12 +4665,24 @@ checksum = "9d63f10b450319a0ace7aa8e0e25477d1fdb345313a97e220e886175539a1dbb"
+ dependencies = [
+  "flume",
+  "image 0.25.10",
++ "nokhwa-bindings-linux",
+  "nokhwa-bindings-windows",
+  "nokhwa-core",
+  "paste",
+  "thiserror 2.0.21",
+ ]
+ 
++[[package]]
++name = "nokhwa-bindings-linux"
++version = "0.1.4"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "bb67e22201a53322291740ca064b20eaaade7222ef0349f312d9b37b004e1984"
++dependencies = [
++ "libc",
++ "nokhwa-core",
++ "v4l",
++]
++
+ [[package]]
+ name = "nokhwa-bindings-windows"
+ version = "0.4.6"
+@@ -4645,6 +4733,20 @@ dependencies = [
+  "nom 8.0.0",
+ ]
+ 
++[[package]]
++name = "num"
++version = "0.4.3"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "35bd024e8b2ff75562e5f34e7f4905839deb4b22955ef5e73d2fea1b9813cb23"
++dependencies = [
++ "num-bigint",
++ "num-complex",
++ "num-integer",
++ "num-iter",
++ "num-rational",
++ "num-traits",
++]
++
+ [[package]]
+ name = "num-bigint"
+ version = "0.4.8"
+@@ -5420,6 +5522,12 @@ dependencies = [
+  "serde",
+ ]
+ 
++[[package]]
++name = "peeking_take_while"
++version = "0.1.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "19b17cddbe7ec3f8bc800887bab5e717348c95ea2ca0b1bf0837fb964dc67099"
++
+ [[package]]
+ name = "pem"
+ version = "3.0.6"
+@@ -5901,7 +6009,7 @@ dependencies = [
+  "pin-project-lite",
+  "quinn-proto",
+  "quinn-udp",
+- "rustc-hash",
++ "rustc-hash 2.1.3",
+  "rustls",
+  "socket2",
+  "thiserror 2.0.21",
+@@ -5922,7 +6030,7 @@ dependencies = [
+  "rand 0.10.3",
+  "rand_pcg",
+  "ring",
+- "rustc-hash",
++ "rustc-hash 2.1.3",
+  "rustls",
+  "rustls-pki-types",
+  "slab",
+@@ -6286,6 +6394,8 @@ dependencies = [
+  "hmac 0.12.1",
+  "image 0.24.9",
+  "image-webp",
++ "libc",
++ "libpulse-binding",
+  "livekit",
+  "nnnoiseless",
+  "nokhwa",
+@@ -6305,6 +6415,7 @@ dependencies = [
+  "rusqlite",
+  "rustls",
+  "screenshots",
++ "secret-service",
+  "serde",
+  "serde_json",
+  "sha2 0.10.9",
+@@ -6325,6 +6436,8 @@ dependencies = [
+  "windows-core 0.62.2",
+  "winit",
+  "wry",
++ "x11rb",
++ "zbus",
+  "zeroize",
+  "zip",
+ ]
+@@ -6635,6 +6748,12 @@ dependencies = [
+  "ordered-multimap",
+ ]
+ 
++[[package]]
++name = "rustc-hash"
++version = "1.1.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "08d43f7aa6b08d49f382cde6a7982047c3426db949b1424bc4b7ec9ae12c6ce2"
++
+ [[package]]
+ name = "rustc-hash"
+ version = "2.1.3"
+@@ -6886,6 +7005,25 @@ dependencies = [
+  "zeroize",
+ ]
+ 
++[[package]]
++name = "secret-service"
++version = "4.0.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "e4d35ad99a181be0a60ffcbe85d680d98f87bdc4d7644ade319b87076b9dbfd4"
++dependencies = [
++ "aes",
++ "cbc",
++ "futures-util",
++ "generic-array",
++ "hkdf 0.12.4",
++ "num",
++ "once_cell",
++ "rand 0.8.8",
++ "serde",
++ "sha2 0.10.9",
++ "zbus",
++]
++
+ [[package]]
+ name = "security-framework"
+ version = "2.11.1"
+@@ -6936,7 +7074,7 @@ dependencies = [
+  "phf",
+  "phf_codegen",
+  "precomputed-hash",
+- "rustc-hash",
++ "rustc-hash 2.1.3",
+  "servo_arc",
+  "smallvec",
+ ]
+@@ -8491,6 +8629,26 @@ dependencies = [
+  "wasm-bindgen",
+ ]
+ 
++[[package]]
++name = "v4l"
++version = "0.14.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "d8fbfea44a46799d62c55323f3c55d06df722fbe577851d848d328a1041c3403"
++dependencies = [
++ "bitflags 1.3.2",
++ "libc",
++ "v4l2-sys-mit",
++]
++
++[[package]]
++name = "v4l2-sys-mit"
++version = "0.3.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "6779878362b9bacadc7893eac76abe69612e8837ef746573c4a5239daf11990b"
++dependencies = [
++ "bindgen 0.65.1",
++]
++
+ [[package]]
+ name = "vcpkg"
+ version = "0.2.15"
+@@ -8983,6 +9141,18 @@ version = "0.1.12"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "a28ac98ddc8b9274cb41bb4d9d4d5c425b6020c50c46f25559911905610b4a88"
+ 
++[[package]]
++name = "which"
++version = "4.4.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "87ba24419a2078cd2b0f2ede2691b6c66d8e47836da3b6db8265ebad47afbfc7"
++dependencies = [
++ "either",
++ "home",
++ "once_cell",
++ "rustix 0.38.44",
++]
++
+ [[package]]
+ name = "widestring"
+ version = "1.2.1"
+diff --git a/crates/relay-client/Cargo.toml b/crates/relay-client/Cargo.toml
+index 1151c58faede5e12f0371a8f23dea9154d92e689..1fff06811b98337baec30bc820427274ab725aad 100644
+--- a/crates/relay-client/Cargo.toml
++++ b/crates/relay-client/Cargo.toml
+@@ -25,7 +25,7 @@ required-features = ["web-ui"]
+ test = false
+ 
+ [features]
+-default = ["native-rtc", "web-ui"]
++default = ["native-rtc", "web-ui", "web-ui-loopback"]
+ native-rtc = ["dep:livekit", "dep:futures-util", "dep:audiopus_sys", "dep:webrtc-sys", "dep:cxx"]
+ # The account-free (iroh) route. Off until it has been tried on two real PCs.
+ iroh-route = []
+@@ -105,7 +105,6 @@ base64 = "0.22.1"
+ ed25519-dalek = "=2.2.0"
+ image-webp = "=0.2.4"
+ image = { version = "0.24.9", default-features = false, features = ["jpeg", "png", "gif", "ico", "bmp", "webp"] }
+-screenshots = "0.8.10"
+ 
+ [dev-dependencies]
+ # Native call acceptance uses the real in-process server and disposable records.
+@@ -116,6 +115,18 @@ toml_edit = "=0.19.15"
+ tempfile = "3"
+ winit = { version = "=0.29.15", default-features = false, features = ["rwh_06"] }
+ 
++[target.'cfg(target_os = "linux")'.dependencies]
++# The desktop's password store, its panel and its shortcuts, over D-Bus.
++secret-service = { version = "4", features = ["rt-async-io-crypto-rust"] }
++zbus = { version = "4", default-features = false, features = ["async-io"] }
++libc = "0.2"
++# Screens, windows, the pointer and held keys in an X11 session.
++x11rb = { version = "0.13", features = ["randr", "xfixes", "xinput"] }
++nokhwa = { version = "0.10.10", default-features = false, features = ["input-v4l"] }
++libpulse-binding = "2.28"
++# The end of the session reaches Relay as a signal.
++tokio = { version = "1", features = ["signal"] }
++
+ [target.'cfg(target_os = "windows")'.dependencies]
+ # Display the actual Relay identity page inside the app; credentials stay in its HTTPS form.
+ wry = { version = "=0.57.0", default-features = false }
+@@ -127,4 +138,5 @@ windows-core-wv = { package = "windows-core", version = "=0.62.2", optional = tr
+ audiopus_sys = { version = "0.2.2", optional = true, features = ["livekit-opus"] }
+ windows-core = "0.58"
+ nokhwa = { version = "0.10.10", default-features = false, features = ["input-msmf"] }
++screenshots = "0.8.10"
+ windows = { version = "0.58", features = ["Win32_System_JobObjects", "Win32_System_Registry", "implement", "Win32_UI_Input_KeyboardAndMouse", "Win32_System_ProcessStatus", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging", "Win32_Graphics_Gdi", "Win32_Storage_Xps", "Win32_Storage_FileSystem", "Win32_Graphics_Dwm", "Foundation", "Graphics_Capture", "Graphics_DirectX", "Graphics_DirectX_Direct3D11", "Win32_Graphics_Direct3D11", "Win32_Graphics_Dxgi_Common", "Win32_Graphics_Direct3D", "Win32_Graphics_Dxgi", "Win32_System_WinRT_Direct3D11", "Win32_System_WinRT", "Win32_System_Com", "Win32_System_WinRT_Graphics_Capture", "Win32_UI_Shell", "Win32_Globalization", "Win32_System_LibraryLoader", "Win32_System_Diagnostics_Debug", "Win32_System_Kernel", "Win32_System_Pipes", "Win32_System_IO", "Win32_Security_Authorization", "Win32_Security_Credentials", "Win32_Security_Cryptography", "Win32_Media_MediaFoundation", "Win32_Media_Audio", "Win32_Devices_FunctionDiscovery", "Win32_NetworkManagement_QoS", "Win32_NetworkManagement_IpHelper", "Win32_NetworkManagement_Ndis", "Win32_Networking_WinSock", "Win32_Media_KernelStreaming", "Win32_Devices_DeviceAndDriverInstallation", "Win32_System_Com_StructuredStorage", "Win32_UI_Shell_PropertiesSystem", "Win32_System_Variant", "Win32_Networking_WindowsWebServices"] }
+diff --git a/crates/relay-client/build.rs b/crates/relay-client/build.rs
+index 389eadff4e0e116d577dafa46b60831fbe0a83fe..66ed051091fdd37f6233a1a2b2dea39416600d30 100644
+--- a/crates/relay-client/build.rs
++++ b/crates/relay-client/build.rs
+@@ -95,7 +95,7 @@ fn verify_native_cryptor() {
+     let marker = sdk.join("relay-frame-crypto.json");
+     println!("cargo:rerun-if-changed={}", marker.display());
+     let metadata =
+-        fs::metadata(&marker).expect("Unpatched native SDK: run scripts/prepare-webrtc.ps1");
++        fs::metadata(&marker).expect("Unpatched native SDK: run scripts/prepare-webrtc.ps1 (Windows) or linux/scripts/patch-webrtc.sh");
+     assert!(metadata.len() <= 8 * 1024 * 1024, "Oversized SDK marker");
+     let mut bytes = fs::read(&marker).expect("Native SDK marker read failed");
+     if bytes.starts_with(&[0xef, 0xbb, 0xbf]) {
+@@ -105,10 +105,21 @@ fn verify_native_cryptor() {
+         serde_json::from_slice(&bytes).expect("Invalid native SDK marker");
+     assert_eq!(manifest["schema"].as_u64(), Some(1));
+     assert_eq!(manifest["patch"].as_str(), Some("relay-frame-iv-v1"));
+-    assert_eq!(
+-        manifest["base_archive_sha256"].as_str(),
+-        Some("5c2349c960bae4f06f71c102f58552d0d09c912a142811acfcadfb7c883cbf58")
+-    );
++    // What each was made from, and the recipe that made it.
++    let (base, base_digest, recipe) = if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
++        (
++            "base_archive_sha256",
++            "5c2349c960bae4f06f71c102f58552d0d09c912a142811acfcadfb7c883cbf58",
++            "../../scripts/prepare-webrtc.ps1",
++        )
++    } else {
++        (
++            "base_library_sha256",
++            "daa499c9769ac884380dff248a533b8d1adb9a6c33e1a04f8e605dc0012bcb21",
++            "../../linux/scripts/patch-webrtc.sh",
++        )
++    };
++    assert_eq!(manifest[base].as_str(), Some(base_digest));
+     let patch = PathBuf::from(env::var_os("CARGO_MANIFEST_DIR").unwrap())
+         .join("../../vendor/relay-frame-crypto/frame_crypto_transformer.cc");
+     println!("cargo:rerun-if-changed={}", patch.display());
+@@ -122,7 +133,7 @@ fn verify_native_cryptor() {
+     let recipe = patch
+         .parent()
+         .unwrap()
+-        .join("../../scripts/prepare-webrtc.ps1");
++        .join(recipe);
+     println!("cargo:rerun-if-changed={}", recipe.display());
+     assert_eq!(
+         manifest["recipe_sha256"].as_str(),
+@@ -178,9 +189,14 @@ fn verify_native_cryptor() {
+         }
+     }
+     assert_eq!(seen, expected.len(), "Incomplete native SDK");
++    let library = if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
++        "lib/webrtc.lib"
++    } else {
++        "lib/libwebrtc.a"
++    };
+     assert_eq!(
+         manifest["library_sha256"].as_str(),
+-        expected["lib/webrtc.lib"].as_str()
++        expected[library].as_str()
+     );
+ }
+ 
+@@ -191,6 +207,13 @@ fn main() {
+     println!("cargo:rerun-if-env-changed=RC");
+     println!("cargo:rerun-if-env-changed=WindowsSdkDir");
+     if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
++        if env::var_os("CARGO_FEATURE_NATIVE_RTC").is_some() {
++            verify_native_cryptor();
++            // WebRTC asks the desktop for a screen through these on Wayland.
++            for library in ["gio-2.0", "gobject-2.0", "glib-2.0"] {
++                println!("cargo:rustc-link-lib={library}");
++            }
++        }
+         return;
+     }
+     assert_eq!(
+diff --git a/crates/relay-client/src/audio_wake.rs b/crates/relay-client/src/audio_wake.rs
+index b02a01de7b142c1830e5a3b42bed15bef0be577f..ba8de0495602474aa144f9994a119174024c970f 100644
+--- a/crates/relay-client/src/audio_wake.rs
++++ b/crates/relay-client/src/audio_wake.rs
+@@ -11,17 +11,21 @@ pub(crate) struct Wake {
+     condition: Condvar,
+     #[cfg(windows)]
+     event: Option<Event>,
++    #[cfg(target_os = "linux")]
++    event: Option<Event>,
+ }
+ impl Wake {
+     pub(crate) fn new() -> Self {
+         Self {
+             #[cfg(windows)]
+             event: Event::new(false).ok(),
++            #[cfg(target_os = "linux")]
++            event: Event::new().ok(),
+             ..Default::default()
+         }
+     }
+     pub(crate) fn notify(&self) {
+-        #[cfg(windows)]
++        #[cfg(any(windows, target_os = "linux"))]
+         if let Some(event) = &self.event {
+             event.signal();
+             return;
+@@ -50,6 +54,12 @@ impl Wake {
+                 }
+             }
+         }
++        #[cfg(target_os = "linux")]
++        if let Some(event) = &self.event {
++            if event.wait(&[], timeout) {
++                return;
++            }
++        }
+         self.wait_portable(timeout);
+     }
+ 
+@@ -68,6 +78,50 @@ impl Wake {
+     }
+ }
+ 
++/// A signal that waits for whoever comes to look, and that can be waited for
++/// together with sockets.
++#[cfg(target_os = "linux")]
++struct Event(std::os::fd::OwnedFd);
++#[cfg(target_os = "linux")]
++impl Event {
++    fn new() -> std::io::Result<Self> {
++        use std::os::fd::FromRawFd;
++        // SAFETY: a new file that nobody else has.
++        unsafe {
++            match libc::eventfd(0, libc::EFD_CLOEXEC | libc::EFD_NONBLOCK) {
++                -1 => Err(std::io::Error::last_os_error()),
++                file => Ok(Self(std::os::fd::OwnedFd::from_raw_fd(file))),
++            }
++        }
++    }
++    fn signal(&self) {
++        use std::os::fd::AsRawFd;
++        let one = 1u64;
++        // SAFETY: eight bytes, which is what this kind of file takes.
++        unsafe { libc::write(self.0.as_raw_fd(), (&raw const one).cast(), 8) };
++    }
++    /// Until a signal, a datagram on one of the sockets, or the end of the
++    /// time. False when it could not be waited for.
++    fn wait(&self, sockets: &[&UdpSocket], timeout: Duration) -> bool {
++        use std::os::fd::AsRawFd;
++        let readable = |fd| libc::pollfd { fd, events: libc::POLLIN, revents: 0 };
++        let mut files = vec![readable(self.0.as_raw_fd())];
++        files.extend(sockets.iter().map(|socket| readable(socket.as_raw_fd())));
++        let limit = libc::timespec {
++            tv_sec: timeout.as_secs() as _,
++            tv_nsec: timeout.subsec_nanos() as _,
++        };
++        // SAFETY: the list and the time are valid for the call.
++        let found = unsafe { libc::ppoll(files.as_mut_ptr(), files.len() as _, &limit, std::ptr::null()) };
++        if files[0].revents & libc::POLLIN != 0 {
++            let mut count = 0u64;
++            // SAFETY: eight bytes, which is what this kind of file gives.
++            unsafe { libc::read(self.0.as_raw_fd(), (&raw mut count).cast(), 8) };
++        }
++        found >= 0 || std::io::Error::last_os_error().kind() == std::io::ErrorKind::Interrupted
++    }
++}
++
+ #[cfg(windows)]
+ use windows::Win32::{
+     Foundation::{CloseHandle, HANDLE},
+@@ -112,6 +166,8 @@ pub(crate) struct WorkerWait<'a> {
+     additional: Option<(&'a UdpSocket, Option<Event>)>,
+     #[cfg(windows)]
+     timer: Option<Event>,
++    #[cfg(not(windows))]
++    sockets: Vec<&'a UdpSocket>,
+ }
+ impl<'a> WorkerWait<'a> {
+     pub(crate) fn new(wake: &'a Wake, socket: &'a UdpSocket) -> Self {
+@@ -162,8 +218,7 @@ impl<'a> WorkerWait<'a> {
+         }
+         #[cfg(not(windows))]
+         {
+-            let _ = (socket, additional);
+-            Self { wake }
++            Self { wake, sockets: std::iter::once(socket).chain(additional).collect() }
+         }
+     }
+     /// Reset before draining, so a newly arriving datagram remains observable.
+@@ -240,6 +295,12 @@ impl<'a> WorkerWait<'a> {
+                 return;
+             }
+         }
++        #[cfg(target_os = "linux")]
++        if let Some(event) = &self.wake.event {
++            if event.wait(&self.sockets, timeout) {
++                return;
++            }
++        }
+         timeout = timeout.min(Duration::from_millis(2));
+         self.wake.wait_portable(timeout);
+     }
+diff --git a/crates/relay-client/src/camera_watch.rs b/crates/relay-client/src/camera_watch.rs
+index 97f049ff32f362f63c45a06ac562fec16b829de5..07c39c71f53bfea6162acd54ad171c118edeebcc 100644
+--- a/crates/relay-client/src/camera_watch.rs
++++ b/crates/relay-client/src/camera_watch.rs
+@@ -35,6 +35,8 @@ impl CameraWatch {
+             pending: AtomicBool::new(false),
+             wake,
+         });
++        #[cfg(target_os = "linux")]
++        watch_devices(&flag)?;
+         #[cfg(windows)]
+         let registrations = platform::Registration::all(&flag)?;
+         Ok(Self {
+@@ -50,6 +52,58 @@ impl CameraWatch {
+     }
+ }
+ 
++/// Cameras are the files /dev/video*; the kernel tells when one comes or goes.
++/// The thread ends when nobody holds the watch any more.
++#[cfg(target_os = "linux")]
++fn watch_devices(flag: &Arc<Flag>) -> Result<(), String> {
++    use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
++    let failed = || format!("Couldn't watch for cameras: {}", std::io::Error::last_os_error());
++    // SAFETY: a new descriptor, owned from here on.
++    let queue = unsafe {
++        let raw = libc::inotify_init1(libc::IN_CLOEXEC | libc::IN_NONBLOCK);
++        if raw < 0 {
++            return Err(failed());
++        }
++        OwnedFd::from_raw_fd(raw)
++    };
++    // A new camera can be opened only once its rights are set (IN_ATTRIB).
++    // SAFETY: a valid descriptor and a string that ends with zero.
++    if unsafe {
++        libc::inotify_add_watch(
++            queue.as_raw_fd(),
++            c"/dev".as_ptr(),
++            libc::IN_CREATE | libc::IN_DELETE | libc::IN_ATTRIB,
++        )
++    } < 0
++    {
++        return Err(failed());
++    }
++    let flag = Arc::downgrade(flag);
++    std::thread::Builder::new()
++        .name("relay-cameras".into())
++        .spawn(move || {
++            let mut buffer = [0u8; 4096];
++            while flag.strong_count() > 0 {
++                let mut wait = libc::pollfd { fd: queue.as_raw_fd(), events: libc::POLLIN, revents: 0 };
++                // SAFETY: one valid entry.
++                if unsafe { libc::poll(&mut wait, 1, 5_000) } <= 0 {
++                    continue;
++                }
++                // SAFETY: the buffer is as long as said.
++                let length = unsafe {
++                    libc::read(queue.as_raw_fd(), buffer.as_mut_ptr().cast(), buffer.len())
++                };
++                if length > 0 && buffer[..length as usize].windows(5).any(|name| name == b"video") {
++                    if let Some(flag) = flag.upgrade() {
++                        flag.raise();
++                    }
++                }
++            }
++        })
++        .map(drop)
++        .map_err(|error| format!("Couldn't watch for cameras: {error}"))
++}
++
+ #[cfg(windows)]
+ mod platform {
+     use super::Flag;
+diff --git a/crates/relay-client/src/capture.rs b/crates/relay-client/src/capture.rs
+index 576a587a30b97b66d11b85129e52349341c7918f..f772ee6a0895f76fa79e88583a4aaf7437aaaf71 100644
+--- a/crates/relay-client/src/capture.rs
++++ b/crates/relay-client/src/capture.rs
+@@ -402,6 +402,12 @@ pub struct CaptureFrame {
+     pub height: u32,
+ }
+ 
++#[cfg(target_os = "linux")]
++pub fn enumerate_screen_sources() -> Result<Vec<CaptureSource>, String> {
++    crate::linux::screen::sources()
++}
++
++#[cfg(windows)]
+ pub fn enumerate_screen_sources() -> Result<Vec<CaptureSource>, String> {
+     let monitors = screenshots::Screen::all().map_err(|e| format!("Enumerate displays: {e}"))?;
+     let mut sources: Vec<_> = monitors
+@@ -422,18 +428,31 @@ pub fn enumerate_screen_sources() -> Result<Vec<CaptureSource>, String> {
+             }
+         })
+         .collect();
+-    #[cfg(windows)]
+     sources.extend(native_windows::enumerate()?);
+     Ok(sources)
+ }
+ 
++#[cfg(windows)]
++const CAMERAS: nokhwa::utils::ApiBackend = nokhwa::utils::ApiBackend::MediaFoundation;
++#[cfg(target_os = "linux")]
++const CAMERAS: nokhwa::utils::ApiBackend = nokhwa::utils::ApiBackend::Video4Linux;
++
++#[cfg(windows)]
++fn gives_pictures(_: &nokhwa::utils::CameraInfo) -> bool {
++    true
++}
++#[cfg(target_os = "linux")]
++fn gives_pictures(camera: &nokhwa::utils::CameraInfo) -> bool {
++    camera.index().as_index().is_ok_and(crate::linux::screen::gives_pictures)
++}
++
+ pub fn enumerate_cameras() -> Result<Vec<CaptureSource>, String> {
+-    #[cfg(windows)]
+     {
+-        nokhwa::query(nokhwa::utils::ApiBackend::MediaFoundation)
++        nokhwa::query(CAMERAS)
+             .map(|cameras| {
+                 cameras
+                     .into_iter()
++                    .filter(gives_pictures)
+                     .map(|camera| CaptureSource {
+                         id: format!("camera:{}", camera.index()),
+                         name: camera.human_name(),
+@@ -445,10 +464,6 @@ pub fn enumerate_cameras() -> Result<Vec<CaptureSource>, String> {
+             })
+             .map_err(|e| format!("Enumerate cameras: {e}"))
+     }
+-    #[cfg(not(windows))]
+-    {
+-        Ok(Vec::new())
+-    }
+ }
+ 
+ #[cfg(feature = "native-rtc")]
+@@ -729,6 +744,16 @@ impl CaptureSession {
+                 ))
+             });
+         }
++        #[cfg(target_os = "linux")]
++        {
++            let _ = direct;
++            Self::start(tx, "screen", generation, options, name, move |stop| {
++                let mut capture = crate::linux::screen::ScreenCapture::open(&source, stop)?;
++                let format = capture.describe().into();
++                Ok((move || capture.next(), format))
++            })
++        }
++        #[cfg(windows)]
+         match source.kind {
+             SourceKind::Monitor => {
+                 Self::start(tx, "screen", generation, options, name, move |_stop| {
+@@ -766,7 +791,7 @@ impl CaptureSession {
+                 #[cfg(not(windows))]
+                 {
+                     let _ = (tx, generation, source, options, name);
+-                    Err("Window capture requires this app's Windows build".into())
++                    Err("This window can no longer be shared".into())
+                 }
+             }
+             SourceKind::Camera => Err("Select a display or window to share".into()),
+@@ -803,18 +828,17 @@ impl CaptureSession {
+         if source.kind != SourceKind::Camera {
+             return Err("Select a camera device".into());
+         }
+-        #[cfg(windows)]
+         {
+             let name = source.name.clone();
+             Self::start(tx, "camera", generation, options, name, move |stop| {
+                 use nokhwa::{
+                     pixel_format::RgbFormat,
+                     utils::{
+-                        ApiBackend, FrameFormat, RequestedFormat, RequestedFormatType,
++                        FrameFormat, RequestedFormat, RequestedFormatType,
+                     },
+                 };
+                 let options = options.normalized();
+-                let cameras = nokhwa::query(ApiBackend::MediaFoundation)
++                let cameras = nokhwa::query(CAMERAS)
+                     .map_err(|e| format!("Enumerate cameras: {e}"))?;
+                 let info = cameras
+                     .into_iter()
+@@ -842,7 +866,7 @@ impl CaptureSession {
+                     if stop.load(Ordering::Acquire) {
+                         return Err("Camera request cancelled".into());
+                     }
+-                    match nokhwa::Camera::with_backend(info.index().clone(), request, ApiBackend::MediaFoundation) {
++                    match nokhwa::Camera::with_backend(info.index().clone(), request, CAMERAS) {
+                         Ok(camera) => {
+                             opened = Some(camera);
+                             break;
+@@ -945,11 +969,6 @@ impl CaptureSession {
+                 ))
+             })
+         }
+-        #[cfg(not(windows))]
+-        {
+-            let _ = (tx, generation, source, options);
+-            Err("Camera capture requires this app's Windows build".into())
+-        }
+     }
+ 
+     #[cfg_attr(not(any(test, feature = "native-rtc")), allow(dead_code))]
+@@ -1044,7 +1063,7 @@ impl CaptureSession {
+                                         #[cfg(all(windows, feature = "native-rtc"))]
+                                         if kind == "screen" && matches!(tx, FrameSink::Raw(_)) {
+                                             let path = if gpu { "Windows.Graphics.Capture · D3D11 shared" }
+-                                                else { "Windows.Graphics.Capture · CPU staging" };
++                                                else { "Desktop capture" };
+                                             if stats.device_format != path { stats.device_format = path.into(); }
+                                         }
+                                         stats.actual_width = width;
+@@ -1154,7 +1173,6 @@ impl Drop for CaptureSession {
+     }
+ }
+ 
+-#[cfg(windows)]
+ #[cfg_attr(not(any(test, feature = "native-rtc")), allow(dead_code))]
+ fn choose_camera_format(
+     formats: &[nokhwa::utils::CameraFormat],
+@@ -1194,7 +1212,6 @@ fn choose_camera_format(
+ 
+ /// Every usable mode, best first: closest frame rate, then closest size, MJPEG
+ /// before uncompressed formats. `choose_camera_format` is the first of these.
+-#[cfg(windows)]
+ #[cfg_attr(not(any(test, feature = "native-rtc")), allow(dead_code))]
+ fn camera_format_plan(
+     formats: &[nokhwa::utils::CameraFormat],
+@@ -1254,6 +1271,9 @@ pub(crate) fn camera_problem(raw: &str) -> CameraProblem {
+ /// What the person can do about a camera that will not open.
+ pub(crate) fn camera_error_message(raw: &str) -> String {
+     match camera_problem(raw) {
++        #[cfg(target_os = "linux")]
++        CameraProblem::Blocked => "Relay may not use the camera. Add your user to the group \"video\", sign out and in again, then try again.".into(),
++        #[cfg(not(target_os = "linux"))]
+         CameraProblem::Blocked => "Windows is blocking camera access. Open Windows Settings › Privacy & security › Camera, turn on \"Let desktop apps access your camera\", then try again.".into(),
+         CameraProblem::InUse => "Another app is using this camera. Close it there (for example Teams, Zoom, OBS or a browser tab), then try again.".into(),
+         CameraProblem::Gone => "The camera was unplugged or turned off. Plug it back in or choose another camera.".into(),
+diff --git a/crates/relay-client/src/central_account.rs b/crates/relay-client/src/central_account.rs
+index b81d1bbdb6e36c785809d2fbf56f5643d0c277c2..e0747f5b83f4a137b638530000f1e262e0464f56 100644
+--- a/crates/relay-client/src/central_account.rs
++++ b/crates/relay-client/src/central_account.rs
+@@ -561,7 +561,7 @@ pub const SESSION_ENDED: &str = "Your Relay account session ended. Sign in again
+ const SAVE_WARNING: &str =
+     "Relay could not remember your account on this PC. You can stay signed in for this session.";
+ const RETRY_WARNING: &str = "Reconnecting to your Relay account. Your saved sign-in is kept; you do not need to enter your password again.";
+-const CLOCK_WARNING: &str = "The clock on this PC does not match your Relay account service. Set the time in Windows, and Relay signs you in by itself. Your saved sign-in is kept.";
++const CLOCK_WARNING: &str = "The clock on this PC does not match your Relay account service. Set the time on this PC, and Relay signs you in by itself. Your saved sign-in is kept.";
+ trait SessionStore: Send + Sync {
+     fn load(&self) -> Result<Option<SavedSession>>;
+     fn save(&self, saved: &SavedSession) -> Result<()>;
+@@ -574,7 +574,7 @@ impl SessionStore for VaultStore {
+             return Ok(None);
+         };
+         crate::credential_vault::load_central_session(provider.issuer.as_str(), &provider.client_id)
+-            .map_err(|_| "Windows could not read your saved Relay account. Try again.")
++            .map_err(|_| "Your desktop's password store could not read your saved Relay account. Try again.")
+     }
+     fn save(&self, saved: &SavedSession) -> Result<()> {
+         crate::credential_vault::save_central_session(saved).map_err(|_| SAVE_WARNING)
+@@ -587,7 +587,7 @@ impl SessionStore for VaultStore {
+             provider.issuer.as_str(),
+             &provider.client_id,
+         )
+-        .map_err(|_| "Windows could not remove your saved Relay account. Try signing out again.")
++        .map_err(|_| "Your desktop's password store could not remove your saved Relay account. Try signing out again.")
+     }
+ }
+ struct PersistenceState {
+diff --git a/crates/relay-client/src/client_log.rs b/crates/relay-client/src/client_log.rs
+index db4e663e78d15f07b4f95792686a5fd7289c7b63..74bd4d5d9b52ed52016e32db8402a8f5a8bff6d3 100644
+--- a/crates/relay-client/src/client_log.rs
++++ b/crates/relay-client/src/client_log.rs
+@@ -120,7 +120,7 @@ pub(crate) fn folder_for(args: &[String]) -> Option<PathBuf> {
+ pub(crate) fn open(folder: &Path) {
+     if LOG.set(Mutex::new(Log::open(folder))).is_ok() {
+         watch_panics();
+-        #[cfg(windows)]
++        #[cfg(any(windows, target_os = "linux"))]
+         crash::watch(folder);
+     }
+ }
+@@ -459,6 +459,9 @@ pub(crate) fn page_error(kind: &str, message: &str, source: &str) {
+ // ---------------------------------------------------------------------------
+ // Crashes outside Rust
+ 
++#[cfg(target_os = "linux")]
++#[path = "linux/crash.rs"]
++mod crash;
+ #[cfg(windows)]
+ mod crash {
+     //! A fault in native code (a driver, WebRTC, WebView2's loader) ends the
+diff --git a/crates/relay-client/src/connection_errors.rs b/crates/relay-client/src/connection_errors.rs
+index f23ecb7d4bbc0a67f71f7a8ad5d8b00a0c88f203..6d25f32451dfcdd1afb5e3f53edb074034a3611b 100644
+--- a/crates/relay-client/src/connection_errors.rs
++++ b/crates/relay-client/src/connection_errors.rs
+@@ -2,7 +2,7 @@
+ use std::error::Error;
+ 
+ pub(crate) const WINDOWS_CONNECTION_BLOCKED: &str =
+-    "Windows blocked the connection. Check your VPN or security app, then try again.";
++    "This PC blocked the connection. Check your VPN or security app, then try again.";
+ 
+ /// Only the typed Windows socket error establishes this hint. PermissionDenied
+ /// alone also describes files; HTTP 403, certificate errors and strings do not.
+diff --git a/crates/relay-client/src/credential_vault.rs b/crates/relay-client/src/credential_vault.rs
+index ff78734f29df59e1d9292d4d9f1228bf34202d84..c26e939420f708aa17a132e2ca2a0f204f77cb5a 100644
+--- a/crates/relay-client/src/credential_vault.rs
++++ b/crates/relay-client/src/credential_vault.rs
+@@ -484,7 +484,7 @@ pub fn save_replica_token(key: &ReplicaKey<'_>, token: &str, expires: u64) -> Re
+             key.user_id,
+             bytes,
+         )
+-        .map_err(|_| "Windows could not save the access for this copy.".to_string())
++        .map_err(|_| "Your desktop's password store could not save the access for this copy.".to_string())
+     }
+     #[cfg(not(any(windows, feature = "web-ui-loopback")))]
+     {
+@@ -496,7 +496,7 @@ pub fn load_replica_token(key: &ReplicaKey<'_>) -> Result<Option<ReplicaToken>,
+     #[cfg(any(windows, feature = "web-ui-loopback"))]
+     {
+         native::load(&replica_target(key, profile().as_deref())?)
+-            .map_err(|_| "Windows could not read the access for this copy.".to_string())?
++            .map_err(|_| "Your desktop's password store could not read the access for this copy.".to_string())?
+             .map(|bytes| decode_replica(key, &bytes))
+             .transpose()
+     }
+@@ -510,7 +510,7 @@ pub fn forget_replica_token(key: &ReplicaKey<'_>) -> Result<(), String> {
+     #[cfg(any(windows, feature = "web-ui-loopback"))]
+     {
+         native::forget(&replica_target(key, profile().as_deref())?)
+-            .map_err(|_| "Windows could not remove the access for this copy.".to_string())
++            .map_err(|_| "Your desktop's password store could not remove the access for this copy.".to_string())
+     }
+     #[cfg(not(any(windows, feature = "web-ui-loopback")))]
+     {
+@@ -596,7 +596,7 @@ pub(crate) fn load_central_session(
+ }
+ pub(crate) fn save_central_session(saved: &CentralSession) -> Result<(), String> {
+     let mut raw = zeroize::Zeroizing::new(
+-        serde_json::to_vec(saved).map_err(|_| "Windows could not save your Relay account.")?,
++        serde_json::to_vec(saved).map_err(|_| "Your desktop's password store could not save your Relay account.")?,
+     );
+     // Apply exactly the same bounds before writing as when reading the vault.
+     decode_central(&saved.issuer, &saved.client_id, &raw)?;
+@@ -615,7 +615,7 @@ pub(crate) fn save_central_session(saved: &CentralSession) -> Result<(), String>
+     #[cfg(not(any(windows, feature = "web-ui-loopback")))]
+     {
+         let _wipe = zeroize::Zeroizing::new(raw);
+-        Err("Remembering Relay accounts requires the Windows credential vault.".into())
++        Err("Remembering Relay accounts requires your desktop's password store (GNOME Keyring or KWallet).".into())
+     }
+ }
+ pub(crate) fn forget_central_session(issuer: &str, client_id: &str) -> Result<(), String> {
+@@ -685,7 +685,7 @@ mod native {
+             #[cfg(test)]
+             if test_vault::in_memory(target) {
+                 return test_vault::write(target, &bytes)
+-                    .map_err(|()| "Windows could not save the remembered login.".to_string());
++                    .map_err(|()| "Your desktop's password store could not save the remembered login.".to_string());
+             }
+             let mut target = wide(target);
+             let mut username: Vec<_> = user.encode_utf16().chain(Some(0)).collect();
+@@ -699,7 +699,7 @@ mod native {
+                 ..Default::default()
+             };
+             unsafe { CredWriteW(&credential, 0) }
+-                .map_err(|_| "Windows could not save the remembered login.".to_string())
++                .map_err(|_| "Your desktop's password store could not save the remembered login.".to_string())
+         });
+         bytes.fill(0);
+         result
+@@ -729,7 +729,7 @@ mod native {
+                 if error.code().0 as u32 == 0x80070490 {
+                     return Ok(None);
+                 }
+-                return Err("Windows could not read the remembered login.".into());
++                return Err("Your desktop's password store could not read the remembered login.".into());
+             }
+             let bytes = unsafe {
+                 let value = &*credential;
+@@ -759,7 +759,7 @@ mod native {
+             match unsafe { CredDeleteW(PCWSTR(target.as_ptr()), CRED_TYPE_GENERIC, 0) } {
+                 Ok(()) => Ok(()),
+                 Err(error) if error.code().0 as u32 == 0x80070490 => Ok(()),
+-                Err(_) => Err("Windows could not remove the remembered login.".into()),
++                Err(_) => Err("Your desktop's password store could not remove the remembered login.".into()),
+             }
+         })
+     }
+diff --git a/crates/relay-client/src/data_location.rs b/crates/relay-client/src/data_location.rs
+index 02312b9e0b9905f545e1ec9708e4e403af708ae7..72b3e3b8901b851264256b1c9837406f41f14d84 100644
+--- a/crates/relay-client/src/data_location.rs
++++ b/crates/relay-client/src/data_location.rs
+@@ -51,7 +51,7 @@ pub enum Place {
+ impl Place {
+     pub fn describe(&self) -> String {
+         match self {
+-            Self::Default => "Windows default folders (AppData)".into(),
++            Self::Default => "The default folders".into(),
+             Self::Folder { root, .. } => root.display().to_string(),
+         }
+     }
+@@ -571,15 +571,23 @@ impl Probe for SystemProbe {
+ 
+ #[cfg(not(windows))]
+ impl Probe for SystemProbe {
+-    fn drive(&self, _path: &Path) -> DriveInfo {
+-        DriveInfo {
+-            kind: DriveKind::Fixed,
+-            file_system: "NTFS".into(),
+-            free_bytes: u64::MAX,
+-        }
++    fn drive(&self, path: &Path) -> DriveInfo {
++        crate::linux::system::drive(path)
+     }
+ }
+ 
++/// Whether files there can be kept from other people on this PC.
++fn keeps_private(file_system: &str) -> bool {
++    #[cfg(windows)]
++    return file_system == "NTFS" || file_system == "REFS";
++    #[cfg(not(windows))]
++    return !["", "VFAT", "MSDOS", "EXFAT", "NTFS", "NTFS3", "FUSEBLK"].contains(&file_system);
++}
++#[cfg(windows)]
++const NEEDS: &str = "Relay needs a drive that can keep your data private to your account, such as ext4 or Btrfs.";
++#[cfg(not(windows))]
++const NEEDS: &str = "Relay needs a Linux file system, such as ext4 or btrfs, so it can keep your data private to your account.";
++
+ /// `D:\` for `D:\x\y`, `\\server\share\` for UNC paths.
+ pub fn drive_root(path: &Path) -> Option<PathBuf> {
+     match path.components().next()? {
+@@ -588,6 +596,8 @@ pub fn drive_root(path: &Path) -> Option<PathBuf> {
+             root.push("\\");
+             Some(root)
+         }
++        #[cfg(target_os = "linux")]
++        Component::RootDir => Some(crate::linux::system::mount_of(path)),
+         _ => None,
+     }
+ }
+@@ -689,11 +699,12 @@ pub fn validate_folder(
+         return Err("Network folders need \"Allow a removable or network drive\".".into());
+     }
+     let file_system = drive.file_system.to_ascii_uppercase();
+-    if file_system != "NTFS" && file_system != "REFS" {
++    if !keeps_private(&file_system) {
+         return Err(format!(
+-            "Drive {} uses {}. Relay needs NTFS so it can keep your data private to your Windows account.",
++            "Drive {} uses {}. {}",
+             drive_label(root),
+-            if drive.file_system.is_empty() { "an unknown file system" } else { &drive.file_system }
++            if drive.file_system.is_empty() { "an unknown file system" } else { &drive.file_system },
++            NEEDS
+         ));
+     }
+     for protected in protected_paths(defaults, boot) {
+@@ -765,7 +776,7 @@ pub fn validate_default(
+ ) -> Result<(), String> {
+     let replacing = boot.previous == Some(Place::Default);
+     if !replacing && !Layout::Default(defaults).is_empty()? {
+-        return Err("The Windows default folders already contain Relay data. Relay never merges two copies.".into());
++        return Err("The default folders already contain Relay data. Relay never merges two copies.".into());
+     }
+     let drive = probe.drive(&defaults.local);
+     let margin = (needed_bytes / 10).max(256 * 1024 * 1024);
+@@ -929,7 +940,7 @@ fn make_private(root: &Path) -> Result<(), String> {
+         },
+     };
+     const FAILED: &str =
+-        "Relay could not make the new data folder private to your Windows account.";
++        "Relay could not make the new data folder private to your account.";
+     unsafe {
+         let mut token = HANDLE::default();
+         OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token).map_err(|_| FAILED)?;
+@@ -991,8 +1002,10 @@ fn make_private(root: &Path) -> Result<(), String> {
+     }
+ }
+ #[cfg(not(windows))]
+-fn make_private(_: &Path) -> Result<(), String> {
+-    Ok(())
++fn make_private(root: &Path) -> Result<(), String> {
++    use std::os::unix::fs::PermissionsExt;
++    fs::set_permissions(root, fs::Permissions::from_mode(0o700))
++        .map_err(|_| "Relay could not make the new data folder private to your account.".into())
+ }
+ 
+ // ---------------------------------------------------------------------------
+@@ -1380,8 +1393,10 @@ fn ask_retry(message: &str) -> bool {
+         use windows::Win32::UI::WindowsAndMessaging::{IDRETRY, MB_ICONWARNING, MB_RETRYCANCEL};
+         message_box(message, MB_RETRYCANCEL | MB_ICONWARNING) == IDRETRY
+     }
+-    #[cfg(not(windows))]
+-    false
++    #[cfg(target_os = "linux")]
++    {
++        crate::linux::shell::dialog("warning", message, &["Try again", "Cancel"], 0, 1) == Some(0)
++    }
+ }
+ 
+ fn notify(message: &str) {
+@@ -1391,6 +1406,8 @@ fn notify(message: &str) {
+         use windows::Win32::UI::WindowsAndMessaging::{MB_ICONWARNING, MB_OK};
+         message_box(message, MB_OK | MB_ICONWARNING);
+     }
++    #[cfg(target_os = "linux")]
++    crate::linux::shell::dialog("warning", message, &["OK"], 0, 0);
+ }
+ 
+ // ---------------------------------------------------------------------------
+diff --git a/crates/relay-client/src/device_watch.rs b/crates/relay-client/src/device_watch.rs
+index db4a595eebecd97e028037780966f57b70d29f3e..671e277ddc2e9179f36faee8799bc3a26cd556b5 100644
+--- a/crates/relay-client/src/device_watch.rs
++++ b/crates/relay-client/src/device_watch.rs
+@@ -30,6 +30,8 @@ pub(crate) struct DeviceWatch {
+     flags: Arc<Flags>,
+     #[cfg(windows)]
+     _registration: platform::Registration,
++    #[cfg(target_os = "linux")]
++    _registration: crate::linux::sound::Watch,
+ }
+ 
+ impl DeviceWatch {
+@@ -38,9 +40,21 @@ impl DeviceWatch {
+         let flags = Arc::new(Flags { pending: AtomicU8::new(0), wake });
+         #[cfg(windows)]
+         let registration = platform::Registration::new(flags.clone())?;
++        #[cfg(target_os = "linux")]
++        let registration = {
++            use crate::linux::sound::{Changed, Watch};
++            let flags = flags.clone();
++            Watch::start(move |changed| {
++                flags.raise(match changed {
++                    Changed::Devices => DEVICES,
++                    // Which default it was is seen when the names are read.
++                    Changed::Server => DEFAULT_INPUT | DEFAULT_OUTPUT,
++                })
++            })?
++        };
+         Ok(Self {
+             flags,
+-            #[cfg(windows)]
++            #[cfg(any(windows, target_os = "linux"))]
+             _registration: registration,
+         })
+     }
+diff --git a/crates/relay-client/src/e2ee.rs b/crates/relay-client/src/e2ee.rs
+index 693d5311d58a57a8b6532ce5c5afd3973cf463da..784f3ff2ce4f63fcbef0be6814558a97a44d174d 100644
+--- a/crates/relay-client/src/e2ee.rs
++++ b/crates/relay-client/src/e2ee.rs
+@@ -537,6 +537,10 @@ impl CryptoSession {
+         }
+         let lock = lock_options.open(path.with_extension("lock"))
+             .map_err(|_| "Another Relay process is using this account's encryption keys. Close it before signing in here.")?;
++        // Windows opens the file for one owner; here the owner is the lock.
++        #[cfg(target_os = "linux")]
++        lock.try_lock()
++            .map_err(|_| "Another Relay process is using this account's encryption keys. Close it before signing in here.")?;
+         if reset && path.exists() {
+             let length = std::fs::metadata(&path)
+                 .map_err(|_| "Cannot preserve the previous protected device state.")?
+@@ -2147,13 +2151,11 @@ mod protected {
+     fn marker(binding: &str) -> String {
+         format!("Relay/crypto-revision/{binding}")
+     }
+-    pub fn protect(bytes: &[u8], _: &str) -> Result<Vec<u8>, String> {
+-        dev_vault::available()?;
+-        Ok(bytes.to_vec())
++    pub fn protect(bytes: &[u8], binding: &str) -> Result<Vec<u8>, String> {
++        dev_vault::protect(bytes, binding)
+     }
+-    pub fn unprotect(bytes: &[u8], _: &str) -> Result<Zeroizing<Vec<u8>>, String> {
+-        dev_vault::available()?;
+-        Ok(Zeroizing::new(bytes.to_vec()))
++    pub fn unprotect(bytes: &[u8], binding: &str) -> Result<Zeroizing<Vec<u8>>, String> {
++        dev_vault::unprotect(bytes, binding)
+     }
+     fn read(binding: &str) -> Result<Option<(u64, String)>, String> {
+         Ok(dev_vault::load(&marker(binding))?.and_then(|bytes| serde_json::from_slice(&bytes).ok()))
+@@ -2285,7 +2287,7 @@ pub(crate) mod protected {
+         let reservation = BindingReservation { name: name.clone() };
+         let wide = wide(&name);
+         let handle = unsafe { CreateMutexW(None, false, PCWSTR(wide.as_ptr())) }
+-            .map_err(|_| "Windows could not reserve this encryption device.".to_string())?;
++            .map_err(|_| "Your desktop's password store could not reserve this encryption device.".to_string())?;
+         let mut guard = VaultHandle {
+             handle,
+             owned: false,
+@@ -2293,7 +2295,7 @@ pub(crate) mod protected {
+         match unsafe{WaitForSingleObject(handle,0)} {
+             WAIT_OBJECT_0|WAIT_ABANDONED=>guard.owned=true,
+             WAIT_TIMEOUT=>return Err("Another Relay process is using this account's encryption keys. Close it before continuing.".into()),
+-            _=>return Err("Windows could not reserve this encryption device.".into()),
++            _=>return Err("Your desktop's password store could not reserve this encryption device.".into()),
+         }
+         // Abandoned actor ownership alone never trusts an old state: open still
+         // performs DPAPI identity/revision checks before this lease is installed.
+@@ -2307,7 +2309,7 @@ pub(crate) mod protected {
+         unsafe {
+             let mut token = HANDLE::default();
+             OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token)
+-                .map_err(|_| "Windows could not identify this credential account.")?;
++                .map_err(|_| "Your desktop's password store could not identify this credential account.")?;
+             let token = VaultHandle {
+                 handle: token,
+                 owned: false,
+@@ -2315,7 +2317,7 @@ pub(crate) mod protected {
+             let mut needed = 0;
+             let _ = GetTokenInformation(token.handle, TokenUser, None, 0, &mut needed);
+             if needed == 0 || needed > 64 * 1024 {
+-                return Err("Windows returned invalid credential account information.".into());
++                return Err("Your desktop's password store returned invalid credential account information.".into());
+             }
+             let mut buffer = vec![0usize; (needed as usize).div_ceil(std::mem::size_of::<usize>())];
+             GetTokenInformation(
+@@ -2325,11 +2327,11 @@ pub(crate) mod protected {
+                 needed,
+                 &mut needed,
+             )
+-            .map_err(|_| "Windows could not identify this credential account.")?;
++            .map_err(|_| "Your desktop's password store could not identify this credential account.")?;
+             let user = &*buffer.as_ptr().cast::<TOKEN_USER>();
+             let length = GetLengthSid(user.User.Sid) as usize;
+             if length == 0 || length > 68 {
+-                return Err("Windows returned an invalid credential account identifier.".into());
++                return Err("Your desktop's password store returned an invalid credential account identifier.".into());
+             }
+             let sid = std::slice::from_raw_parts(user.User.Sid.0.cast::<u8>(), length);
+             // The account SID separates users; Global coordinates the same user
+@@ -2423,7 +2425,7 @@ pub(crate) mod protected {
+             .as_ref()
+             .map_err(Clone::clone)?;
+         let handle = unsafe { CreateMutexW(None, false, PCWSTR(name.as_ptr())) }.map_err(|_| {
+-            "Windows could not coordinate protected credential storage.".to_string()
++            "Your desktop's password store could not coordinate protected credential storage.".to_string()
+         })?;
+         let mut guard = VaultHandle {
+             handle,
+@@ -2443,7 +2445,7 @@ pub(crate) mod protected {
+                 );
+             }
+             WAIT_TIMEOUT => return Err("Credential storage is busy. Try again shortly.".into()),
+-            _ => return Err("Windows could not coordinate protected credential storage.".into()),
++            _ => return Err("Your desktop's password store could not coordinate protected credential storage.".into()),
+         }
+         operation()
+     }
+@@ -2510,7 +2512,7 @@ pub(crate) mod protected {
+             if error.code().0 as u32 == 0x80070490 {
+                 return Ok(None);
+             }
+-            return Err("Windows could not check this device's encryption checkpoint.".into());
++            return Err("Your desktop's password store could not check this device's encryption checkpoint.".into());
+         }
+         let result = unsafe {
+             let data = &*credential;
+@@ -2546,7 +2548,7 @@ pub(crate) mod protected {
+             bytes[8..16].copy_from_slice(&revision.to_le_bytes());
+             bytes[16..].copy_from_slice(&device_hash);
+             write_marker(binding, &mut bytes).map_err(|()| {
+-                "Windows could not save the device checkpoint marker; encryption is paused."
++                "Your desktop's password store could not save the device checkpoint marker; encryption is paused."
+                     .to_string()
+             })?;
+             if marker_unlocked(binding)?
+@@ -2556,7 +2558,7 @@ pub(crate) mod protected {
+                 })
+             {
+                 return Err(
+-                    "Windows did not confirm the device checkpoint marker; encryption is paused."
++                    "Your desktop's password store did not confirm the device checkpoint marker; encryption is paused."
+                         .into(),
+                 );
+             }
+@@ -2584,7 +2586,7 @@ pub(crate) mod protected {
+     pub(super) fn legacy_head_for_test(binding: &str, revision: u64) -> Result<(), String> {
+         with_credential_lock(|| {
+             write_marker(binding, &mut revision.to_le_bytes())
+-                .map_err(|()| "Windows could not write the synthetic legacy marker.".into())
++                .map_err(|()| "Your desktop's password store could not write the synthetic legacy marker.".into())
+         })
+     }
+     fn transform(bytes: &[u8], binding: &str, decrypt: bool) -> Result<Zeroizing<Vec<u8>>, String> {
+@@ -2626,15 +2628,15 @@ pub(crate) mod protected {
+         };
+         result.map_err(|_| {
+             if decrypt {
+-                "Windows cannot unlock this device's encryption state. Its keys were not reset."
++                "Your desktop's password store cannot unlock this device's encryption state. Its keys were not reset."
+                     .to_string()
+             } else {
+-                "Windows cannot protect this device's encryption state; encryption is paused."
++                "Your desktop's password store cannot protect this device's encryption state; encryption is paused."
+                     .to_string()
+             }
+         })?;
+         if output.pbData.is_null() {
+-            return Err("Windows returned an invalid protected checkpoint.".into());
++            return Err("Your desktop's password store returned an invalid protected checkpoint.".into());
+         }
+         let result = unsafe {
+             let slice = std::slice::from_raw_parts_mut(output.pbData, output.cbData as usize);
+diff --git a/crates/relay-client/src/embedded_network.rs b/crates/relay-client/src/embedded_network.rs
+index 8e7be6cabed972affc577d598a6e0434893fe924..305cb30608014bdd3332cbbcf97aec0ae072291f 100644
+--- a/crates/relay-client/src/embedded_network.rs
++++ b/crates/relay-client/src/embedded_network.rs
+@@ -128,14 +128,14 @@ fn api<T: for<'de> Deserialize<'de>>(
+         .map_err(|_| "The private connection returned an invalid result.".into())
+ }
+ 
+-#[cfg(windows)]
+ fn launch() -> Result<Helper, String> {
++    #[cfg(windows)]
+     use std::os::windows::process::CommandExt;
+     let exe = std::env::current_exe().map_err(|_| "Cannot locate Relay.")?;
+     let binary = exe
+         .parent()
+         .ok_or("Cannot locate Relay.")?
+-        .join("relay-network.exe");
++        .join(if cfg!(windows) { "relay-network.exe" } else { "relay-network" });
+     #[cfg(test)]
+     let binary = std::env::var_os("RELAY_NETWORK_HELPER")
+         .map(PathBuf::from)
+@@ -161,15 +161,17 @@ fn launch() -> Result<Helper, String> {
+         .collect::<String>();
+     let group =
+         crate::handover_runtime::ProcessGroup::new().map_err(|_| "Cannot own the media helper")?;
+-    let mut child = Command::new(binary)
++    let mut command = Command::new(binary);
++    command
+         .arg("--state-dir")
+         .arg(state)
+         .env("RELAY_NETWORK_CONTROL_TOKEN", &token)
+         .stdin(Stdio::null())
+         .stdout(Stdio::piped())
+-        .stderr(Stdio::null())
+-        .creation_flags(0x08000000)
+-        .spawn()
++        .stderr(Stdio::null());
++    #[cfg(windows)]
++    command.creation_flags(0x08000000);
++    let mut child = crate::handover_runtime::spawn(command)
+         .map_err(|_| "Cannot start the private connection.")?;
+     if group.add(&child).is_err() {
+         let _ = child.kill();
+@@ -218,10 +220,6 @@ fn launch() -> Result<Helper, String> {
+         }
+     }
+ }
+-#[cfg(not(windows))]
+-fn launch() -> Result<Helper, String> {
+-    Err("Built-in private networking currently requires the Windows package.".into())
+-}
+ 
+ fn with_helper<T>(
+     create: bool,
+diff --git a/crates/relay-client/src/fluxer_bridge/guild_admin.rs b/crates/relay-client/src/fluxer_bridge/guild_admin.rs
+index ee1c310f7f6fa447c136d1d563d88007aea0d0cd..1279f3a09b6608c374daf6e57fdd7e0fa78e710d 100644
+--- a/crates/relay-client/src/fluxer_bridge/guild_admin.rs
++++ b/crates/relay-client/src/fluxer_bridge/guild_admin.rs
+@@ -922,8 +922,7 @@ fn invoke(core: &mut Core, id: u64, method: &str, params: &Value) -> bool {
+                     .map(|entry| entry.link.clone())
+             });
+             match link {
+-                Some(link) => arboard::Clipboard::new()
+-                    .and_then(|mut clipboard| clipboard.set_text(link))
++                Some(link) => copy(link)
+                     .map(|_| json!({"copied": true}))
+                     .map_err(|_| ("CLIPBOARD", "Relay could not use the clipboard.")),
+                 None => Err(("UNKNOWN_INVITE", "This invitation is no longer here.")),
+@@ -951,8 +950,7 @@ fn invoke(core: &mut Core, id: u64, method: &str, params: &Value) -> bool {
+                     .map(|a| a.to_string())
+             });
+             match address {
+-                Some(address) => arboard::Clipboard::new()
+-                    .and_then(|mut clipboard| clipboard.set_text(address))
++                Some(address) => copy(address)
+                     .map(|_| json!({"copied": true}))
+                     .map_err(|_| ("CLIPBOARD", "Relay could not use the clipboard.")),
+                 None => Err((
+@@ -1031,6 +1029,18 @@ mod invitation_text_tests {
+     }
+ }
+ 
++fn copy(text: String) -> Result<(), ()> {
++    // What is copied belongs to a window on Linux, and goes with it.
++    #[cfg(target_os = "linux")]
++    {
++        crate::linux::shell::tell(&json!({"op": "copy", "text": text})).then_some(()).ok_or(())
++    }
++    #[cfg(not(target_os = "linux"))]
++    arboard::Clipboard::new()
++        .and_then(|mut clipboard| clipboard.set_text(text))
++        .map_err(drop)
++}
++
+ #[cfg(test)]
+ mod reply_mention_tests {
+     use super::*;
+diff --git a/crates/relay-client/src/fluxer_bridge/mod.rs b/crates/relay-client/src/fluxer_bridge/mod.rs
+index 44e849b85eb2ec06a77a4fc037898ba2a7a0b54b..ad4b47f9a6ea2172a6feb1c8565eb493b639ed57 100644
+--- a/crates/relay-client/src/fluxer_bridge/mod.rs
++++ b/crates/relay-client/src/fluxer_bridge/mod.rs
+@@ -16,7 +16,7 @@ mod media;
+ mod messaging;
+ mod people;
+ mod relay_only;
+-#[cfg(all(windows, feature = "native-rtc"))]
++#[cfg(all(any(windows, target_os = "linux"), feature = "native-rtc"))]
+ mod video_frames;
+ mod voice;
+ 
+@@ -1563,18 +1563,18 @@ fn open_in_browser(url: &str) -> Result<(), String> {
+                     unsafe { CoUninitialize() };
+                 }
+                 if result.0 as isize <= 32 {
+-                    log_line!("bridge", "Windows could not open your browser.");
++                    log_line!("bridge", "Relay could not open your browser.");
+                 }
+             })
+             .map(|_| ())
+-            .map_err(|_| "Windows could not open your browser.".into())
++            .map_err(|_| "Relay could not open your browser.".into())
+     }
+     #[cfg(not(windows))]
+     {
+         // Development runs only: no browser is started here. A test reads the
+         // address from this file, since the log leaves addresses out.
+-        log_line!("bridge", "open in a browser: {url}");
+-        if let Some(file) = std::env::var_os("RELAY_DEV_BROWSER") {
++        if let Some(file) = std::env::var_os("RELAY_DEV_BROWSER").filter(|_| cfg!(any(debug_assertions, feature = "qa-loopback-identity"))) {
++            log_line!("bridge", "open in a browser: {url}");
+             use std::io::Write;
+             std::fs::OpenOptions::new()
+                 .create(true)
+@@ -1582,8 +1582,9 @@ fn open_in_browser(url: &str) -> Result<(), String> {
+                 .open(file)
+                 .and_then(|mut file| writeln!(file, "{url}"))
+                 .map_err(|error| error.to_string())?;
++            return Ok(());
+         }
+-        Ok(())
++        crate::linux::open(url.as_ref()).map_err(|_| "Relay could not open your browser.".into())
+     }
+ }
+ 
+diff --git a/crates/relay-client/src/fluxer_bridge/people.rs b/crates/relay-client/src/fluxer_bridge/people.rs
+index 56896c0d7591cc639660965b206a18f572507bd0..e532bc4452fd22cb15a25c27612525f24110a17f 100644
+--- a/crates/relay-client/src/fluxer_bridge/people.rs
++++ b/crates/relay-client/src/fluxer_bridge/people.rs
+@@ -1267,7 +1267,7 @@ fn notify(core: &mut Core, params: &Value) -> Result<String, (&'static str, &'st
+             guard: None,
+             background_only: false,
+         })
+-        .map_err(|_| ("failed", "Windows could not show this notification."))?;
++        .map_err(|_| ("failed", "Your desktop could not show this notification."))?;
+     Ok(id.to_string())
+ }
+ 
+diff --git a/crates/relay-client/src/fluxer_bridge/relay_only_account.rs b/crates/relay-client/src/fluxer_bridge/relay_only_account.rs
+index 6280159fbd516c5860b6faf4af2debd4ec9c87cc..56a7422e3db4ba93d6e1c8269336060192fa12da 100644
+--- a/crates/relay-client/src/fluxer_bridge/relay_only_account.rs
++++ b/crates/relay-client/src/fluxer_bridge/relay_only_account.rs
+@@ -143,7 +143,7 @@ fn account_section(state: &RelayAccount, friends: super::friends::Status) -> Opt
+     section.fields.push(crate::relay_web::panel::Field::check(
+         "stay_signed_in",
+         "Stay signed in on this PC",
+-        "Remember your Relay account and connected servers in Windows' protected credential storage. Sign out to remove saved logins.",
++        "Remember your Relay account and connected servers in your desktop's password store. Sign out to remove saved logins.",
+         stay_signed_in(),
+     ));
+     // Friends has a login of its own, which outlives the account's.
+@@ -260,7 +260,7 @@ fn community_sections(bootstrap: &Bootstrap, state: &Community) -> Vec<Section>
+     }
+     if !crate::passkeys::available() {
+         passkeys.blocks.push(Block::Note {
+-            text: "Windows Hello isn't available on this PC.".into(),
++            text: "Passkeys are not available in Relay on Linux yet.".into(),
+         });
+     } else {
+         if let Some((_, PasskeyJob::Register(_) | PasskeyJob::Confirm(_))) = &state.passkey_busy {
+@@ -741,7 +741,7 @@ pub(super) fn on_update(core: &mut Core, update: &Update) {
+                     let _ = media::prefs_set("last_relay_identity", &identity);
+                 }
+                 Err(_) => {
+-                    account.cleanup_error = Some("Windows could not remove the previous account's saved logins. Try again before opening this account.".into());
++                    account.cleanup_error = Some("Your desktop's password store could not remove the previous account's saved logins. Try again before opening this account.".into());
+                 }
+             }
+             true
+diff --git a/crates/relay-client/src/fluxer_bridge/relay_only_discord.rs b/crates/relay-client/src/fluxer_bridge/relay_only_discord.rs
+index 468db75687027879995349caa3afe1fac8f8a831..3433514424cedae5d6ddca9a14b53db9c9af1725 100644
+--- a/crates/relay-client/src/fluxer_bridge/relay_only_discord.rs
++++ b/crates/relay-client/src/fluxer_bridge/relay_only_discord.rs
+@@ -200,9 +200,9 @@ fn view(bootstrap: &Bootstrap, local: bool, state: &Discord) -> PanelView {
+         let status = state.host.as_ref();
+         let ready = status.is_some_and(|s| s["supported"] == true);
+         let line = match status {
+-            Some(s) if s["failed"] == true => "Windows could not read this host's credential. Refresh or paste a replacement.",
++            Some(s) if s["failed"] == true => "Your desktop's password store could not read this host's credential. Refresh or paste a replacement.",
+             Some(s) => match s["source"].as_str() {
+-                Some("saved") => "Token saved on this Windows host",
++                Some("saved") => "Token saved on this host",
+                 Some("environment") => "Token supplied by the host's environment",
+                 Some("removed") => "Token removed · old environment credentials remain disabled",
+                 _ => "No bot token saved",
+@@ -211,7 +211,7 @@ fn view(bootstrap: &Bootstrap, local: bool, state: &Discord) -> PanelView {
+         };
+         host.blocks.push(Block::Status { text: line.into(), busy: status.is_none() && host_busy });
+         host.blocks.push(Block::Note {
+-            text: "Paste your Discord bot token here. Windows protects it on this host; it is kept out of Relay backups and other clients. Saving does not enable sharing.".into(),
++            text: "Paste your Discord bot token here. Your desktop's password store protects it on this host; it is kept out of Relay backups and other clients. Saving does not enable sharing.".into(),
+         });
+         host.fields.push(Field::Password { id: "token".into(), label: "Bot token".into(), value: String::new(), placeholder: Some("Paste bot token".into()), max: Some(512), error: None });
+         let usable = ready && !host_busy;
+diff --git a/crates/relay-client/src/fluxer_bridge/relay_only_hosts.rs b/crates/relay-client/src/fluxer_bridge/relay_only_hosts.rs
+index 9d9690a8e84748794fbb9dc4a82305fcaaa168f0..4f5afe670c6087b6d8dc9b66089a481543041b22 100644
+--- a/crates/relay-client/src/fluxer_bridge/relay_only_hosts.rs
++++ b/crates/relay-client/src/fluxer_bridge/relay_only_hosts.rs
+@@ -562,7 +562,7 @@ fn replica_section(bootstrap: &Bootstrap, url: &str, stale: bool) -> Option<Sect
+                     text: "Relay checks for changes every 30 seconds while you are signed in to this community. Switching communities pauses the copy.".into(),
+                 });
+                 sec.blocks.push(Block::Note {
+-                    text: "Stored in your Windows profile. End-to-end encrypted content stays encrypted; other content has no extra file encryption. Login secrets and private keys are not copied. Stop keeps files already saved. This copy cannot host the community.".into(),
++                    text: "Stored in your home folder. End-to-end encrypted content stays encrypted; other content has no extra file encryption. Login secrets and private keys are not copied. Stop keeps files already saved. This copy cannot host the community.".into(),
+                 });
+                 if !supported {
+                     sec.blocks.push(Block::Error {
+diff --git a/crates/relay-client/src/fluxer_bridge/relay_only_panels.rs b/crates/relay-client/src/fluxer_bridge/relay_only_panels.rs
+index 9546ddd38903ce6f18282401ff561d7bb3e7051d..fec844ac00d35584ba9fe3d2408f29f5884991fa 100644
+--- a/crates/relay-client/src/fluxer_bridge/relay_only_panels.rs
++++ b/crates/relay-client/src/fluxer_bridge/relay_only_panels.rs
+@@ -41,10 +41,7 @@ pub(super) fn this_pc_view() -> PanelView {
+ 
+ /// Start with Windows: registered only on Windows (`crate::startup`).
+ fn startup_status() -> Option<(bool, Option<String>)> {
+-    #[cfg(windows)]
+-    return crate::startup::status();
+-    #[cfg(not(windows))]
+-    None
++    crate::startup::status()
+ }
+ 
+ fn desktop(address: &str) -> PanelView {
+@@ -64,13 +61,13 @@ fn desktop(address: &str) -> PanelView {
+     if let Some(choice) = crate::window_choice::state() {
+         view.sections.insert(1, window_section(choice));
+     }
+-    // Unread count badge on Relay's Windows taskbar button (G18).
++    // Unread count badge on Relay's icon in the dock or taskbar (G18).
+     let badge = pref_on("taskbar_badge");
+     if let Some(window) = view.sections.iter_mut().find(|section| section.id == "relay-desktop-window") {
+         window.fields.push(Field::check(
+             "taskbar_badge",
+             "Show unread count on the taskbar icon",
+-            "Display a small red badge with your unread message count on Relay's Windows taskbar button.",
++            "Display a small red badge with your unread message count on Relay's icon in the dock or taskbar.",
+             badge,
+         ));
+     }
+@@ -173,12 +170,9 @@ pub(super) fn input(core: &Core, panel_id: &str, community: Option<&str>, params
+             .as_bool()
+             .ok_or_else(|| ApiError::field(field, "Expected on or off."))?;
+         if startup_status().is_none() {
+-            return Err(ApiError::field(field, "Start with Windows is available only in the installed Relay app."));
++            return Err(ApiError::field(field, "Start with your PC is available only in the installed Relay app."));
+         }
+-        #[cfg(windows)]
+         crate::startup::set_enabled(value);
+-        #[cfg(not(windows))]
+-        let _ = value;
+         return get(core, panel_id, community);
+     }
+     if !SWITCHES.contains(&(panel_id, field)) {
+diff --git a/crates/relay-client/src/fluxer_bridge/relay_only_storage.rs b/crates/relay-client/src/fluxer_bridge/relay_only_storage.rs
+index aafa7ea336ab652a1470bb1db95e797b5afe4b8b..3bf4debd413f9eebf5a8a19d1c7478d728d7c76c 100644
+--- a/crates/relay-client/src/fluxer_bridge/relay_only_storage.rs
++++ b/crates/relay-client/src/fluxer_bridge/relay_only_storage.rs
+@@ -180,7 +180,7 @@ fn fill(storage: &Storage, section: &mut Section) {
+     ));
+     section.actions.push(Action::new("choose_folder", "Choose folder…", Variant::Secondary).enabled(!busy));
+     if boot.active != Place::Default {
+-        section.actions.push(Action::new("use_default", "Use Windows default folders", Variant::Secondary).enabled(!busy));
++        section.actions.push(Action::new("use_default", "Use the default folders", Variant::Secondary).enabled(!busy));
+     }
+     if let Some((place, needed)) = &storage.ready {
+         section.blocks.push(Block::Text {
+diff --git a/crates/relay-client/src/fluxer_bridge/video_frames.rs b/crates/relay-client/src/fluxer_bridge/video_frames.rs
+index b4f805f9ae3ba8dcf9c686a820665f50be06ef2b..3c55881f152df0f6f0aad6dbe68564ed1687e29f 100644
+--- a/crates/relay-client/src/fluxer_bridge/video_frames.rs
++++ b/crates/relay-client/src/fluxer_bridge/video_frames.rs
+@@ -180,7 +180,12 @@ impl VideoOut {
+     }
+ }
+ 
++#[cfg(target_os = "linux")]
++#[path = "../linux/pictures.rs"]
++mod page;
++
+ /// The window's side: runs on the UI thread, which owns the WebView2 objects.
++#[cfg(windows)]
+ mod page {
+     use std::cell::RefCell;
+     use std::collections::HashMap;
+diff --git a/crates/relay-client/src/fluxer_bridge/voice.rs b/crates/relay-client/src/fluxer_bridge/voice.rs
+index 492c8736ec912d84866b3aae1abcbcc66fe78148..013d1a1f21400970a3d4c94445127ca53f73e927 100644
+--- a/crates/relay-client/src/fluxer_bridge/voice.rs
++++ b/crates/relay-client/src/fluxer_bridge/voice.rs
+@@ -327,7 +327,7 @@ struct Voice {
+     #[cfg(feature = "native-rtc")]
+     video_error: Option<String>,
+     /// Call video on its way into the page.
+-    #[cfg(all(windows, feature = "native-rtc"))]
++    #[cfg(all(any(windows, target_os = "linux"), feature = "native-rtc"))]
+     video: super::video_frames::VideoOut,
+ }
+ 
+@@ -360,7 +360,7 @@ impl Voice {
+             video_retry_step: 0,
+             #[cfg(feature = "native-rtc")]
+             video_error: None,
+-            #[cfg(all(windows, feature = "native-rtc"))]
++            #[cfg(all(any(windows, target_os = "linux"), feature = "native-rtc"))]
+             video: Default::default(),
+         }
+     }
+@@ -449,7 +449,7 @@ fn apply(core: &mut Core, voice: &mut Voice, outs: Vec<Out>) {
+             voice.video_retry_step = 0;
+             voice.video_error = None;
+         }
+-        #[cfg(all(windows, feature = "native-rtc"))]
++        #[cfg(all(any(windows, target_os = "linux"), feature = "native-rtc"))]
+         voice.video.reset(core);
+     }
+ }
+@@ -1218,16 +1218,16 @@ fn run_call(core: &mut Core, voice: &mut Voice, call: HostCall) -> Result<Value,
+             }
+             media::prefs_set("priority_speakers", &priority)?;
+         }
+-        #[cfg(all(windows, feature = "native-rtc"))]
++        #[cfg(all(any(windows, target_os = "linux"), feature = "native-rtc"))]
+         HostCall::FrameAck { stream, slot } => voice.video.ack(&stream, slot),
+         // Frames reach the page through WebView2 shared buffers (Windows only).
+-        #[cfg(not(all(windows, feature = "native-rtc")))]
++        #[cfg(not(all(any(windows, target_os = "linux"), feature = "native-rtc")))]
+         HostCall::FrameAck { .. } => {}
+         HostCall::State => {
+             voice.extras.reset();
+             let state = voice.call.host_state();
+             apply(core, voice, vec![state]);
+-            #[cfg(all(windows, feature = "native-rtc"))]
++            #[cfg(all(any(windows, target_os = "linux"), feature = "native-rtc"))]
+             voice.video.announce(core);
+         }
+         HostCall::DevicesList => return devices_list(),
+@@ -1452,13 +1452,13 @@ fn tick(core: &mut Core) {
+         video_retry(core, voice);
+         #[cfg(feature = "native-rtc")]
+         sources_ended(core, voice);
+-        #[cfg(all(windows, feature = "native-rtc"))]
++        #[cfg(all(any(windows, target_os = "linux"), feature = "native-rtc"))]
+         video(core, voice);
+     });
+ }
+ 
+ /// Newest decoded camera and screen frames into the page.
+-#[cfg(all(windows, feature = "native-rtc"))]
++#[cfg(all(any(windows, target_os = "linux"), feature = "native-rtc"))]
+ fn video(core: &mut Core, voice: &mut Voice) {
+     let server_id = voice.call.server_id().map(str::to_owned);
+     match (server_id, voice.call.engine.rtc.as_ref()) {
+diff --git a/crates/relay-client/src/game_activity.rs b/crates/relay-client/src/game_activity.rs
+index a930227dd692108ad0815b305b38523163a8183e..d8b80f04ca108f42113018f4377ab23e9134fe22 100644
+--- a/crates/relay-client/src/game_activity.rs
++++ b/crates/relay-client/src/game_activity.rs
+@@ -272,7 +272,7 @@ pub fn running_names() -> Vec<String> {
+ 
+ #[cfg(not(windows))]
+ pub fn running_names() -> Vec<String> {
+-    Vec::new()
++    crate::linux::system::running_names()
+ }
+ 
+ #[cfg(test)]
+diff --git a/crates/relay-client/src/handover_runtime.rs b/crates/relay-client/src/handover_runtime.rs
+index 2d291dce472225eef91fcb4fa9d04077a429282d..02bc82fca0118677e16e21d223155bf2a79f99ae 100644
+--- a/crates/relay-client/src/handover_runtime.rs
++++ b/crates/relay-client/src/handover_runtime.rs
+@@ -357,6 +357,7 @@ impl ProcessGroup {
+         Ok(Self)
+     }
+     pub(crate) fn add(&self, _: &Child) -> Result<()> {
++        // On Linux `spawn` ties each program to Relay's life instead.
+         Ok(())
+     }
+ }
+@@ -390,6 +391,13 @@ fn hidden(command: &mut Command) {
+         command.creation_flags(0x0800_0000);
+     }
+ }
++/// Starts a helper that ends when Relay ends.
++pub(crate) fn spawn(#[allow(unused_mut)] mut command: Command) -> std::io::Result<Child> {
++    #[cfg(target_os = "linux")]
++    return crate::linux::system::spawn_tied(command);
++    #[cfg(not(target_os = "linux"))]
++    command.spawn()
++}
+ // Keep the virtual candidate on the loopback UDP mux used by the bridge.
+ // Rewriting multiple interfaces to one candidate can select the wrong mux.
+ fn media_config(key: &str, secret: &str) -> Zeroizing<String> {
+@@ -505,7 +513,7 @@ impl Runtime {
+         direct(&server)?;
+         let sfu = std::env::var_os("RELAY_SFU_PATH")
+             .map(PathBuf::from)
+-            .unwrap_or_else(|| server.parent().unwrap().join("livekit-server.exe"));
++            .unwrap_or_else(|| server.parent().unwrap().join(crate::local_host::VIDEO_SERVER));
+         direct(&sfu)?;
+         if !sfu.is_file() {
+             return Err(Fault::Companion);
+@@ -525,7 +533,7 @@ impl Runtime {
+             .stdin(Stdio::null())
+             .stdout(Stdio::null())
+             .stderr(Stdio::null());
+-        let video = OwnedChild(video_command.spawn().map_err(|_| Fault::Companion)?);
++        let video = OwnedChild(spawn(video_command).map_err(|_| Fault::Companion)?);
+         group.add(&video.0)?;
+         let http = local_client()?;
+         let mut result = Self {
+@@ -607,7 +615,7 @@ impl Runtime {
+         if let Some(ingress)=ingress{
+             command.args(["--network-peer-port","4582"]).env("RELAY_HANDOVER_NETWORK_TOKEN",ingress);
+         }
+-        let mut child = OwnedChild(command.spawn().map_err(|_| Fault::Companion)?);
++        let mut child = OwnedChild(spawn(command).map_err(|_| Fault::Companion)?);
+         group.add(&child.0)?;
+         child
+             .0
+diff --git a/crates/relay-client/src/host_measurements.rs b/crates/relay-client/src/host_measurements.rs
+index 4baf650e2e2a992be1fd742d7f41cb50841a957c..f093c33a9c76ff0de06a25c883cce8f6f5051aa6 100644
+--- a/crates/relay-client/src/host_measurements.rs
++++ b/crates/relay-client/src/host_measurements.rs
+@@ -105,7 +105,18 @@ fn system_times() -> Option<(u64, u64)> {
+ 
+ #[cfg(not(windows))]
+ fn system_times() -> Option<(u64, u64)> {
+-    None
++    let text = std::fs::read_to_string("/proc/stat").ok()?;
++    // user nice system idle iowait irq softirq steal; a guest's time is
++    // already in the first two.
++    let times: Vec<u64> = text
++        .lines()
++        .next()?
++        .strip_prefix("cpu ")?
++        .split_whitespace()
++        .take(8)
++        .map_while(|field| field.parse().ok())
++        .collect();
++    Some((times.get(3)? + times.get(4)?, times.iter().sum()))
+ }
+ 
+ /// Free space where Relay keeps its data, in MB.
+@@ -125,8 +136,8 @@ pub(crate) fn free_disk_mb(path: &std::path::Path) -> Option<u64> {
+ }
+ 
+ #[cfg(not(windows))]
+-pub(crate) fn free_disk_mb(_path: &std::path::Path) -> Option<u64> {
+-    None
++pub(crate) fn free_disk_mb(path: &std::path::Path) -> Option<u64> {
++    crate::linux::system::free_bytes(path).map(|free| free / (1024 * 1024))
+ }
+ 
+ /// Builds this member's report from the host view, what was heard here per
+diff --git a/crates/relay-client/src/instance_identity.rs b/crates/relay-client/src/instance_identity.rs
+index dd976bd00112381f80ac3af01136f9fa786265cf..dc2115b48b37281c26f2bf896e5fc9db6a09fcf2 100644
+--- a/crates/relay-client/src/instance_identity.rs
++++ b/crates/relay-client/src/instance_identity.rs
+@@ -27,7 +27,7 @@ use windows::{
+     },
+ };
+ 
+-const IDENTITY_ERROR: &str = "Windows could not verify this Relay session. Open Relay and paste the invitation in Join with an invitation.";
++const IDENTITY_ERROR: &str = "Relay could not verify this Relay session. Open Relay and paste the invitation in Join with an invitation.";
+ pub const PIPE_ACCESS: u32 = 0x0012019b; // Individual read/write rights; excludes pipe-instance creation.
+ 
+ pub fn wide(value: &str) -> Vec<u16> {
+diff --git a/crates/relay-client/src/invitation_launch.rs b/crates/relay-client/src/invitation_launch.rs
+index b6698c7dcdd196f109469a48f1d3e59fbedb1553..ec723943cc2792ebafda77fe23cec01e9adef098 100644
+--- a/crates/relay-client/src/invitation_launch.rs
++++ b/crates/relay-client/src/invitation_launch.rs
+@@ -26,6 +26,8 @@ pub fn failed(message: &'static str) -> ! {
+             MB_ICONINFORMATION | MB_OK,
+         );
+     }
++    #[cfg(target_os = "linux")]
++    crate::linux::shell::dialog("info", message, &["OK"], 0, 0);
+     std::process::exit(2)
+ }
+ 
+@@ -39,9 +41,7 @@ pub enum Intent {
+ #[derive(Default)]
+ pub struct Launch {
+     pub initial: Option<Invitation>,
+-    #[cfg(windows)]
+     pub inbox: Option<crate::single_instance::Inbox>,
+-    #[cfg(windows)]
+     pub register_protocol: bool,
+ }
+ 
+diff --git a/crates/relay-client/src/invitation_probe.rs b/crates/relay-client/src/invitation_probe.rs
+index 7cb89f8d52f1c24dd765f1e28717fce132c7e283..45b5f36ec3899726112c635a0d34cbf3e3e0e736 100644
+--- a/crates/relay-client/src/invitation_probe.rs
++++ b/crates/relay-client/src/invitation_probe.rs
+@@ -104,7 +104,7 @@ pub fn resolve(
+ 
+ #[cfg(not(windows))]
+ pub fn local_subnets() -> Vec<Subnet> {
+-    Vec::new()
++    crate::linux::system::subnets().into_iter().map(|(ip, bits)| Subnet(ip, bits)).collect()
+ }
+ 
+ #[cfg(windows)]
+diff --git a/crates/relay-client/src/iroh_route.rs b/crates/relay-client/src/iroh_route.rs
+index 6be6856403cb660c06b389e732a4875b70755459..08ce112c359e65f8189e68033b18cc336513d120 100644
+--- a/crates/relay-client/src/iroh_route.rs
++++ b/crates/relay-client/src/iroh_route.rs
+@@ -161,7 +161,7 @@ fn helper_path() -> Option<PathBuf> {
+         return Some(PathBuf::from(path));
+     }
+     let exe = std::env::current_exe().ok()?;
+-    Some(exe.parent()?.join("relay-iroh.exe"))
++    Some(exe.parent()?.join(if cfg!(windows) { "relay-iroh.exe" } else { "relay-iroh" }))
+ }
+ 
+ /// This installation includes the helper, so the route can be used.
+@@ -371,8 +371,7 @@ fn launch() -> Result<Helper, String> {
+     }
+     let group=crate::handover_runtime::ProcessGroup::new()
+         .map_err(|_|"Cannot reserve ownership of the account-free helper.")?;
+-    let mut child = command
+-        .spawn()
++    let mut child = crate::handover_runtime::spawn(command)
+         .map_err(|_| "Cannot start the account-free connection.")?;
+     if group.add(&child).is_err() {
+         let _=child.kill();let _=child.wait();
+diff --git a/crates/relay-client/src/lan_host.rs b/crates/relay-client/src/lan_host.rs
+index 63447526d48021ef5586d205028b6b6dfd8a1fe6..610d194f1e4814c50bd8ea6a2e06aa505b3c64f3 100644
+--- a/crates/relay-client/src/lan_host.rs
++++ b/crates/relay-client/src/lan_host.rs
+@@ -42,7 +42,7 @@ pub(crate) fn headline(standing: Standing) -> &'static str {
+     }
+ }
+ 
+-pub(crate) const WHAT_IT_DOES: &str = "Devices on your private local network can find the community name and ask for a short-lived code from the host. Only the sealed code exchange is exposed on the local network; login, administration and calls keep their existing connection. The code carries a secure invitation, and sign-in still uses HTTPS or Relay's encrypted private connection. Discovery never adds a person or replaces a saved server identity. Windows may ask whether Relay may use the network; Relay changes no firewall or router setting.";
++pub(crate) const WHAT_IT_DOES: &str = "Devices on your private local network can find the community name and ask for a short-lived code from the host. Only the sealed code exchange is exposed on the local network; login, administration and calls keep their existing connection. The code carries a secure invitation, and sign-in still uses HTTPS or Relay's encrypted private connection. Discovery never adds a person or replaces a saved server identity. A firewall on this PC must let Relay use the local network; Relay changes no firewall or router setting.";
+ 
+ pub(crate) const WHEN_IT_APPLIES: &str = "Relay never restarts your server for this switch. To apply a change, use Stop this server above and then start the server from Relay again. If the community has no owner account yet, it starts on this PC only until one exists.";
+ 
+diff --git a/crates/relay-client/src/local_host.rs b/crates/relay-client/src/local_host.rs
+index 7cba23d55c3f00145876cf832a151b845ec1d3e8..6fb1eb3a3c4e5156df1d5289fab7ba463a38fe23 100644
+--- a/crates/relay-client/src/local_host.rs
++++ b/crates/relay-client/src/local_host.rs
+@@ -3,12 +3,33 @@ use serde::{Deserialize, Serialize};
+ use std::path::{Path, PathBuf};
+ use std::time::{Duration, Instant};
+ 
++/// The programs of a server, beside Relay's own.
++#[cfg(windows)]
++const SERVER: &str = "relay-server.exe";
++#[cfg(not(windows))]
++const SERVER: &str = "relay-server";
++#[cfg(windows)]
++pub(crate) const VIDEO_SERVER: &str = "livekit-server.exe";
++#[cfg(not(windows))]
++pub(crate) const VIDEO_SERVER: &str = "livekit-server";
++
++/// What starts them together. On Linux that is Relay itself.
++pub(crate) fn launch_script(package: &Path) -> PathBuf {
++    #[cfg(windows)]
++    return package.join("scripts/launch-stack.ps1");
++    #[cfg(not(windows))]
++    {
++        let _ = package;
++        "/proc/self/exe".into()
++    }
++}
++
+ pub fn server_binary() -> Option<PathBuf> {
+     [
+         std::env::var_os("RELAY_SERVER_PATH").map(PathBuf::from),
+         std::env::current_exe()
+             .ok()
+-            .and_then(|p| p.parent().map(|d| d.join("relay-server.exe"))),
++            .and_then(|p| p.parent().map(|d| d.join(SERVER))),
+     ]
+     .into_iter()
+     .flatten()
+@@ -189,8 +210,17 @@ pub fn process_gone(pid: u32, exe: &Path) -> bool {
+     }
+     #[cfg(not(windows))]
+     {
+-        let _ = exe;
+-        !Path::new("/proc").join(pid.to_string()).exists()
++        let process = Path::new("/proc").join(pid.to_string());
++        if !process.exists() {
++            return true;
++        }
++        let Ok(running) = std::fs::read_link(process.join("exe")) else {
++            return !process.exists();
++        };
++        // The system adds a word when an update replaced the program's file.
++        let running = running.to_string_lossy();
++        let running = Path::new(running.strip_suffix(" (deleted)").unwrap_or(&running));
++        exe.canonicalize().is_ok_and(|exe| exe != running)
+     }
+ }
+ 
+@@ -440,7 +470,7 @@ fn choice(root: &Path) -> Result<ServerChoice, String> {
+     }
+     Ok(value)
+ }
+-fn safe_folder(path: &Path) -> Result<(), String> {
++pub(crate) fn safe_folder(path: &Path) -> Result<(), String> {
+     for parent in path.ancestors() {
+         if let Ok(info) = std::fs::symlink_metadata(parent) {
+             #[cfg(windows)]
+@@ -450,6 +480,12 @@ fn safe_folder(path: &Path) -> Result<(), String> {
+                     return Err("Redirected local server storage is not supported.".into());
+                 }
+             }
++            // Some Linux systems have /home itself as a link that only the
++            // system's administrator can change.
++            #[cfg(unix)]
++            if info.file_type().is_symlink() && std::os::unix::fs::MetadataExt::uid(&info) == 0 {
++                continue;
++            }
+             if info.file_type().is_symlink() {
+                 return Err("Redirected local server storage is not supported.".into());
+             }
+diff --git a/crates/relay-client/src/main.rs b/crates/relay-client/src/main.rs
+index aa1bfefc436a3cad7bd54ed221df9d487c3dae5b..893bb409bf073d6735b85709dd5fa361bd50fce3 100644
+--- a/crates/relay-client/src/main.rs
++++ b/crates/relay-client/src/main.rs
+@@ -86,7 +86,10 @@ mod connection_path;
+ mod connection_setup;
+ mod conversation_state;
+ mod direct_targets;
+-#[cfg(all(not(windows), feature = "web-ui-loopback"))]
++#[cfg(target_os = "linux")]
++mod linux;
++#[cfg(target_os = "linux")]
++#[path = "linux/vault.rs"]
+ mod dev_vault;
+ mod credential_vault;
+ mod direct_voice;
+@@ -144,6 +147,9 @@ mod notifications;
+ mod online_gifs;
+ #[cfg(all(windows, feature = "native-rtc"))]
+ mod process_audio;
++#[cfg(all(target_os = "linux", feature = "native-rtc"))]
++#[path = "linux/app_audio.rs"]
++mod process_audio;
+ mod profile_paths;
+ mod data_location;
+ mod protection;
+@@ -161,6 +167,9 @@ mod video_quality;
+ mod honest_claims;
+ #[cfg(windows)]
+ mod single_instance;
++#[cfg(target_os = "linux")]
++#[path = "linux/single_instance.rs"]
++mod single_instance;
+ mod sound_cues;
+ mod sound_customization;
+ mod tailscale_connect;
+@@ -171,10 +180,16 @@ mod tray;
+ mod turn_access;
+ #[cfg(windows)]
+ mod startup;
++#[cfg(target_os = "linux")]
++#[path = "linux/startup.rs"]
++mod startup;
+ mod unread_navigation;
+ mod update_ui;
+ #[cfg(windows)]
+ mod url_protocol;
++#[cfg(target_os = "linux")]
++#[path = "linux/url_protocol.rs"]
++mod url_protocol;
+ mod voice_connection;
+ mod voice_jitter;
+ mod voice_chain;
+@@ -204,6 +219,10 @@ fn main() -> eframe::Result<()> {
+     // A Relay restarted by this process re-reads its data location itself.
+     data_location::forget_inherited();
+     let original_args: Vec<_> = std::env::args_os().collect();
++    #[cfg(target_os = "linux")]
++    if let Some(code) = linux::stack::run(&original_args) {
++        std::process::exit(code);
++    }
+     let args: Vec<String> = original_args
+         .iter()
+         .map(|arg| arg.to_string_lossy().into_owned())
+@@ -228,6 +247,8 @@ fn main() -> eframe::Result<()> {
+         }
+         return Ok(());
+     }
++    #[cfg(target_os = "linux")]
++    let _ = cpal::platform::STREAM_THREAD.set(linux::sound::hurry);
+     // Helper runs (the installer registering links or the start with Windows)
+     // and isolated runs end with a code, not with a dialog.
+     let ordinary = args.iter().skip(1).all(|arg| {
+@@ -241,7 +262,6 @@ fn main() -> eframe::Result<()> {
+     }
+     if !installation.is_ready() {
+         log_line!("start", "the installation is not whole: {}", installation.diagnostic());
+-        #[cfg(windows)]
+         if matches!(url_protocol::operation(&args), Ok(Some(_)))
+             || args.iter().any(|arg| matches!(arg.as_str(), "--register-windows-startup" | "--unregister-windows-startup")) {
+             eprintln!("{}", installation.diagnostic());
+@@ -275,10 +295,9 @@ fn main() -> eframe::Result<()> {
+         invitation_launch::Intent::Ordinary => None,
+         invitation_launch::Intent::Invitation(invite) => Some(invite),
+     };
+-    if initial.is_some() && (!personal || !cfg!(windows)) {
++    if initial.is_some() && !personal {
+         invitation_launch::failed("Open Relay and paste the invitation in Join with an invitation.");
+     }
+-    #[cfg(windows)]
+     match url_protocol::operation(&args) {
+         Ok(Some(operation)) => {
+             if !url_protocol::installation_allowed(personal, &installation) {
+@@ -308,7 +327,6 @@ fn main() -> eframe::Result<()> {
+             std::process::exit(2);
+         }
+     }
+-    #[cfg(windows)]
+     if let Some(invitation) = initial {
+         if let Err(error) = single_instance::open(invitation) {
+             invitation_launch::failed(error);
+@@ -316,19 +334,16 @@ fn main() -> eframe::Result<()> {
+         return Ok(());
+     }
+     let mut launch = invitation_launch::Launch::default();
+-    let start_in_tray = cfg!(windows) && args.iter().any(|arg| arg == "--start-in-tray");
+-    #[cfg(windows)]
++    let start_in_tray = args.iter().any(|arg| arg == "--start-in-tray");
+     if args.iter().any(|arg| arg == "--register-windows-startup") {
+         startup::initialize(startup::allowed(personal, &installation));
+         std::process::exit(if startup::status().is_some_and(|(_, error)| error.is_none()) { 0 } else { 2 });
+     }
+-    #[cfg(windows)]
+     if args.iter().any(|arg| arg == "--unregister-windows-startup") {
+         let removed = startup::allowed(personal, &installation)
+             && startup::unregister_current().is_ok();
+         std::process::exit(if removed { 0 } else { 2 });
+     }
+-    #[cfg(windows)]
+     let _main_owner = if personal {
+         let elect = || if start_in_tray { single_instance::start_in_background() } else { single_instance::start(None) };
+         let mut elected = elect();
+@@ -370,7 +385,6 @@ fn main() -> eframe::Result<()> {
+     } else {
+         None
+     };
+-    #[cfg(windows)]
+     startup::initialize(startup::allowed(personal, &installation));
+     if let Err(error) = profile_paths::configure(&args) {
+         start_problem::fatal(&error);
+diff --git a/crates/relay-client/src/media.rs b/crates/relay-client/src/media.rs
+index 0411b7a954e1009da9df085be42bd01966935bed..411edad99a68c6722c5209ff1ca437351645c961 100644
+--- a/crates/relay-client/src/media.rs
++++ b/crates/relay-client/src/media.rs
+@@ -464,8 +464,10 @@ fn endpoint_key(device: &cpal::Device) -> Option<String> {
+         #[allow(unreachable_patterns)]
+         _ => None,
+     }
+-    #[cfg(not(windows))]
+-    device.name().ok()
++    #[cfg(target_os = "linux")]
++    match device.as_inner() {
++        cpal::platform::DeviceInner::Pulse(device) => Some(format!("pulse:{}", device.id())),
++    }
+ }
+ 
+ // Legacy names are accepted only when they identify exactly one endpoint.
+@@ -474,7 +476,7 @@ fn selected_endpoint<T>(
+     selected: &str,
+     devices: impl Iterator<Item = (T, String, String)>,
+ ) -> Result<T, String> {
+-    let by_id = cfg!(windows) && selected.starts_with("wasapi:");
++    let by_id = selected.starts_with(if cfg!(windows) { "wasapi:" } else { "pulse:" });
+     let mut found = None;
+     for (device, key, label) in devices {
+         if if by_id { key == selected } else { label == selected } {
+@@ -517,6 +519,13 @@ pub fn enumerate_audio_devices() -> Result<AudioDevices, String> {
+     };
+     let inputs = collect(host.input_devices().map_err(|e| format!("List microphones: {e}"))?.collect());
+     let outputs = collect(host.output_devices().map_err(|e| format!("List speakers: {e}"))?.collect());
++    #[cfg(target_os = "linux")]
++    let bluetooth = host.devices().map_err(|e| format!("List audio devices: {e}"))?
++        .filter(|device| match device.as_inner() {
++            cpal::platform::DeviceInner::Pulse(device) => device.is_bluetooth(),
++        })
++        .filter_map(|device| endpoint_key(&device)).collect();
++    #[cfg(windows)]
+     let bluetooth = inputs.iter().filter(|key| is_bluetooth(key, true))
+         .chain(outputs.iter().filter(|key| is_bluetooth(key, false))).cloned().collect();
+     Ok(AudioDevices {
+@@ -526,16 +535,9 @@ pub fn enumerate_audio_devices() -> Result<AudioDevices, String> {
+     })
+ }
+ 
++#[cfg(windows)]
+ fn is_bluetooth(name: &str, capture: bool) -> bool {
+-    #[cfg(windows)]
+-    {
+-        crate::windows_audio::is_bluetooth(name, capture)
+-    }
+-    #[cfg(not(windows))]
+-    {
+-        let _ = (name, capture);
+-        false
+-    }
++    crate::windows_audio::is_bluetooth(name, capture)
+ }
+ 
+ pub(crate) fn audio_device(
+@@ -902,6 +904,11 @@ struct AudioShared {
+     sound_cancel: Arc<Mutex<Option<Arc<AtomicBool>>>>,
+ }
+ 
++#[cfg(windows)]
++use crate::audio_duck::Ducker;
++#[cfg(target_os = "linux")]
++use crate::linux::sound::Ducker;
++
+ /// Device-free frontend. Native streams never cross a thread boundary.
+ pub struct MediaEngine {
+     settings: AudioSettings,
+@@ -909,8 +916,7 @@ pub struct MediaEngine {
+     state: Arc<Mutex<OwnerState>>,
+     sender: Option<SyncSender<AudioCommand>>,
+     owner: Option<JoinHandle<()>>,
+-    #[cfg(windows)]
+-    ducker: Mutex<Option<crate::audio_duck::Ducker>>,
++    ducker: Mutex<Option<Ducker>>,
+     stop: Option<Arc<AtomicBool>>,
+     operation: Option<AudioOperation>,
+     voice_queues: Option<(SampleQueue, SampleQueue)>,
+@@ -989,7 +995,6 @@ impl MediaEngine {
+             })),
+             sender: None,
+             owner: None,
+-            #[cfg(windows)]
+             ducker: Mutex::new(None),
+             stop: None,
+             operation: None,
+@@ -1730,17 +1735,14 @@ impl MediaEngine {
+         }
+     }
+     pub fn update_ducking(&self, enabled: bool, active: bool, volume: f32) {
+-        #[cfg(windows)]
+         if let Ok(mut slot) = self.ducker.lock() {
+             if enabled && slot.is_none() {
+-                *slot = Some(crate::audio_duck::Ducker::new());
++                *slot = Some(Ducker::new());
+             }
+             if let Some(ducker) = slot.as_mut() {
+                 ducker.set(enabled && active, volume);
+             }
+         }
+-        #[cfg(not(windows))]
+-        let _ = (enabled, active, volume);
+     }
+ 
+     pub fn speaking_users(&self) -> Vec<String> {
+@@ -5660,32 +5662,29 @@ fn voice_worker(mut w: VoiceWorker) {
+ 
+ fn poll_push_to_talk(controls: &AudioControls) {
+     let key = controls.ptt_key.load(Ordering::Acquire);
+-    #[cfg(target_os = "windows")]
+-    {
+-        let pressed = controls.whisper_enabled.load(Ordering::Acquire)
+-            && unsafe { windows::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState(0x77) } < 0;
+-        if controls.whisper_pressed.swap(pressed, Ordering::AcqRel) != pressed {
+-            controls.privacy_generation.fetch_add(1, Ordering::AcqRel);
+-        }
++    // A bounded key-state query runs only while the voice worker exists. No hook.
++    #[cfg(windows)]
++    let down = |_, key| unsafe { windows::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState(key) } < 0;
++    #[cfg(target_os = "linux")]
++    let down = crate::linux::keys::down;
++    const TALK: usize = 0;
++    const WHISPER: usize = 1;
++    let pressed = controls.whisper_enabled.load(Ordering::Acquire) && down(WHISPER, 0x77);
++    if controls.whisper_pressed.swap(pressed, Ordering::AcqRel) != pressed {
++        controls.privacy_generation.fetch_add(1, Ordering::AcqRel);
+     }
++    // A Wayland desktop asks the person about a key, so only when it is used.
++    #[cfg(target_os = "linux")]
++    let key = if controls.transmission.load(Ordering::Acquire) == TransmissionMode::PushToTalk as u32 { key } else { 0 };
+     if key == 0 {
+         return;
+     }
+-    #[cfg(target_os = "windows")]
+-    {
+-        // A bounded key-state query runs only while the voice worker exists. No hook.
+-        let down =
+-            unsafe { windows::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState(key) } < 0;
+-        let pressed = push_to_talk_open(controls, down, Instant::now());
+-        if controls.ptt_pressed.swap(pressed, Ordering::AcqRel) != pressed {
+-            controls.privacy_generation.fetch_add(1, Ordering::AcqRel);
+-        }
++    let pressed = push_to_talk_open(controls, down(TALK, key), Instant::now());
++    if controls.ptt_pressed.swap(pressed, Ordering::AcqRel) != pressed {
++        controls.privacy_generation.fetch_add(1, Ordering::AcqRel);
+     }
+-    #[cfg(not(target_os = "windows"))]
+-    controls.ptt_pressed.store(false, Ordering::Release);
+ }
+ 
+-#[cfg_attr(not(windows), allow(dead_code))] // The key poll is Windows-only; tests use it everywhere.
+ /// The key's state with the release delay: "pressed" for that long after the
+ /// key comes up, so every check of `ptt_pressed` keeps the tail.
+ fn push_to_talk_open(controls: &AudioControls, down: bool, now: Instant) -> bool {
+diff --git a/crates/relay-client/src/network.rs b/crates/relay-client/src/network.rs
+index fe83d69dca89b6d898f36e7e4c31e25b3aa8403f..39df83fdf5e81b9a4e83c0104ca2d2f3c7b0c9e1 100644
+--- a/crates/relay-client/src/network.rs
++++ b/crates/relay-client/src/network.rs
+@@ -2150,8 +2150,8 @@ fn fetch_attachment_plain(
+ fn stack_files(server: &std::path::Path) -> Result<(PathBuf, PathBuf), String> {
+     let bin = server.parent().ok_or("Cannot locate the video server.")?;
+     let package = bin.parent().ok_or("Cannot locate the Relay package.")?;
+-    let stack = package.join("scripts/launch-stack.ps1");
+-    let sfu = bin.join("livekit-server.exe");
++    let stack = crate::local_host::launch_script(package);
++    let sfu = bin.join(crate::local_host::VIDEO_SERVER);
+     if !stack.is_file() || !sfu.is_file() {
+         return Err("Extract the complete Relay package before hosting.".into());
+     }
+@@ -3830,11 +3830,11 @@ impl Worker {
+                     .parent()
+                     .and_then(|path| path.parent())
+                     .ok_or("Cannot locate the Relay package.")?;
+-                let stack = package.join("scripts/launch-stack.ps1");
++                let stack = crate::local_host::launch_script(package);
+                 let sfu = server
+                     .parent()
+                     .ok_or("Cannot locate the video server.")?
+-                    .join("livekit-server.exe");
++                    .join(crate::local_host::VIDEO_SERVER);
+                 if !stack.is_file() || !sfu.is_file() {
+                     return Err("Extract the complete Relay package before hosting.".into());
+                 }
+@@ -4276,12 +4276,12 @@ impl Worker {
+         }
+         std::fs::create_dir_all(&data).map_err(|_| "Cannot create server storage.")?;
+         if let Some(package) = server.parent().and_then(|path| path.parent()) {
+-            let stack = package.join("scripts").join("launch-stack.ps1");
++            let stack = crate::local_host::launch_script(package);
+             if stack.is_file() {
+                 let sfu = server
+                     .parent()
+                     .ok_or("Cannot locate the video server.")?
+-                    .join("livekit-server.exe");
++                    .join(crate::local_host::VIDEO_SERVER);
+                 if !sfu.is_file() {
+                     return Err("The bundled video server is missing. Extract the complete Relay package and try again.".into());
+                 }
+@@ -4359,7 +4359,7 @@ impl Worker {
+ 
+     /// Developer builds for a browser run the same steps with an executable
+     /// `launch-stack.ps1` of their own (`scripts/test-accounts-and-servers.py`).
+-    #[cfg(any(windows, feature = "web-ui-loopback"))]
++    #[cfg(any(windows, target_os = "linux"))]
+     fn host_stack(
+         &mut self,
+         server: PathBuf,
+@@ -4393,9 +4393,11 @@ impl Worker {
+                 .creation_flags(0x08000000);
+             command
+         };
+-        // no-console: never compiled on Windows.
+-        #[cfg(not(windows))]
+-        let mut command = std::process::Command::new(script);
++        #[cfg(target_os = "linux")]
++        let mut command = {
++            let _ = script;
++            crate::linux::stack::launcher()
++        };
+         if let Ok(Some(provider)) = crate::central_account::Provider::configured() {
+             provider.configure_host(&mut command);
+         }
+@@ -4499,7 +4501,7 @@ impl Worker {
+         ))
+     }
+ 
+-    #[cfg(not(any(windows, feature = "web-ui-loopback")))]
++    #[cfg(not(any(windows, target_os = "linux")))]
+     fn host_stack(
+         &mut self,
+         _server: PathBuf,
+@@ -4712,11 +4714,11 @@ impl Worker {
+             .parent()
+             .and_then(|p| p.parent())
+             .ok_or("Cannot locate the Relay package.")?;
+-        let stack = package.join("scripts/launch-stack.ps1");
++        let stack = crate::local_host::launch_script(package);
+         let sfu = server
+             .parent()
+             .ok_or("Cannot locate the video server.")?
+-            .join("livekit-server.exe");
++            .join(crate::local_host::VIDEO_SERVER);
+         if !server.is_file() || !stack.is_file() || !sfu.is_file() {
+             return Err(
+                 "Extract the complete Relay package before sharing. Your server was left running."
+diff --git a/crates/relay-client/src/notifications.rs b/crates/relay-client/src/notifications.rs
+index b1bc9a3a94c076c76114adbcc18fa7560486dd7e..d0a2756000bae0f0045934e185518aca2e37bac5 100644
+--- a/crates/relay-client/src/notifications.rs
++++ b/crates/relay-client/src/notifications.rs
+@@ -249,8 +249,21 @@ impl Notifications {
+         }
+         #[cfg(not(target_os = "windows"))]
+         {
+-            let _ = notification;
+-            Err("Native notifications are currently available on Windows.".into())
++            if notification.background_only && self.app_focused() {
++                return Ok(());
++            }
++            let (clicks, accounts) = (self.clicks.clone(), self.accounts.clone());
++            let (wake, ctx) = (self.click_wake.clone(), self.ctx.clone());
++            crate::linux::notify::show(notification, Arc::new(move |click| {
++                if !guard_valid(click.guard.as_ref()) || !account_allowed(&accounts, &click.origin) {
++                    return;
++                }
++                clicks.lock().unwrap_or_else(|e| e.into_inner()).push_back(click);
++                if let Some(wake) = &*wake.lock().unwrap_or_else(|e| e.into_inner()) {
++                    wake();
++                }
++                ctx.request_repaint();
++            }))
+         }
+     }
+     pub(crate) fn refresh_guards(&self) {
+@@ -266,7 +279,7 @@ impl Notifications {
+         }
+         #[cfg(not(windows))]
+         {
+-            self.ctx.input(|input| input.focused)
++            crate::web_shell::window::focused()
+         }
+     }
+     pub fn clicked(&self) -> Vec<NotificationClick> {
+@@ -626,7 +639,7 @@ mod native {
+                                 },
+                             );
+                         } else {
+-                            self.error("Windows could not show this notification.".into());
++                            self.error("Your desktop could not show this notification.".into());
+                         }
+                     }
+                     #[cfg(test)]
+diff --git a/crates/relay-client/src/passkeys.rs b/crates/relay-client/src/passkeys.rs
+index 1902314d2ffbe36b8eaa9338bebc07b91cce8a6d..d6186a57dcfc8c5a55400a06e195344aa69b75c3 100644
+--- a/crates/relay-client/src/passkeys.rs
++++ b/crates/relay-client/src/passkeys.rs
+@@ -261,7 +261,7 @@ mod imp {
+ mod imp {
+     use super::Signed;
+     use serde_json::Value;
+-    const UNAVAILABLE: &str = "Passkeys need Windows Hello.";
++    const UNAVAILABLE: &str = "Passkeys are not available on Linux yet.";
+     pub(super) fn available() -> bool {
+         false
+     }
+diff --git a/crates/relay-client/src/replica_copy.rs b/crates/relay-client/src/replica_copy.rs
+index dc0fea3f8f97d26798cb81d2869428263f8f753d..1c4f3268eb4d7ed8fc09a1cf2899ae4a8e745204 100644
+--- a/crates/relay-client/src/replica_copy.rs
++++ b/crates/relay-client/src/replica_copy.rs
+@@ -272,7 +272,7 @@ impl Fault {
+             Fault::Route => "Relay could not open a safe connection to the community.",
+             Fault::Unsupported => "A copy needs an HTTPS address, Relay's private connection or this PC. This address is none of those.",
+             Fault::NoAccess => "This PC no longer holds access for the copy. Start it again to allow it.",
+-            Fault::Vault => "Windows could not read the saved access for this copy.",
++            Fault::Vault => "Your desktop's password store could not read the saved access for this copy.",
+             Fault::Missing => "The Relay copy component was not found beside Relay. Reinstall Relay.",
+             Fault::Protocol => "The copy component answered in an unexpected way.",
+         }
+diff --git a/crates/relay-client/src/rtc.rs b/crates/relay-client/src/rtc.rs
+index c31a2597bd644fc23ccc4fd165f826119094ca28..7c1bb1385c62ef9bce13a05a4ca0947b6215c8ed 100644
+--- a/crates/relay-client/src/rtc.rs
++++ b/crates/relay-client/src/rtc.rs
+@@ -8,7 +8,7 @@ use crate::capture::{
+ use crate::e2ee::CallKeys;
+ #[cfg(target_os = "windows")]
+ use crate::hardware_encoder::HardwareEncoder;
+-#[cfg(target_os = "windows")]
++#[cfg(any(windows, target_os = "linux"))]
+ use crate::process_audio::{ProcessAudioFrame, ProcessAudioSession};
+ use eframe::egui::{ColorImage, Context};
+ use futures_util::{FutureExt, StreamExt};
+@@ -243,7 +243,7 @@ enum Command {
+         after_publish: Option<RecoveryPause>,
+         reply: tokio::sync::oneshot::Sender<Result<(), String>>,
+     },
+-    #[cfg(all(test, target_os = "windows"))]
++    #[cfg(all(test, any(windows, target_os = "linux")))]
+     TestApplicationAudio {
+         receiver: Receiver<ProcessAudioFrame>,
+         reply: tokio::sync::oneshot::Sender<Result<livekit::id::TrackSid, String>>,
+@@ -657,7 +657,7 @@ struct Publication {
+     adaptive_samples: u64,
+     #[cfg(test)]
+     recovery_pause: Option<RecoveryPause>,
+-    #[cfg(target_os = "windows")]
++    #[cfg(any(windows, target_os = "linux"))]
+     audio: Option<ApplicationPublication>,
+ }
+ #[cfg(test)]
+@@ -670,7 +670,7 @@ struct RecoveryGate {
+     reached: tokio::sync::oneshot::Sender<()>,
+     resume: tokio::sync::oneshot::Receiver<()>,
+ }
+-#[cfg(target_os = "windows")]
++#[cfg(any(windows, target_os = "linux"))]
+ struct ApplicationPublication {
+     capture: ProcessAudioSession,
+     receiver: Receiver<ProcessAudioFrame>,
+@@ -1022,7 +1022,7 @@ async fn worker(
+                     }else{Err("Owned source is not attached".into())};
+                     let _=reply.send(result);
+                 },
+-                #[cfg(all(test,target_os="windows"))]
++                #[cfg(all(test,any(windows,target_os="linux")))]
+                 Some(Command::TestApplicationAudio{receiver,reply})=>{
+                     let result=if let Some(current)=publications.get_mut(&false){
+                         attach_synthetic_application_audio(&room,current,state,receiver).await
+@@ -1215,7 +1215,7 @@ async fn worker(
+                         Err(VideoPumpError::SoftwareFallback{error,dimensions})=>begin_video_recovery(&room,publication,&mut jobs,state,*camera,dimensions,#[cfg(test)](None,None)).map_err(|recovery|format!("Automatic video recovery failed: {recovery} (hardware: {error})")),
+                     }};
+                     if let Err(error)=pumped{if let Ok(mut slot)=state.errors.lock(){*slot=Some(error);}failed.push(*camera);state.ctx.request_repaint();}
+-                    #[cfg(target_os="windows")]
++                    #[cfg(any(windows,target_os="linux"))]
+                     if let Err(error)=pump_application_audio(publication,state,*camera).await {
+                         if let Ok(mut slot)=state.errors.lock(){*slot=Some(error);}
+                         if let Err(error)=stop_failed_application_audio(&room,publication,&mut jobs,state,*camera){stop_protected_media(state,&error);terminal_error=Some(error);}
+@@ -1547,7 +1547,7 @@ enum SourceJobOutput {
+ struct CancelledCapture {
+     capture: CaptureSession,
+     receiver: Receiver<RawCaptureFrame>,
+-    #[cfg(target_os = "windows")]
++    #[cfg(any(windows, target_os = "linux"))]
+     audio: Option<(ProcessAudioSession, Receiver<ProcessAudioFrame>)>,
+ }
+ struct CaptureReleaseError {
+@@ -1591,7 +1591,7 @@ fn detach_source(
+             track.rtc_track().set_enabled(false);
+         }
+     }
+-    #[cfg(target_os = "windows")]
++    #[cfg(any(windows, target_os = "linux"))]
+     if let Some(audio) = publication.audio.as_ref() {
+         audio.capture.cancel();
+         audio.source.clear_buffer();
+@@ -1622,7 +1622,7 @@ async fn retire_detached_publication(
+     publication.capture.cancel();
+     publication.pipeline = VideoPipeline::Software;
+     let retirement = async {
+-        #[cfg(target_os = "windows")]
++        #[cfg(any(windows, target_os = "linux"))]
+         if let Some(audio) = publication.audio.as_ref() {
+             audio.capture.cancel();
+             audio.source.clear_buffer();
+@@ -1676,7 +1676,7 @@ async fn release_cancelled_publication(
+     // HardwareEncoder owns a COM/MF apartment on this RTC owner. Dispose it
+     // here before moving only capture-session ownership to its release thread.
+     publication.pipeline = VideoPipeline::Software;
+-    #[cfg(target_os = "windows")]
++    #[cfg(any(windows, target_os = "linux"))]
+     let audio = publication.audio.take().map(|audio| {
+         audio.capture.cancel();
+         audio.source.clear_buffer();
+@@ -1685,7 +1685,7 @@ async fn release_cancelled_publication(
+     let capture = Box::new(CancelledCapture {
+         capture: publication.capture,
+         receiver: publication.receiver,
+-        #[cfg(target_os = "windows")]
++        #[cfg(any(windows, target_os = "linux"))]
+         audio,
+     });
+     // SDK sources, encoder, statistics and metadata are disposed on this owner.
+@@ -1706,12 +1706,12 @@ async fn release_cancelled_capture(
+                 let CancelledCapture {
+                     capture,
+                     receiver,
+-                    #[cfg(target_os = "windows")]
++                    #[cfg(any(windows, target_os = "linux"))]
+                     audio,
+                 } = *capture;
+                 drop(receiver);
+                 drop(capture);
+-                #[cfg(target_os = "windows")]
++                #[cfg(any(windows, target_os = "linux"))]
+                 drop(audio);
+             }
+         }) {
+@@ -1744,7 +1744,7 @@ async fn release_cancelled_capture(
+ fn retain_failed_capture(jobs: &mut SourceJobs, mut publication: Publication) {
+     publication.capture.cancel();
+     publication.pipeline = VideoPipeline::Software;
+-    #[cfg(target_os = "windows")]
++    #[cfg(any(windows, target_os = "linux"))]
+     if let Some(audio) = publication.audio.as_ref() {
+         audio.capture.cancel();
+         audio.source.clear_buffer();
+@@ -2299,7 +2299,7 @@ fn poll_source_jobs(
+                     {
+                         return Err("Started video could not confirm protection".into());
+                     }
+-                    #[cfg(target_os = "windows")]
++                    #[cfg(any(windows, target_os = "linux"))]
+                     let audio_track = if let Some(audio) = publication.audio.as_ref() {
+                         let audio_publication = room
+                             .local_participant()
+@@ -2326,7 +2326,7 @@ fn poll_source_jobs(
+                         .tracks
+                         .lock()
+                         .map_err(|_| "Started video ownership unavailable")?;
+-                    #[cfg(target_os = "windows")]
++                    #[cfg(any(windows, target_os = "linux"))]
+                     let mut audio_tracks = state
+                         .audio_tracks
+                         .lock()
+@@ -2338,7 +2338,7 @@ fn poll_source_jobs(
+                         return Err("Started source would replace an attached capture".into());
+                     }
+                     tracks.insert(camera, track.clone());
+-                    #[cfg(target_os = "windows")]
++                    #[cfg(any(windows, target_os = "linux"))]
+                     if let Some(audio_track) = audio_track {
+                         audio_tracks.insert(camera, audio_track.clone());
+                         audio_track.rtc_track().set_enabled(true);
+@@ -2585,7 +2585,7 @@ fn handle_local_publication(
+                 current.native_id = track.rtc_track().id();
+                 return Ok(());
+             }
+-            #[cfg(target_os = "windows")]
++            #[cfg(any(windows, target_os = "linux"))]
+             if let Some(audio) = current.audio.as_mut() {
+                 let same_audio = audio.native_id == track.rtc_track().id()
+                     && state.audio_tracks.lock().is_ok_and(|tracks| {
+@@ -2663,7 +2663,7 @@ fn handle_local_publication(
+     Ok(())
+ }
+ 
+-#[cfg(target_os = "windows")]
++#[cfg(any(windows, target_os = "linux"))]
+ fn stop_failed_application_audio(
+     room: &Arc<Room>,
+     publication: &mut Publication,
+@@ -2928,7 +2928,7 @@ async fn recover_software_publication_inner(
+             result = &mut publishing => break result.map_err(|error| format!("Publish protected software video: {error}")),
+             _ = &mut deadline => break Err("Protected software video recovery timed out".into()),
+             _ = audio_tick.tick() => {
+-                #[cfg(target_os = "windows")]
++                #[cfg(any(windows, target_os = "linux"))]
+                 if current_source(state,camera,generation) {
+                     if let Err(error) = pump_application_audio(current,state,camera).await {
+                         if let Ok(mut slot)=state.errors.lock(){*slot=Some(error);}
+@@ -3214,7 +3214,7 @@ async fn start_publication(
+         adaptive_samples: 0,
+         #[cfg(test)]
+         recovery_pause: None,
+-        #[cfg(target_os = "windows")]
++        #[cfg(any(windows, target_os = "linux"))]
+         audio: None,
+     };
+     match registry.current(state, room) {
+@@ -3227,7 +3227,7 @@ async fn start_publication(
+         }
+         Ok(true) => {}
+     }
+-    #[cfg(target_os = "windows")]
++    #[cfg(any(windows, target_os = "linux"))]
+     if options.application_audio && !camera && current_source(state, camera, generation) {
+         match start_application_audio(room, state, generation, &audio_capture_source, registry)
+             .await
+@@ -3266,7 +3266,7 @@ fn report_source_error(state: &WorkerState, camera: bool, generation: u64, error
+         state.ctx.request_repaint();
+     }
+ }
+-#[cfg(target_os = "windows")]
++#[cfg(any(windows, target_os = "linux"))]
+ async fn start_application_audio(
+     room: &Room,
+     state: &WorkerState,
+@@ -3359,7 +3359,7 @@ async fn start_application_audio(
+         native_id: track.rtc_track().id(),
+     }))
+ }
+-#[cfg(all(test, target_os = "windows"))]
++#[cfg(all(test, any(windows, target_os = "linux")))]
+ async fn attach_synthetic_application_audio(
+     room: &Room,
+     publication: &mut Publication,
+@@ -3428,7 +3428,7 @@ async fn attach_synthetic_application_audio(
+     track.rtc_track().set_enabled(true);
+     Ok(sid)
+ }
+-#[cfg(target_os = "windows")]
++#[cfg(any(windows, target_os = "linux"))]
+ async fn pump_application_audio(
+     publication: &mut Publication,
+     state: &WorkerState,
+@@ -3489,7 +3489,7 @@ async fn pump_application_audio(
+     }
+     Ok(())
+ }
+-#[cfg(all(test, target_os = "windows"))]
++#[cfg(all(test, any(windows, target_os = "linux")))]
+ async fn stop_application_audio(
+     room: &Room,
+     publication: &mut Publication,
+diff --git a/crates/relay-client/src/rtc_tests.rs b/crates/relay-client/src/rtc_tests.rs
+index 8dfee4b86c914598d9e5632364b9bb64d6a19327..325621be6bd1cf32e92555e7f2cd9da452b91f67 100644
+--- a/crates/relay-client/src/rtc_tests.rs
++++ b/crates/relay-client/src/rtc_tests.rs
+@@ -124,7 +124,7 @@ pub(super) fn recovery_fixture_publication(
+         rate_bitrate: None, told_limit: None, viewer_behind_at: None,
+         adaptive_samples: 0,
+         recovery_pause: None,
+-        #[cfg(target_os = "windows")]
++        #[cfg(any(windows, target_os = "linux"))]
+         audio: None,
+     }
+ }
+@@ -236,7 +236,7 @@ async fn stale_sid_cleanup_keeps_the_replacement_receiver_and_its_cached_pixels(
+     assert!(receivers.is_empty() && frames.lock().unwrap().frames.is_empty());
+ }
+ 
+-#[cfg(target_os = "windows")]
++#[cfg(any(windows, target_os = "linux"))]
+ async fn recovery_encoded_fixture(
+     room: &Room,
+     state: &WorkerState,
+@@ -279,7 +279,7 @@ async fn recovery_encoded_fixture(
+     recovery_fixture_publication(source, old.sid(), native_id, options, generation)
+ }
+ 
+-#[cfg(target_os = "windows")]
++#[cfg(any(windows, target_os = "linux"))]
+ async fn recovery_fixture_transition(
+     room: &Room,
+     current: &mut Publication,
+@@ -304,7 +304,7 @@ async fn recovery_fixture_transition(
+     result
+ }
+ 
+-#[cfg(target_os = "windows")]
++#[cfg(any(windows, target_os = "linux"))]
+ async fn close_recovery_controller(session: &mut RtcSession) {
+     session.cancel();
+     tokio::time::timeout(Duration::from_secs(12), async {
+@@ -325,7 +325,7 @@ async fn close_recovery_controller(session: &mut RtcSession) {
+     }
+ }
+ 
+-#[cfg(target_os = "windows")]
++#[cfg(any(windows, target_os = "linux"))]
+ #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+ #[ignore = "Explicit owned loopback SFU software recovery and cancellation fixture; generated pixels, no hardware encoder or devices"]
+ async fn actual_protected_software_recovery_preserves_capture_audio_and_cancels_stale_replacements()
+@@ -692,7 +692,7 @@ async fn software_publication_delivers_native_frames_while_hidden_and_rejects_st
+         rate_bitrate: None, told_limit: None, viewer_behind_at: None,
+         adaptive_samples: 0,
+         recovery_pause: None,
+-        #[cfg(target_os = "windows")]
++        #[cfg(any(windows, target_os = "linux"))]
+         audio: None,
+     };
+     let generated = |timestamp_us| RawCaptureFrame {
+@@ -1294,7 +1294,7 @@ async fn actual_controller_reconnect_updates_publications_and_keeps_stop_termina
+         let publications = room.local_participant().track_publications();
+         assert_eq!(publications.len(), 1);
+         let previous_publication = publications.values().next().unwrap().clone();
+-        #[cfg(target_os = "windows")]
++        #[cfg(any(windows, target_os = "linux"))]
+         let previous_track = previous_publication.track().unwrap();
+         let previous = previous_publication.sid();
+         let decoded = viewer.decoded_frames();
+@@ -1344,7 +1344,7 @@ async fn actual_controller_reconnect_updates_publications_and_keeps_stop_termina
+             generation,
+             "Recovery restarted capture generation"
+         );
+-        #[cfg(target_os = "windows")]
++        #[cfg(any(windows, target_os = "linux"))]
+         if scenario != livekit::SimulateScenario::SignalReconnect {
+             assert_eq!(
+                 publication.track().unwrap().rtc_track().id(),
+@@ -3136,7 +3136,7 @@ async fn actual_sfu_generated_application_audio_hidden_video_and_cleanup() {
+     }
+ }
+ 
+-#[cfg(target_os = "windows")]
++#[cfg(any(windows, target_os = "linux"))]
+ async fn concurrent_deadline<T>(
+     limit: Duration,
+     label: &str,
+@@ -3147,7 +3147,7 @@ async fn concurrent_deadline<T>(
+         .map_err(|_| format!("Owned concurrent fixture deadline: {label}"))
+ }
+ 
+-#[cfg(target_os = "windows")]
++#[cfg(any(windows, target_os = "linux"))]
+ fn concurrent_fixture_source() -> CaptureSource {
+     CaptureSource {
+         id: "relay-owned-concurrent-fixture".into(),
+@@ -3158,7 +3158,7 @@ fn concurrent_fixture_source() -> CaptureSource {
+     }
+ }
+ 
+-#[cfg(target_os = "windows")]
++#[cfg(any(windows, target_os = "linux"))]
+ fn concurrent_local_video(
+     room: &Room,
+     camera: bool,
+@@ -3188,7 +3188,7 @@ fn concurrent_local_video(
+     Ok((publication.clone(), track))
+ }
+ 
+-#[cfg(target_os = "windows")]
++#[cfg(any(windows, target_os = "linux"))]
+ async fn concurrent_room(session: &RtcSession) -> Result<Arc<Room>, String> {
+     let (reply, result) = tokio::sync::oneshot::channel();
+     concurrent_deadline(
+@@ -3203,7 +3203,7 @@ async fn concurrent_room(session: &RtcSession) -> Result<Arc<Room>, String> {
+         .map_err(|_| "Concurrent RTC owner dropped inspection response".into())
+ }
+ 
+-#[cfg(target_os = "windows")]
++#[cfg(any(windows, target_os = "linux"))]
+ async fn concurrent_wait_attached(
+     publisher: &RtcSession,
+     room: &Room,
+@@ -3236,7 +3236,7 @@ async fn concurrent_wait_attached(
+     }
+ }
+ 
+-#[cfg(target_os = "windows")]
++#[cfg(any(windows, target_os = "linux"))]
+ async fn concurrent_wait_native_decoded(
+     viewer: &RtcSession,
+     room: &Room,
+@@ -3321,7 +3321,7 @@ async fn concurrent_wait_native_decoded(
+     }
+ }
+ 
+-#[cfg(target_os = "windows")]
++#[cfg(any(windows, target_os = "linux"))]
+ async fn concurrent_native_audio(
+     room: &Room,
+     keys: &CallKeys,
+@@ -3357,7 +3357,7 @@ async fn concurrent_native_audio(
+     }
+ }
+ 
+-#[cfg(target_os = "windows")]
++#[cfg(any(windows, target_os = "linux"))]
+ async fn concurrent_rtp_bytes(track: &LocalVideoTrack) -> Result<u64, String> {
+     let stats = concurrent_deadline(
+         Duration::from_secs(1),
+@@ -3375,7 +3375,7 @@ async fn concurrent_rtp_bytes(track: &LocalVideoTrack) -> Result<u64, String> {
+         .sum())
+ }
+ 
+-#[cfg(target_os = "windows")]
++#[cfg(any(windows, target_os = "linux"))]
+ async fn concurrent_audio_rtp_bytes_with_limit(
+     track: &LocalAudioTrack,
+     limit: Duration,
+@@ -3392,12 +3392,12 @@ async fn concurrent_audio_rtp_bytes_with_limit(
+         .sum())
+ }
+ 
+-#[cfg(target_os = "windows")]
++#[cfg(any(windows, target_os = "linux"))]
+ async fn concurrent_audio_rtp_bytes(track: &LocalAudioTrack) -> Result<u64, String> {
+     concurrent_audio_rtp_bytes_with_limit(track, Duration::from_secs(1)).await
+ }
+ 
+-#[cfg(target_os = "windows")]
++#[cfg(any(windows, target_os = "linux"))]
+ async fn concurrent_observe_live(
+     publisher: &RtcSession,
+     viewer: &RtcSession,
+@@ -3626,7 +3626,7 @@ async fn concurrent_observe_live(
+     result.map_err(|error: String| format!("{error}; concurrent probe diagnostics={diagnostics}"))
+ }
+ 
+-#[cfg(target_os = "windows")]
++#[cfg(any(windows, target_os = "linux"))]
+ async fn concurrent_stopped_audio_stats(track: &LocalAudioTrack) -> Result<Option<u64>, String> {
+     let result = concurrent_deadline(
+         Duration::from_secs(1),
+@@ -3648,7 +3648,7 @@ async fn concurrent_stopped_audio_stats(track: &LocalAudioTrack) -> Result<Optio
+     }))
+ }
+ 
+-#[cfg(target_os = "windows")]
++#[cfg(any(windows, target_os = "linux"))]
+ async fn concurrent_camera_after_screen_audio_stop(
+     publisher: &RtcSession,
+     viewer: &RtcSession,
+@@ -3728,7 +3728,7 @@ async fn concurrent_camera_after_screen_audio_stop(
+     }))
+ }
+ 
+-#[cfg(target_os = "windows")]
++#[cfg(any(windows, target_os = "linux"))]
+ async fn concurrent_replay_late(
+     publisher: &RtcSession,
+     publication: LocalTrackPublication,
+@@ -3755,7 +3755,7 @@ async fn concurrent_replay_late(
+         .map_err(|_| "Concurrent owner dropped late event response")?
+ }
+ 
+-#[cfg(target_os = "windows")]
++#[cfg(any(windows, target_os = "linux"))]
+ #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+ #[ignore = "Explicit owned loopback SFU pending recovery fixture; generated video and PCM, no hardware encoder or devices"]
+ async fn actual_pending_recovery_keeps_simultaneous_video_and_generated_application_audio_live() {
+@@ -4499,7 +4499,7 @@ async fn actual_pending_recovery_keeps_simultaneous_video_and_generated_applicat
+     .unwrap();
+ }
+ 
+-#[cfg(target_os = "windows")]
++#[cfg(any(windows, target_os = "linux"))]
+ async fn reconnect_audio_mixer_progress(sink: &ApplicationAudioSink) -> Result<Value, String> {
+     let mut windows = Vec::new();
+     // Use the production render callback without opening an output device.
+@@ -4530,7 +4530,7 @@ async fn reconnect_audio_mixer_progress(sink: &ApplicationAudioSink) -> Result<V
+     Ok(json!(windows))
+ }
+ 
+-#[cfg(target_os = "windows")]
++#[cfg(any(windows, target_os = "linux"))]
+ #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+ #[ignore = "Owned loopback SFU application audio across SDK signal/full reconnect, generated PCM only"]
+ async fn actual_application_audio_survives_signal_and_full_reconnect_then_stops() {
+diff --git a/crates/relay-client/src/share_thumbnails.rs b/crates/relay-client/src/share_thumbnails.rs
+index d4ebf4429455723cf1a1415a84ba33bd30154fd1..e6e1de6e571469a5e512d16932e81006a0b8888f 100644
+--- a/crates/relay-client/src/share_thumbnails.rs
++++ b/crates/relay-client/src/share_thumbnails.rs
+@@ -62,9 +62,10 @@ fn grab(source: &CaptureSource) -> Option<Thumbnail> {
+     }
+ }
+ 
+-#[cfg(not(windows))]
+-fn grab(_source: &CaptureSource) -> Option<Thumbnail> {
+-    None
++#[cfg(target_os = "linux")]
++fn grab(source: &CaptureSource) -> Option<Thumbnail> {
++    let picture = crate::linux::screen::picture_of(source)?;
++    Some(Thumbnail { width: picture.width(), height: picture.height(), rgba: picture.into_raw() })
+ }
+ 
+ #[cfg(windows)]
+diff --git a/crates/relay-client/src/start_problem.rs b/crates/relay-client/src/start_problem.rs
+index 522e1e813df24260a2251f369f5d130cb72af500..5a0842258849df6802c6f26b1ad92576308ef1b5 100644
+--- a/crates/relay-client/src/start_problem.rs
++++ b/crates/relay-client/src/start_problem.rs
+@@ -41,6 +41,13 @@ pub(crate) fn fatal(problem: &str) -> ! {
+             .unwrap_or_default();
+         dialog(&format!("Relay could not start.\n\n{problem}{log}"), MB_ICONERROR | MB_OK);
+     }
++    #[cfg(target_os = "linux")]
++    if !silent() {
++        let log = crate::client_log::folder()
++            .map(|folder| format!("\n\nDetails are in Relay's log:\n{}", folder.join("relay.log").display()))
++            .unwrap_or_default();
++        crate::linux::shell::dialog("error", &format!("Relay could not start.\n\n{problem}{log}"), &["OK"], 0, 0);
++    }
+     #[cfg(not(windows))]
+     eprintln!("{problem}");
+     std::process::exit(2)
+@@ -54,6 +61,10 @@ pub(crate) fn ask(question: &str) -> bool {
+         use windows::Win32::UI::WindowsAndMessaging::{IDYES, MB_DEFBUTTON2, MB_ICONWARNING, MB_YESNO};
+         return dialog(question, MB_ICONWARNING | MB_YESNO | MB_DEFBUTTON2) == IDYES;
+     }
++    #[cfg(target_os = "linux")]
++    if !silent() {
++        return crate::linux::shell::dialog("warning", question, &["Yes", "No"], 1, 1) == Some(0);
++    }
+     let _ = question;
+     false
+ }
+diff --git a/crates/relay-client/src/streamer_mode.rs b/crates/relay-client/src/streamer_mode.rs
+index 836f612984676b878fccb13bbb488f7bf5b04d9f..204ee7e6542de21d31dbb96f26587540e594eb37 100644
+--- a/crates/relay-client/src/streamer_mode.rs
++++ b/crates/relay-client/src/streamer_mode.rs
+@@ -43,6 +43,8 @@ impl Default for Settings {
+ /// Executable names of broadcasting programs, compared without case.
+ const STREAMING_PROGRAMS: &[&str] = &[
+     "obs64.exe",
++    "obs",
++    "streamlabs-desktop",
+     "obs32.exe",
+     "obs.exe",
+     "streamlabs obs.exe",
+diff --git a/crates/relay-client/src/tailscale_connect.rs b/crates/relay-client/src/tailscale_connect.rs
+index 99cb44fafc68883b9559e4398b6b396748336616..ce899718ad86e6789f68befca43ac4b9a34ab895 100644
+--- a/crates/relay-client/src/tailscale_connect.rs
++++ b/crates/relay-client/src/tailscale_connect.rs
+@@ -88,21 +88,24 @@ fn parse(bytes: &[u8]) -> Result<Status, String> {
+     })
+ }
+ 
+-#[cfg(windows)]
+ pub fn check() -> Result<Status, String> {
++    #[cfg(windows)]
+     use std::os::windows::process::CommandExt;
+-    let path = PathBuf::from(r"C:\Program Files\Tailscale\tailscale.exe");
++    let path = PathBuf::from(if cfg!(windows) { r"C:\Program Files\Tailscale\tailscale.exe" } else { "/usr/bin/tailscale" });
+     if !path.is_file() {
+         return Ok(Status {
+             address: None,
+             message: "Install Tailscale on both PCs, then sign in with your own accounts.".into(),
+         });
+     }
+-    let mut child = Command::new(path)
++    let mut command = Command::new(path);
++    command
+         .args(["status", "--json", "--peers=false"])
+         .stdout(Stdio::piped())
+-        .stderr(Stdio::null())
+-        .creation_flags(0x08000000)
++        .stderr(Stdio::null());
++    #[cfg(windows)]
++    command.creation_flags(0x08000000);
++    let mut child = command
+         .spawn()
+         .map_err(|_| "Cannot check Tailscale. Open it and try again.")?;
+     let output = child.stdout.take().ok_or("Cannot read Tailscale status.")?;
+@@ -160,11 +163,6 @@ pub fn check() -> Result<Status, String> {
+     }
+ }
+ 
+-#[cfg(not(windows))]
+-pub fn check() -> Result<Status, String> {
+-    Err("This Tailscale setup currently requires the Windows app.".into())
+-}
+-
+ #[cfg(test)]
+ mod tests {
+     use super::*;
+diff --git a/crates/relay-client/src/thread_priority.rs b/crates/relay-client/src/thread_priority.rs
+index de43353d0c740b1bc7b2fe5baecda7d5d7031b75..94f7de71f2417dd683993ae3dbefbfb24b6c3010 100644
+--- a/crates/relay-client/src/thread_priority.rs
++++ b/crates/relay-client/src/thread_priority.rs
+@@ -119,6 +119,8 @@ pub(crate) struct AudioThreadGuard;
+ #[cfg(not(windows))]
+ impl AudioThreadGuard {
+     pub(crate) fn new(_: &str) -> Self {
++        #[cfg(target_os = "linux")]
++        crate::linux::sound::hurry();
+         Self
+     }
+ }
+diff --git a/crates/relay-client/src/update_ui.rs b/crates/relay-client/src/update_ui.rs
+index 86a069282379850687ed76a860efa5acca8a9978..db886d625570b6ecf1d83e334cb5821e2baf5925 100644
+--- a/crates/relay-client/src/update_ui.rs
++++ b/crates/relay-client/src/update_ui.rs
+@@ -94,6 +94,17 @@ pub(crate) struct Controller {
+ 
+ impl Controller {
+     pub fn new(ctx: &egui::Context) -> Self {
++        // The signed feed holds Windows installers. On Linux Relay says when a
++        // newer version is out, and the person installs it like other packages.
++        #[cfg(target_os = "linux")]
++        {
++            let _ = ctx;
++            let mut controller = Self::inactive(State::Disabled);
++            controller.notices_enabled = option_env!("RELAY_BUILD_SEQUENCE").is_some_and(|text| !text.is_empty());
++            return controller;
++        }
++        #[cfg(not(target_os = "linux"))]
++        {
+         let mut controller = Self::from_policy(
+             relay_updater::bundled_publisher(),
+             relay_updater::bundled_early_publisher(),
+@@ -112,6 +123,7 @@ impl Controller {
+         controller.notices_enabled = cfg!(all(target_os = "windows", target_arch = "x86_64"))
+             && matches!(controller.state, State::Disabled);
+         controller
++        }
+     }
+ 
+     fn from_policy(
+@@ -236,7 +248,7 @@ impl Controller {
+             match release_notice::Worker::start(
+                 env!("CARGO_PKG_VERSION").into(),
+                 env!("RELAY_BUILD_SEQUENCE").into(),
+-                true, // This distribution currently publishes Windows previews.
++                cfg!(any(windows, target_os = "linux")), // Both systems have previews.
+                 move || wake.request_repaint(),
+             ) {
+                 Ok(job) => self.notice_job = Some(job),
+@@ -697,7 +709,7 @@ fn show_folder(path: &std::path::Path) -> Result<(), String> {
+ }
+ #[cfg(not(windows))]
+ fn show_folder(_path: &std::path::Path) -> Result<(), String> {
+-    Err("This update is for Windows.".into())
++    Err("This update is for Linux.".into())
+ }
+ 
+ #[cfg(test)]
+diff --git a/crates/relay-client/src/update_ui/release_notice.rs b/crates/relay-client/src/update_ui/release_notice.rs
+index e9a1286604ac85c0574dd5f5d902a22e7bb4fba4..690de5c3d0f04559cc455ab2c6c1bc2f0f0759ee 100644
+--- a/crates/relay-client/src/update_ui/release_notice.rs
++++ b/crates/relay-client/src/update_ui/release_notice.rs
+@@ -6,6 +6,8 @@ use std::{io::Read, sync::mpsc, time::Duration};
+ 
+ const API: &str = "https://api.github.com/repos/TheBengine/Relay/releases?per_page=10";
+ const REPOSITORY: &str = "https://github.com/TheBengine/Relay";
++/// The file of a release that this system installs.
++const PACKAGE: &str = if cfg!(target_os = "linux") { "relay-linux-amd64.deb" } else { "Relay-Setup.exe" };
+ const MAX_RESPONSE: u64 = 512 * 1024;
+ 
+ #[derive(Clone, Debug, PartialEq, Eq)]
+@@ -159,7 +161,10 @@ fn tag_version(tag: &str, prerelease: bool) -> Option<Version> {
+     if tag.len() > 80 {
+         return None;
+     }
+-    let tag = tag.strip_prefix('v')?;
++    // Experimental versions for Linux have releases of their own, tagged
++    // `linux-vX.Y.Z-experimental.N`. Relay on Windows reads none of them.
++    let own = if cfg!(target_os = "linux") { tag.strip_prefix("linux-") } else { None };
++    let tag = own.unwrap_or(tag).strip_prefix('v')?;
+     let Some((base, suffix)) = tag.split_once('-') else {
+         return version(tag);
+     };
+@@ -178,7 +183,8 @@ fn tag_version(tag: &str, prerelease: bool) -> Option<Version> {
+         return version(base);
+     }
+     let (label, revision) = suffix.split_once('.')?;
+-    if !matches!(label, "alpha" | "beta" | "rc") || number(revision)? == 0 {
++    let known = matches!(label, "alpha" | "beta" | "rc") || (own.is_some() && label == "experimental");
++    if !known || number(revision)? == 0 {
+         return None;
+     }
+     version(base)
+@@ -234,11 +240,11 @@ fn select_release(
+             continue;
+         }
+         let download = format!(
+-            "{REPOSITORY}/releases/download/{}/Relay-Setup.exe",
++            "{REPOSITORY}/releases/download/{}/{PACKAGE}",
+             release.tag_name
+         );
+         if !release.assets.iter().any(|asset| {
+-            asset.name == "Relay-Setup.exe"
++            asset.name == PACKAGE
+                 && asset.state == "uploaded"
+                 && asset.size > 0
+                 && asset.browser_download_url == download
+@@ -275,8 +281,8 @@ mod tests {
+         json!({
+             "tag_name": tag, "draft": false, "prerelease": prerelease,
+             "body": format!("Notes\n\nBuild: {sequence}-75addcc63de1  \nSource checkpoint: `abc`"),
+-            "assets": [{"name": "Relay-Setup.exe", "state": "uploaded", "size": 123,
+-                "browser_download_url": format!("{REPOSITORY}/releases/download/{tag}/Relay-Setup.exe")}]
++            "assets": [{"name": PACKAGE, "state": "uploaded", "size": 123,
++                "browser_download_url": format!("{REPOSITORY}/releases/download/{tag}/{PACKAGE}")}]
+         })
+     }
+ 
+@@ -322,6 +328,23 @@ mod tests {
+         );
+     }
+ 
++    #[test]
++    #[cfg(target_os = "linux")]
++    fn experimental_versions_for_linux_are_found() {
++        let first = release("linux-v2.2.0-experimental.1", "20261226230000", true);
++        let second = release("linux-v2.2.0-experimental.2", "20261227230000", true);
++        let mut windows = release("v2.3.0", "20261228000000", false);
++        windows["assets"][0]["name"] = json!("Relay-Setup.exe");
++        let found = select(vec![windows, second, first], true).unwrap();
++        assert_eq!(found.tag, "linux-v2.2.0-experimental.2");
++        assert_eq!(found.version, "2.2.0");
++        for tag in ["v2.2.0-experimental.1", "linux-2.2.0", "linux-v2.2.0-experimental.0"] {
++            assert_eq!(tag_version(tag, true), None, "{tag}");
++        }
++        // Only a prerelease may have the suffix, so it never becomes "latest".
++        assert_eq!(tag_version("linux-v2.2.0-experimental.1", false), None);
++    }
++
+     #[test]
+     fn semantic_version_tags_are_read_and_preview_dates_still_work() {
+         assert_eq!(tag_version("v1.0.0", false), Some([1, 0, 0]));
+diff --git a/crates/relay-client/src/update_ui/web_panel.rs b/crates/relay-client/src/update_ui/web_panel.rs
+index ba76e3fd1b74cb7aedb52a52adbae717b16f1282..982f82513876878f4a5f68841d9eff8f5e98fa20 100644
+--- a/crates/relay-client/src/update_ui/web_panel.rs
++++ b/crates/relay-client/src/update_ui/web_panel.rs
+@@ -17,25 +17,29 @@ impl Controller {
+             } else if self.notice_failed {
+                 "Couldn't check GitHub. You can try again or view the releases."
+             } else if self.notice.is_some() {
+-                "A new Relay preview is available."
++                if cfg!(target_os = "linux") { "A new version of Relay is available." } else { "A new Relay preview is available." }
+             } else if self.notice_checked {
+                 "No newer published build was found."
+             } else {
+-                "Relay can check GitHub for a newer preview."
++                if cfg!(target_os = "linux") { "Relay can check GitHub for a newer version." } else { "Relay can check GitHub for a newer preview." }
+             };
+             section.blocks.push(Block::Text { text: message.into() });
+             if let Some(notice) = &self.notice {
+                 section.blocks.push(Block::Link { text: format!("Download {}", notice.tag), url: notice.url.clone() });
+             }
+-            section.blocks.push(Block::Note { text: "For this preview, updates open on GitHub and you run the installer. Automatic installation will be available once signed updates are configured.".into() });
++            section.blocks.push(Block::Note { text: if cfg!(target_os = "linux") {
++                "Updates open on GitHub. Download the package and install it over this one; you stay signed in."
++            } else {
++                "For this preview, updates open on GitHub and you run the installer. Automatic installation will be available once signed updates are configured."
++            }.into() });
+             let can_check = self.notice_job.is_none() && self.retry_at.is_none_or(|at| Instant::now() >= at);
+             section.actions.push(Action::new("check", "Check for updates", Variant::Secondary).enabled(can_check));
+             section.blocks.push(releases);
+             return PanelView { sections: vec![section], ..Default::default() };
+         }
+         let message = match &self.state {
+-            State::Disabled => "Online updates aren't available in this build. Use a new Relay installer to update.",
+-            State::Unavailable => "Relay couldn't safely prepare updates. Use a new Relay installer to update.",
++            State::Disabled => "Online updates aren't available in this build. Use a new Relay package to update.",
++            State::Unavailable => "Relay couldn't safely prepare updates. Use a new Relay package to update.",
+             State::Idle => "Ready to check for updates.",
+             State::Checking => "Checking for updates…",
+             State::Current => "You're up to date.",
+@@ -135,7 +139,11 @@ impl Controller {
+             section.fields.push(Field::check(
+                 "automatic_update_checks",
+                 "Automatically check for updates",
+-                "Check after startup and every six hours. Relay downloads and verifies updates automatically when installed. Choose Restart at the top of Relay to apply an update.",
++                if cfg!(target_os = "linux") {
++                    "Check after startup and every six hours. Relay tells you when a new version is out."
++                } else {
++                    "Check after startup and every six hours. Relay downloads and verifies updates automatically when installed. Choose Restart at the top of Relay to apply an update."
++                },
+                 automatic_checks,
+             ));
+             if self.worker.is_some() {
+diff --git a/crates/relay-client/src/voice_qos.rs b/crates/relay-client/src/voice_qos.rs
+index dbd7aa13ad1da4da767ab7b0474a3f1be1968fae..4d43b70d134390f82930672600e157ec9236b60d 100644
+--- a/crates/relay-client/src/voice_qos.rs
++++ b/crates/relay-client/src/voice_qos.rs
+@@ -76,11 +76,33 @@ mod platform {
+ }
+ #[cfg(windows)]
+ pub(crate) use platform::VoiceQos;
++/// Marks the packets as voice, for routers that look at that.
+ #[cfg(not(windows))]
+-pub(crate) struct VoiceQos;
++pub(crate) struct VoiceQos(std::net::UdpSocket);
+ #[cfg(not(windows))]
+ impl VoiceQos {
+-    pub(crate) fn new(_: &std::net::UdpSocket, _: std::net::SocketAddr, _: bool) -> Option<Self> {
+-        None
++    pub(crate) fn new(socket: &std::net::UdpSocket, _: std::net::SocketAddr, enabled: bool) -> Option<Self> {
++        const EXPEDITED: u32 = 46 << 2;
++        if !enabled {
++            return None;
++        }
++        let socket = socket.try_clone().ok()?;
++        mark(&socket, EXPEDITED)?;
++        Some(Self(socket))
++    }
++}
++#[cfg(not(windows))]
++impl Drop for VoiceQos {
++    fn drop(&mut self) {
++        let _ = mark(&self.0, 0);
++    }
++}
++#[cfg(not(windows))]
++fn mark(socket: &std::net::UdpSocket, class: u32) -> Option<()> {
++    let marked = socket2::SockRef::from(socket);
++    if socket.local_addr().ok()?.is_ipv4() {
++        marked.set_tos_v4(class).ok()
++    } else {
++        marked.set_tclass_v6(class).ok()
+     }
+ }
+diff --git a/crates/relay-client/src/web_shell.rs b/crates/relay-client/src/web_shell.rs
+index 83c22f75ca804cf8707469b0848082ed53133aa6..a5ebe9a416443bbed02ce63ebd904f65af8dc4e8 100644
+--- a/crates/relay-client/src/web_shell.rs
++++ b/crates/relay-client/src/web_shell.rs
+@@ -232,8 +232,10 @@ fn show_native_link_dialog(title: &str, message: &str, url: &str, quiet: bool) {
+             );
+         }
+     }
+-    #[cfg(not(windows))]
+-    let _ = (title, url);
++    #[cfg(target_os = "linux")]
++    if crate::linux::shell::dialog("error", &format!("{title}\n\n{message}"), &["Yes", "No"], 0, 1) == Some(0) {
++        let _ = crate::linux::open(url.as_ref());
++    }
+ }
+ 
+ /// Native repair dialog shown when installation startup verification fails (G15).
+@@ -496,7 +498,7 @@ fn first_start_link(
+ // Default to visible for loopback runs without a native window.
+ static VIDEO_VISIBLE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+ 
+-#[cfg(all(windows, feature = "native-rtc"))]
++#[cfg(all(any(windows, target_os = "linux"), feature = "native-rtc"))]
+ pub(crate) fn video_visible() -> bool {
+     VIDEO_VISIBLE.load(std::sync::atomic::Ordering::Relaxed)
+ }
+@@ -516,7 +518,7 @@ pub(crate) fn set_close_to_tray(enabled: bool) {
+ pub(crate) fn set_unread(count: u64) {
+     let prev = UNREAD_COUNT.swap(count, std::sync::atomic::Ordering::Relaxed);
+     if prev != count {
+-        #[cfg(windows)]
++        #[cfg(any(windows, target_os = "linux"))]
+         window::request_repaint();
+     }
+ }
+@@ -661,8 +663,9 @@ pub(crate) fn run(launch: crate::invitation_launch::Launch, previous: crate::cli
+     }
+     drop(preferences);
+     match options.loopback {
++        // A person's Relay opens no port, whatever it is started with.
+         #[cfg(feature = "web-ui-loopback")]
+-        Some(port) => {
++        Some(port) if cfg!(any(debug_assertions, feature = "qa-loopback-identity")) => {
+             let origin = format!("http://127.0.0.1:{port}");
+             let shared = loopback::shared(port, options.client.clone(), events);
+             shared.look_after_the_new_window();
+@@ -690,12 +693,10 @@ pub(crate) fn run(launch: crate::invitation_launch::Launch, previous: crate::cli
+                 }
+             }
+         }
+-        #[cfg(not(feature = "web-ui-loopback"))]
+         Some(_) => {
+             eprintln!("This build of Relay cannot serve its interface to a browser.");
+             2
+         }
+-        #[cfg(windows)]
+         None => window::run(
+             options.client,
+             config,
+@@ -706,12 +707,6 @@ pub(crate) fn run(launch: crate::invitation_launch::Launch, previous: crate::cli
+             launch.inbox,
+             previous,
+         ),
+-        #[cfg(not(windows))]
+-        None => {
+-            let _ = (inbox, wake, start, config, events, previous);
+-            eprintln!("The Relay window needs Windows. Use --loopback in a developer build.");
+-            2
+-        }
+     }
+ }
+ 
+@@ -735,10 +730,13 @@ fn saved_page_token(config: &std::path::Path) -> String {
+ }
+ 
+ // For the areas (voice hands video frames to the WebView); no caller yet.
+-#[cfg(windows)]
+ #[allow(unused_imports)]
+ pub(crate) use window::with_webview;
+ 
++#[cfg(target_os = "linux")]
++#[path = "linux/window.rs"]
++pub(crate) mod window;
++
+ #[cfg(windows)]
+ mod window {
+     //! The window: an eframe window whose whole client area is one WebView2
+@@ -2007,6 +2005,20 @@ mod loopback {
+             }
+         }
+ 
++        /// Relay's own window is the page from now on; `say` brings it what the
++        /// page is told.
++        pub(super) fn attach(&self, say: impl Fn(String) + Send + 'static) {
++            let (sender, mut told) = tokio::sync::mpsc::unbounded_channel::<String>();
++            if let Ok(mut page) = self.page.lock() {
++                *page = Some(sender);
++            }
++            let _ = std::thread::Builder::new().name("relay-page-out".into()).spawn(move || {
++                while let Some(text) = told.blocking_recv() {
++                    say(text);
++                }
++            });
++        }
++
+         /// The way from the new window back to the previous one, as in the
+         /// real window.
+         pub(super) fn look_after_the_new_window(self: &Arc<Self>) {
+@@ -2058,12 +2070,20 @@ mod loopback {
+         port: u16,
+         client: Client,
+         events: mpsc::Sender<HostEvent>,
++    ) -> Arc<Shared> {
++        shared_for(format!("127.0.0.1:{port}"), client, events)
++    }
++
++    pub(super) fn shared_for(
++        authority: String,
++        client: Client,
++        events: mpsc::Sender<HostEvent>,
+     ) -> Arc<Shared> {
+         Arc::new(Shared {
+             client,
+             events: Mutex::new(events),
+             page: Mutex::new(None),
+-            authority: format!("127.0.0.1:{port}"),
++            authority,
+         })
+     }
+ 
+@@ -2085,8 +2105,9 @@ mod loopback {
+ })();"#;
+ 
+     /// The page with the scripts the window would run before it.
+-    fn with_host_scripts(html: &str) -> String {
+-        let scripts = format!("<script nonce=\"relay\">{IPC_OVER_SOCKET}\n{INIT_SCRIPT}</script>");
++    fn with_host_scripts(html: &str, authority: &str) -> String {
++        let ipc = if authority.starts_with("127.0.0.1:") { IPC_OVER_SOCKET } else { include_str!("linux/page.js") };
++        let scripts = format!("<script nonce=\"relay\">{ipc}\n{INIT_SCRIPT}</script>");
+         match html.find("<head>") {
+             Some(at) => {
+                 let split = at + "<head>".len();
+@@ -2096,6 +2117,46 @@ mod loopback {
+         }
+     }
+ 
++    /// The page's requests from Relay's own window, over a socket file of this
++    /// user. `secret` is known to the window program alone.
++    pub(super) fn serve_window(listener: std::os::unix::net::UnixListener, shared: Arc<Shared>, secret: String) {
++        use axum::{extract::Request, middleware};
++        let runtime = match tokio::runtime::Builder::new_current_thread().enable_all().build() {
++            Ok(runtime) => runtime,
++            Err(error) => {
++                log_line!("window", "the page's files cannot be served: {error}");
++                return;
++            }
++        };
++        runtime.block_on(async move {
++            let secret: Arc<str> = secret.into();
++            let app = Router::new()
++                .fallback(page)
++                .layer(axum::extract::DefaultBodyLimit::disable())
++                .layer(middleware::from_fn(move |request: Request, next: middleware::Next| {
++                    let known = request.headers().get("x-relay-window").is_some_and(|given| given.as_bytes() == secret.as_bytes());
++                    async move {
++                        if !known {
++                            return StatusCode::FORBIDDEN.into_response();
++                        }
++                        let mut answer = next.run(request).await;
++                        answer.headers_mut().insert("permissions-policy", header::HeaderValue::from_static(
++                            "gamepad=(), hid=(), usb=(), serial=(), bluetooth=(), midi=()",
++                        ));
++                        answer
++                    }
++                }))
++                .with_state(shared);
++            let served = async {
++                listener.set_nonblocking(true)?;
++                axum::serve(tokio::net::UnixListener::from_std(listener)?, app).await
++            };
++            if let Err(error) = served.await {
++                log_line!("window", "the page's files are no longer served: {error}");
++            }
++        });
++    }
++
+     pub(super) fn serve(port: u16, shared: Arc<Shared>) {
+         let runtime = match tokio::runtime::Builder::new_current_thread()
+             .enable_all()
+@@ -2175,7 +2236,7 @@ mod loopback {
+                         &html,
+                         &format!("http://{}", shared.authority),
+                         "relay",
+-                    )),
++                    ), &shared.authority),
+                 )
+                     .into_response(),
+                 None => StatusCode::NOT_FOUND.into_response(),
