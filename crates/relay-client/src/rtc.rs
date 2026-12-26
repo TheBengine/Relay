@@ -1130,6 +1130,8 @@ async fn worker(
                         }
                     })});
                 },
+                // Their connection can be ready long after the keys changed.
+                Some(RoomEvent::ParticipantConnected(_))=>expect_keyframe_requests(&mut publications),
                 Some(RoomEvent::TrackPublished{publication,participant})=>{
                     let allowed=participant.track_publications().contains_key(&publication.sid())&&verified_publication(&member_keys(state),&participant.identity().to_string(),&publication);
                     publication.set_subscribed(allowed&&(publication.kind()!=TrackKind::Video||state.video_visible.load(Ordering::Acquire)));
@@ -1377,6 +1379,13 @@ const AFTER_A_HOLD: [Duration; 2] = [Duration::ZERO, Duration::from_millis(600)]
 /// The first frame that a newcomer can read. The others read both keys and miss
 /// nothing, and key frames are large, so one is enough.
 const AFTER_A_JOIN: [Duration; 1] = [Duration::ZERO];
+
+/// Someone is about to open the share, and needs a key frame.
+fn expect_keyframe_requests(publications: &mut HashMap<bool, Publication>) {
+    for publication in publications.values_mut() {
+        publication.adaptation.expect_key_frame_requests(Instant::now());
+    }
+}
 
 fn request_keyframes(publications: &mut HashMap<bool, Publication>, waits: &[Duration]) {
     let now = Instant::now();

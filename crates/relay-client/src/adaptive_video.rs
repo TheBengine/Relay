@@ -389,7 +389,7 @@ mod tests {
         let slow = |options: CaptureOptions, sent: u64| {
             let now = Instant::now();
             let mut policy = AdaptiveVideo::new(options);
-            for second in [6, 10] {
+            for second in [6, 10, 14] {
                 policy.observe_viewers(true, sent, now + Duration::from_secs(second));
             }
             policy

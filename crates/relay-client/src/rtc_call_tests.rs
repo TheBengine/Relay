@@ -380,3 +380,52 @@ async fn actual_share_does_not_freeze_behind_a_relay() {
     // told that pictures wait.
     assert!(*longest < Duration::from_millis(1500), "{longest:?} without a new picture");
 }
+
+/// Everyone here has a perfect line. Whoever opens the share needs a key frame,
+/// and asks for it more than once; that says nothing about their line. First Bob
+/// opens the window again and again, then he leaves the call and comes back.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "Explicit local SFU, optimised build; generated frames only"]
+async fn actual_share_keeps_its_quality_when_viewers_open_it() {
+    let _serial = SFU_TEST_LOCK.lock().await;
+    let fixture = fixture();
+    let mut alice = RtcSession::connect(enter(&fixture, "alice").await, Context::default(), fixture_call_keys(&fixture, "alice")).unwrap();
+    let mut bob = RtcSession::connect(enter(&fixture, "bob").await, Context::default(), fixture_call_keys(&fixture, "bob")).unwrap();
+    wait_active(&alice).await;
+    wait_active(&bob).await;
+    let options = CaptureOptions { adaptive_video: true, ..software(CaptureQuality::P720, 30) };
+    alice.start_screen(page("relay-owned-busy-fixture"), options).unwrap();
+    until("the share", 10, || bob.decoded_frames() > 0).await;
+    tokio::time::sleep(Duration::from_secs(5)).await;
+    let mut lowered = Vec::new();
+    for opening in 1..=8u64 {
+        let again = opening > 5;
+        if again {
+            close_controller(&mut bob).await;
+        } else {
+            bob.set_video_visible(false);
+        }
+        // Openings fall differently between the samples taken every two seconds.
+        tokio::time::sleep(Duration::from_millis(500 + opening * 170)).await;
+        let start = Instant::now();
+        if again {
+            bob = RtcSession::connect(enter(&fixture, "bob").await, Context::default(), fixture_call_keys(&fixture, "bob")).unwrap();
+        } else {
+            bob.set_video_visible(true);
+        }
+        let before = bob.decoded_frames();
+        until("the share", 10, || bob.decoded_frames() > before).await;
+        let first = start.elapsed();
+        tokio::time::sleep(Duration::from_millis(4_500)).await;
+        healthy(&[&alice, &bob]);
+        let output = alice.source_diagnostics(false).unwrap().adaptive_output.unwrap_or_default();
+        println!("measure opening {opening}: first picture after {} ms, {output}", first.as_millis());
+        if output.contains("slow connection") {
+            lowered.push(opening);
+        }
+    }
+    for session in [&mut alice, &mut bob] {
+        close_controller(session).await;
+    }
+    assert!(lowered.is_empty(), "openings {lowered:?} lowered the share");
+}
