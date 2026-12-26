@@ -13,6 +13,8 @@ mod game_activity;
 mod handover_work;
 #[path = "network_host_resume.rs"]
 mod host_resume;
+#[path = "network_admissions.rs"]
+mod admissions;
 #[path = "network_preload.rs"]
 mod preload;
 #[path = "network_reopen.rs"]
@@ -1246,6 +1248,7 @@ struct Connection {
     /// in, with the state it saw then (`may_restart_room`).
     room_wait: Option<(Instant, (u64, Vec<String>))>,
     call_rotation: call_rotation::CallRotation,
+    admissions: admissions::Admissions,
 }
 
 impl Connection {
@@ -1359,6 +1362,7 @@ impl Network {
                     refreshed = Instant::now();
                 }
                 worker.refresh_background();
+                worker.poll_admissions();
                 worker_work.control.store(false, Ordering::Release);
                 if !had_command && !thread_shutdown.load(Ordering::Relaxed) {
                     thread_wake.wait(observed, worker.idle_delay(refreshed));
@@ -1493,6 +1497,8 @@ struct Worker {
     background_pending: std::collections::VecDeque<background_crypto::Pending>,
     reopened: idle::Sender<reopen::Reopened>,
     reopened_results: mpsc::Receiver<reopen::Reopened>,
+    admission_done: idle::Sender<admissions::Pass>,
+    admission_results: mpsc::Receiver<admissions::Pass>,
     preloaded: idle::Sender<preload::Preloaded>,
     preloaded_results: mpsc::Receiver<preload::Preloaded>,
     status: Option<ConnectionStatus>,
@@ -2216,6 +2222,9 @@ impl Worker {
         let background_completed = idle::Sender::new(background_completed, wake.clone());
         let (reopened, reopened_results) = mpsc::sync_channel(16);
         let reopened = idle::Sender::new(reopened, wake.clone());
+        // One look per open community at a time, so this never fills up.
+        let (admission_done, admission_results) = mpsc::sync_channel(64);
+        let admission_done = idle::Sender::new(admission_done, wake.clone());
         let (preloaded, preloaded_results) = mpsc::sync_channel(4);
         let preloaded = idle::Sender::new(preloaded, wake.clone());
         let chat_media_epoch = Arc::new(AtomicU64::new(0));
@@ -2295,6 +2304,8 @@ impl Worker {
             background_pending: std::collections::VecDeque::new(),
             reopened,
             reopened_results,
+            admission_done,
+            admission_results,
             preloaded,
             preloaded_results,
             status: None,
@@ -2945,6 +2956,7 @@ impl Worker {
             open_call_context: None,
             crypto_pending_join: None,
             room_wait: None,
+            admissions: Default::default(),
             call_rotation: Default::default(),
         });
         self.connection.as_mut().unwrap().chat.authority = authority;
