@@ -60,11 +60,12 @@ const open = async () => {
 await open();
 const flx = (name) => page.locator(`[data-flx^="${name}"]`).locator('visible=true').first();
 
-/** The first picture that moves in the page. */
-const moving = () => page.evaluate(() => [...document.querySelectorAll('video')].map((one) => [one.videoWidth, one.videoHeight, one.currentTime]).find(([width, , time]) => width > 0 && time > 0));
+/** The first picture that moves in a page. */
+const moving = (where = page) => where.evaluate(() => [...document.querySelectorAll('video')].map((one) => [one.videoWidth, one.videoHeight, one.currentTime]).find(([width, , time]) => width > 0 && time > 0));
 
 /** One part after the other, also when one fails: a run takes minutes. */
 let failed = 0;
+let hers; // the page of Mira's phone
 const part = async (name, work) => {
   try {
     await work();
@@ -72,6 +73,8 @@ const part = async (name, work) => {
   } catch (error) {
     failed++;
     console.log('FAILED:', name, String(error).slice(0, 700));
+    // Why Android ended the app, if it did.
+    console.log(shell('dumpsys', 'activity', 'exit-info', app).split('\n').filter((line) => /reason=|description=|pss=/.test(line)).slice(0, 6).join('\n'));
     picture('failed');
     console.log('what the page shows:', (await page.locator('body').innerText().catch(() => '')).slice(0, 800));
   }
@@ -105,10 +108,9 @@ await part('camera', async () => {
   const toggle = flx('relay.camera-preview.toggle');
   if (await toggle.isVisible()) await toggle.click();
   await pressOnPhone(/while using the app/i);
-  console.log('own camera:', await until('a picture of the camera', moving, 40));
+  console.log('own camera:', await until('a picture of the camera', () => moving(), 40));
   await pause(2000);
   picture('camera');
-  if (await page.locator('button[aria-label*="share" i]').locator('visible=true').count()) throw new Error('a button to share the screen');
 });
 
 await part('in the background', async () => {
@@ -161,7 +163,7 @@ await part('saying no on a locked phone', async () => {
 await part('a friend with a camera', async () => {
   shell('input', 'keyevent', 'WAKEUP');
   shell('am', 'start', '-W', '-n', `${friend}/io.github.thebengine.relay.MainActivity`);
-  const hers = await (await device.webView({ pkg: friend }, { timeout: 90_000 })).page();
+  hers = await (await device.webView({ pkg: friend }, { timeout: 90_000 })).page();
   hers.setDefaultTimeout(45_000);
   const press = (text) => hers.getByText(text, { exact: true }).last().click();
   await press('Continue as guest');
@@ -196,11 +198,102 @@ await part('a friend with a camera', async () => {
   const room = page.getByText(roomName, { exact: true }).last();
   if (await room.evaluate((one) => Boolean(one.closest('[inert]')))) shell('input', 'keyevent', 'BACK');
   await room.click();
-  console.log("friend's camera:", await until("the friend's picture", moving, 60));
+  console.log("friend's camera:", await until("the friend's picture", () => moving(), 60));
   await pause(3000);
   picture('with-a-friend');
   const both = (await mirasServer('GET', '/api/bootstrap')).voice_members;
   if (both.length !== 2) throw new Error(`${both.length} people in the call`);
+});
+
+/** Whether Android shares the screen for the app now. */
+const projecting = () => shell('dumpsys', 'media_projection').includes(app);
+const shareButton = (where = page) => where.locator('[data-flx$="button-container.screen-share-settings"] button').locator('visible=true').first();
+/** Android's own question. It proposes one app; the whole screen is the other choice. */
+const askToShare = async (where) => {
+  await shareButton(where).click();
+  await onPhone(/^cancel$/i);
+};
+const agree = async () => {
+  // Android 14 and newer; older phones have only the whole screen.
+  await pressOnPhone(/(one|single) app/i, 5).then(() => pressOnPhone(/entire screen/i)).catch(() => {});
+  await pause(1000);
+  picture('screen-choice');
+  await pressOnPhone(/^(share screen|start now|start|next)$/i);
+};
+
+await part('no after all', async () => {
+  await askToShare();
+  picture('screen-question');
+  await pressOnPhone(/^cancel$/i);
+  await pause(2000);
+  if ((await seat()).sharing || projecting()) throw new Error('shared without a yes');
+});
+
+await part("the phone's screen", async () => {
+  await askToShare();
+  await agree();
+  await until('the share', async () => (await seat()).sharing && projecting());
+  await pause(4000);
+  picture('sharing');
+  console.log(service().match(/isForeground=true.*/)?.[0]);
+  console.log(shell('dumpsys', 'audio').split('\n').filter((line) => /REMOTE_SUBMIX|playback capture/i.test(line)).slice(0, 5).join('\n'));
+
+  // Relay goes behind; what comes in front is what Mira sees: her own app.
+  shell('am', 'start', '-W', '-n', `${friend}/io.github.thebengine.relay.MainActivity`);
+  await pause(3000);
+  // Her app's question about the battery would lie over all of it.
+  await pressOnPhone(/^deny$/i, 5).catch(() => {});
+  // A share is watched only when the person asks for it.
+  picture('offered-to-the-friend');
+  const watch = hers.getByRole('button', { name: /watch/i }).locator('visible=true').first();
+  if (await watch.isVisible()) await watch.click();
+  // Taller than her own camera, which is 16 to 9.
+  const tall = async () => {
+    const seen = await hers.evaluate(() => [...document.querySelectorAll('video')].map((one) => [one.videoWidth, one.videoHeight, one.currentTime]));
+    return seen.find(([width, height, time]) => time > 0 && height > 2 * width);
+  };
+  console.log('the screen upright:', await until('the upright screen', tall, 60));
+  await pause(3000);
+  picture('friend-sees-the-screen');
+
+  shell('settings', 'put', 'system', 'accelerometer_rotation', '0');
+  shell('settings', 'put', 'system', 'user_rotation', '1');
+  const wide = async () => {
+    const seen = await hers.evaluate(() => [...document.querySelectorAll('video')].map((one) => [one.videoWidth, one.videoHeight, one.currentTime]));
+    return seen.find(([width, height, time]) => time > 0 && width > 1.9 * height);
+  };
+  try {
+    console.log('the screen turned:', await until('the turned screen', wide, 40));
+    await pause(2000);
+    picture('friend-sees-it-turned');
+  } finally {
+    shell('settings', 'put', 'system', 'user_rotation', '0');
+  }
+  await pause(3000);
+  if (!(await seat()).sharing) throw new Error('the share ended by itself');
+
+  shell('am', 'start', '-W', '-n', `${app}/io.github.thebengine.relay.MainActivity`);
+  await pause(3000);
+  picture('sharing-seen-again');
+  await shareButton().click();
+  await until('the end of the share', async () => !(await seat()).sharing && !projecting());
+  if (!inCall()) throw new Error('the call ended with the share');
+});
+
+await part('Android ends the share', async () => {
+  await askToShare();
+  await agree();
+  await until('the share', async () => (await seat()).sharing && projecting());
+  await pause(3000);
+  // Android has one share at a time: another app's ends this one.
+  shell('am', 'start', '-W', '-n', `${friend}/io.github.thebengine.relay.MainActivity`);
+  await askToShare(hers);
+  await agree();
+  await until('the end of the share', async () => !(await seat()).sharing && !projecting(), 15);
+  shell('am', 'start', '-W', '-n', `${app}/io.github.thebengine.relay.MainActivity`);
+  if (!inCall()) throw new Error('the call ended with the share');
+  await pause(1000);
+  picture('after-android-ended-it');
 });
 
 if (faults.length) console.log('faults of the page:\n' + [...new Set(faults)].slice(0, 20).join('\n'));

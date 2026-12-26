@@ -20,6 +20,8 @@ import {useLingui} from '@lingui/react/macro';
 import {AppWindowIcon, MonitorIcon} from '@phosphor-icons/react';
 import {observer} from 'mobx-react-lite';
 import {useCallback, useEffect, useMemo, useState} from 'react';
+import {onPhone} from '../../host/RelayPhone';
+import {askPhoneForScreen} from '../../screens/phoneScreen';
 import {relayCallState} from '../RelayCallState';
 import type {RelayHostLike} from '../RelayHostLike';
 import {setRelayScreenChoice} from '../RelayMediaPort';
@@ -228,5 +230,9 @@ export const RelaySharePicker = observer(({host, mode}: Props) => {
 
 /** For the relay-patch in openScreenSharePickerModal / openScreenShareSourceSwitcherModal. */
 export function openRelaySharePicker(host: RelayHostLike, mode: 'start' | 'switch' = 'start'): void {
+	if (onPhone) {
+		askPhoneForScreen();
+		return;
+	}
 	ModalCommands.push(ModalCommands.modal(() => <RelaySharePicker host={host} mode={mode} />));
 }

@@ -2587,7 +2587,7 @@ index e0ebcb71085095c2e34696f9956fc22ffffc6f42..c4633253320e07663f794fae8ab6d660
 +[packages."vendor/android/screenshots"]
 +directories = ["src"]
 diff --git a/crates/relay-client/src/capture.rs b/crates/relay-client/src/capture.rs
-index 576a587a30b97b66d11b85129e52349341c7918f..bb1152afa847028a65e517e6077ca4647e2d3dc1 100644
+index 576a587a30b97b66d11b85129e52349341c7918f..1efac2afd89e72693d292557df8f8e0b1beed0e3 100644
 --- a/crates/relay-client/src/capture.rs
 +++ b/crates/relay-client/src/capture.rs
 @@ -445,7 +445,11 @@ pub fn enumerate_cameras() -> Result<Vec<CaptureSource>, String> {
@@ -2603,7 +2603,21 @@ index 576a587a30b97b66d11b85129e52349341c7918f..bb1152afa847028a65e517e6077ca464
      {
          Ok(Vec::new())
      }
-@@ -945,7 +949,14 @@ impl CaptureSession {
+@@ -729,6 +733,13 @@ impl CaptureSession {
+                 ))
+             });
+         }
++        #[cfg(all(target_os = "android", feature = "native-rtc"))]
++        if matches!(&tx, FrameSink::Raw(_)) {
++            let _ = direct;
++            return Self::start(tx, "screen", generation, options, name, move |stop| {
++                crate::android::screen::open(options, stop)
++            });
++        }
+         match source.kind {
+             SourceKind::Monitor => {
+                 Self::start(tx, "screen", generation, options, name, move |_stop| {
+@@ -945,7 +956,14 @@ impl CaptureSession {
                  ))
              })
          }
@@ -2951,10 +2965,21 @@ index b4f805f9ae3ba8dcf9c686a820665f50be06ef2b..04ed844ca9c331190387c6af60e9c087
      use std::cell::RefCell;
      use std::collections::HashMap;
 diff --git a/crates/relay-client/src/fluxer_bridge/voice.rs b/crates/relay-client/src/fluxer_bridge/voice.rs
-index 492c8736ec912d84866b3aae1abcbcc66fe78148..fa977992c0d1ba61776d1f9e2db11b5122f77e85 100644
+index 492c8736ec912d84866b3aae1abcbcc66fe78148..72b280d9ec17cc990329be7d4ebe6b2140266ae0 100644
 --- a/crates/relay-client/src/fluxer_bridge/voice.rs
 +++ b/crates/relay-client/src/fluxer_bridge/voice.rs
-@@ -327,7 +327,7 @@ struct Voice {
+@@ -117,6 +117,10 @@ impl Engine {
+             let _ = media::prefs_set(key, &options);
+         }
+         options.application_audio &= !camera && source.kind == crate::capture::SourceKind::Window;
++        #[cfg(target_os = "android")]
++        if !camera {
++            options.fps = options.fps.min(crate::android::screen::MOST_PICTURES);
++        }
+         if camera {
+             rtc.start_camera(source, options)
+         } else {
+@@ -327,7 +331,7 @@ struct Voice {
      #[cfg(feature = "native-rtc")]
      video_error: Option<String>,
      /// Call video on its way into the page.
@@ -2963,7 +2988,7 @@ index 492c8736ec912d84866b3aae1abcbcc66fe78148..fa977992c0d1ba61776d1f9e2db11b51
      video: super::video_frames::VideoOut,
  }
  
-@@ -360,7 +360,7 @@ impl Voice {
+@@ -360,7 +364,7 @@ impl Voice {
              video_retry_step: 0,
              #[cfg(feature = "native-rtc")]
              video_error: None,
@@ -2972,7 +2997,7 @@ index 492c8736ec912d84866b3aae1abcbcc66fe78148..fa977992c0d1ba61776d1f9e2db11b51
              video: Default::default(),
          }
      }
-@@ -398,6 +398,8 @@ pub(super) fn screen_diagnostics() -> Option<crate::capture::CaptureDiagnostics>
+@@ -398,6 +402,8 @@ pub(super) fn screen_diagnostics() -> Option<crate::capture::CaptureDiagnostics>
  pub(super) fn shutdown() {
      let voice = VOICE.with(|slot| slot.borrow_mut().take());
      drop(voice);
@@ -2981,7 +3006,22 @@ index 492c8736ec912d84866b3aae1abcbcc66fe78148..fa977992c0d1ba61776d1f9e2db11b51
  }
  
  fn with_voice<R>(core: &mut Core, run: impl FnOnce(&mut Core, &mut Voice) -> R) -> Option<R> {
-@@ -449,7 +451,7 @@ fn apply(core: &mut Core, voice: &mut Voice, outs: Vec<Out>) {
+@@ -437,7 +443,13 @@ fn apply(core: &mut Core, voice: &mut Voice, outs: Vec<Out>) {
+     for out in outs {
+         match out {
+             Out::Gateway(dispatch) => core.dispatch(dispatch),
+-            Out::Host(event) => core.deliver(&event.to_json()),
++            Out::Host(event) => {
++                #[cfg(target_os = "android")]
++                if event.topic == "call" && event.value["type"] == "state" {
++                    crate::android::screen::wanted(event.value["sharing"] == true);
++                }
++                core.deliver(&event.to_json());
++            }
+             Out::Net(net) => send(core, voice, net),
+         }
+     }
+@@ -449,7 +461,7 @@ fn apply(core: &mut Core, voice: &mut Voice, outs: Vec<Out>) {
              voice.video_retry_step = 0;
              voice.video_error = None;
          }
@@ -2990,7 +3030,7 @@ index 492c8736ec912d84866b3aae1abcbcc66fe78148..fa977992c0d1ba61776d1f9e2db11b51
          voice.video.reset(core);
      }
  }
-@@ -1011,6 +1013,12 @@ fn server_changed(core: &mut Core, server_id: &str) {
+@@ -1011,6 +1023,12 @@ fn server_changed(core: &mut Core, server_id: &str) {
          for dispatch in dispatches {
              core.dispatch(dispatch);
          }
@@ -3003,7 +3043,7 @@ index 492c8736ec912d84866b3aae1abcbcc66fe78148..fa977992c0d1ba61776d1f9e2db11b51
          let outs = voice.call.on_calls(&bootstrap.social.calls, now);
          apply(core, voice, outs);
          room_sound(core, voice, &bootstrap);
-@@ -1218,20 +1226,26 @@ fn run_call(core: &mut Core, voice: &mut Voice, call: HostCall) -> Result<Value,
+@@ -1218,20 +1236,26 @@ fn run_call(core: &mut Core, voice: &mut Voice, call: HostCall) -> Result<Value,
              }
              media::prefs_set("priority_speakers", &priority)?;
          }
@@ -3033,7 +3073,7 @@ index 492c8736ec912d84866b3aae1abcbcc66fe78148..fa977992c0d1ba61776d1f9e2db11b51
              let mut settings = media::audio_settings();
              let input = matches!(&kind, DeviceKind::Input);
              match kind {
-@@ -1295,7 +1309,12 @@ fn listed_device<'a>(
+@@ -1295,7 +1319,12 @@ fn listed_device<'a>(
  
  fn devices_list() -> Result<Value, String> {
      let audio = crate::media::enumerate_audio_devices()?;
@@ -3047,7 +3087,7 @@ index 492c8736ec912d84866b3aae1abcbcc66fe78148..fa977992c0d1ba61776d1f9e2db11b51
      let named = |names: &[String], default: &Option<String>| -> Vec<Device> {
          names
              .iter()
-@@ -1417,6 +1436,8 @@ fn watch_call_devices(core: &mut Core, voice: &mut Voice) {
+@@ -1417,6 +1446,8 @@ fn watch_call_devices(core: &mut Core, voice: &mut Voice) {
  fn tick(core: &mut Core) {
      let calling = VOICE.with(|slot| slot.borrow().as_ref().is_some_and(|voice| voice.call.calling()));
      super::relay_only::sounds::ring_back(core, calling);
@@ -3056,7 +3096,7 @@ index 492c8736ec912d84866b3aae1abcbcc66fe78148..fa977992c0d1ba61776d1f9e2db11b51
      // Nothing to watch outside a call; never create the engine here.
      let active = VOICE.with(|slot| {
          slot.borrow()
-@@ -1452,13 +1473,77 @@ fn tick(core: &mut Core) {
+@@ -1452,13 +1483,95 @@ fn tick(core: &mut Core) {
          video_retry(core, voice);
          #[cfg(feature = "native-rtc")]
          sources_ended(core, voice);
@@ -3108,6 +3148,24 @@ index 492c8736ec912d84866b3aae1abcbcc66fe78148..fa977992c0d1ba61776d1f9e2db11b51
 +                stop_ringing(core, server, peer);
 +            }
 +        }
++        // The person agreed to share the phone's screen.
++        "screen" => {
++            let shared = with_voice(core, |core, voice| {
++                let source = crate::android::screen::source();
++                let options: crate::capture::CaptureOptions = media::prefs_get("screen_options").unwrap_or_default();
++                let request = ShareRequest {
++                    source_id: Some(source.id.clone()),
++                    application_audio: true,
++                    layered: options.layered_screen,
++                };
++                voice.call.engine.sources.insert(source.id.clone(), source);
++                start_share(core, voice, false, &request)
++            });
++            if !matches!(shared, Some(Ok(_))) {
++                crate::android::screen::end();
++            }
++        }
++        "screen.failed" => core.deliver(&error_event(with.as_str().unwrap_or_default())),
 +        "hangup" => {
 +            with_voice(core, |core, voice| {
 +                let op4 = Op4 {
@@ -3136,6 +3194,17 @@ index 492c8736ec912d84866b3aae1abcbcc66fe78148..fa977992c0d1ba61776d1f9e2db11b51
  fn video(core: &mut Core, voice: &mut Voice) {
      let server_id = voice.call.server_id().map(str::to_owned);
      match (server_id, voice.call.engine.rtc.as_ref()) {
+@@ -1663,6 +1776,10 @@ fn engine_errors(core: &mut Core, _voice: &mut Voice) {
+         .as_ref()
+         .and_then(|rtc| rtc.take_error())
+     {
++        #[cfg(target_os = "android")]
++        if error == crate::android::screen::ENDED {
++            return;
++        }
+         // A connection that ended is opened again (`video_retry`), and a share
+         // waits for it. Only a share that fails by itself is news.
+         let ended = !_voice.call.engine.video_ready();
 diff --git a/crates/relay-client/src/handover_client.rs b/crates/relay-client/src/handover_client.rs
 index 41d52b59d70824ab195cd757a54686e107f10ed7..508b5ec6ad1c50d61e5d6cc4d35c047a57569400 100644
 --- a/crates/relay-client/src/handover_client.rs
@@ -3573,6 +3642,228 @@ index b1bc9a3a94c076c76114adbcc18fa7560486dd7e..f381bfcaab6c2f51e2f8868bb9a5f9ea
          }
      }
      pub fn clicked(&self) -> Vec<NotificationClick> {
+diff --git a/crates/relay-client/src/rtc.rs b/crates/relay-client/src/rtc.rs
+index 360714c0524e2a2bb644ed06e73efa6485889367..1c19265acaf9fdc913f00f31edde6102492849ba 100644
+--- a/crates/relay-client/src/rtc.rs
++++ b/crates/relay-client/src/rtc.rs
+@@ -10,6 +10,8 @@ use crate::e2ee::CallKeys;
+ use crate::hardware_encoder::HardwareEncoder;
+ #[cfg(target_os = "windows")]
+ use crate::process_audio::{ProcessAudioFrame, ProcessAudioSession};
++#[cfg(target_os = "android")]
++use crate::android::screen::{ProcessAudioFrame, ProcessAudioSession};
+ use eframe::egui::{ColorImage, Context};
+ use futures_util::{FutureExt, StreamExt};
+ use livekit::e2ee::{
+@@ -657,7 +659,7 @@ struct Publication {
+     adaptive_samples: u64,
+     #[cfg(test)]
+     recovery_pause: Option<RecoveryPause>,
+-    #[cfg(target_os = "windows")]
++    #[cfg(any(target_os = "windows", target_os = "android"))]
+     audio: Option<ApplicationPublication>,
+ }
+ #[cfg(test)]
+@@ -670,7 +672,7 @@ struct RecoveryGate {
+     reached: tokio::sync::oneshot::Sender<()>,
+     resume: tokio::sync::oneshot::Receiver<()>,
+ }
+-#[cfg(target_os = "windows")]
++#[cfg(any(target_os = "windows", target_os = "android"))]
+ struct ApplicationPublication {
+     capture: ProcessAudioSession,
+     receiver: Receiver<ProcessAudioFrame>,
+@@ -1217,7 +1219,7 @@ async fn worker(
+                         Err(VideoPumpError::SoftwareFallback{error,dimensions})=>begin_video_recovery(&room,publication,&mut jobs,state,*camera,dimensions,#[cfg(test)](None,None)).map_err(|recovery|format!("Automatic video recovery failed: {recovery} (hardware: {error})")),
+                     }};
+                     if let Err(error)=pumped{if let Ok(mut slot)=state.errors.lock(){*slot=Some(error);}failed.push(*camera);state.ctx.request_repaint();}
+-                    #[cfg(target_os="windows")]
++                    #[cfg(any(target_os = "windows", target_os = "android"))]
+                     if let Err(error)=pump_application_audio(publication,state,*camera).await {
+                         if let Ok(mut slot)=state.errors.lock(){*slot=Some(error);}
+                         if let Err(error)=stop_failed_application_audio(&room,publication,&mut jobs,state,*camera){stop_protected_media(state,&error);terminal_error=Some(error);}
+@@ -1556,7 +1558,7 @@ enum SourceJobOutput {
+ struct CancelledCapture {
+     capture: CaptureSession,
+     receiver: Receiver<RawCaptureFrame>,
+-    #[cfg(target_os = "windows")]
++    #[cfg(any(target_os = "windows", target_os = "android"))]
+     audio: Option<(ProcessAudioSession, Receiver<ProcessAudioFrame>)>,
+ }
+ struct CaptureReleaseError {
+@@ -1600,7 +1602,7 @@ fn detach_source(
+             track.rtc_track().set_enabled(false);
+         }
+     }
+-    #[cfg(target_os = "windows")]
++    #[cfg(any(target_os = "windows", target_os = "android"))]
+     if let Some(audio) = publication.audio.as_ref() {
+         audio.capture.cancel();
+         audio.source.clear_buffer();
+@@ -1631,7 +1633,7 @@ async fn retire_detached_publication(
+     publication.capture.cancel();
+     publication.pipeline = VideoPipeline::Software;
+     let retirement = async {
+-        #[cfg(target_os = "windows")]
++        #[cfg(any(target_os = "windows", target_os = "android"))]
+         if let Some(audio) = publication.audio.as_ref() {
+             audio.capture.cancel();
+             audio.source.clear_buffer();
+@@ -1685,7 +1687,7 @@ async fn release_cancelled_publication(
+     // HardwareEncoder owns a COM/MF apartment on this RTC owner. Dispose it
+     // here before moving only capture-session ownership to its release thread.
+     publication.pipeline = VideoPipeline::Software;
+-    #[cfg(target_os = "windows")]
++    #[cfg(any(target_os = "windows", target_os = "android"))]
+     let audio = publication.audio.take().map(|audio| {
+         audio.capture.cancel();
+         audio.source.clear_buffer();
+@@ -1694,7 +1696,7 @@ async fn release_cancelled_publication(
+     let capture = Box::new(CancelledCapture {
+         capture: publication.capture,
+         receiver: publication.receiver,
+-        #[cfg(target_os = "windows")]
++        #[cfg(any(target_os = "windows", target_os = "android"))]
+         audio,
+     });
+     // SDK sources, encoder, statistics and metadata are disposed on this owner.
+@@ -1715,12 +1717,12 @@ async fn release_cancelled_capture(
+                 let CancelledCapture {
+                     capture,
+                     receiver,
+-                    #[cfg(target_os = "windows")]
++                    #[cfg(any(target_os = "windows", target_os = "android"))]
+                     audio,
+                 } = *capture;
+                 drop(receiver);
+                 drop(capture);
+-                #[cfg(target_os = "windows")]
++                #[cfg(any(target_os = "windows", target_os = "android"))]
+                 drop(audio);
+             }
+         }) {
+@@ -1753,7 +1755,7 @@ async fn release_cancelled_capture(
+ fn retain_failed_capture(jobs: &mut SourceJobs, mut publication: Publication) {
+     publication.capture.cancel();
+     publication.pipeline = VideoPipeline::Software;
+-    #[cfg(target_os = "windows")]
++    #[cfg(any(target_os = "windows", target_os = "android"))]
+     if let Some(audio) = publication.audio.as_ref() {
+         audio.capture.cancel();
+         audio.source.clear_buffer();
+@@ -2308,7 +2310,7 @@ fn poll_source_jobs(
+                     {
+                         return Err("Started video could not confirm protection".into());
+                     }
+-                    #[cfg(target_os = "windows")]
++                    #[cfg(any(target_os = "windows", target_os = "android"))]
+                     let audio_track = if let Some(audio) = publication.audio.as_ref() {
+                         let audio_publication = room
+                             .local_participant()
+@@ -2335,7 +2337,7 @@ fn poll_source_jobs(
+                         .tracks
+                         .lock()
+                         .map_err(|_| "Started video ownership unavailable")?;
+-                    #[cfg(target_os = "windows")]
++                    #[cfg(any(target_os = "windows", target_os = "android"))]
+                     let mut audio_tracks = state
+                         .audio_tracks
+                         .lock()
+@@ -2347,7 +2349,7 @@ fn poll_source_jobs(
+                         return Err("Started source would replace an attached capture".into());
+                     }
+                     tracks.insert(camera, track.clone());
+-                    #[cfg(target_os = "windows")]
++                    #[cfg(any(target_os = "windows", target_os = "android"))]
+                     if let Some(audio_track) = audio_track {
+                         audio_tracks.insert(camera, audio_track.clone());
+                         audio_track.rtc_track().set_enabled(true);
+@@ -2594,7 +2596,7 @@ fn handle_local_publication(
+                 current.native_id = track.rtc_track().id();
+                 return Ok(());
+             }
+-            #[cfg(target_os = "windows")]
++            #[cfg(any(target_os = "windows", target_os = "android"))]
+             if let Some(audio) = current.audio.as_mut() {
+                 let same_audio = audio.native_id == track.rtc_track().id()
+                     && state.audio_tracks.lock().is_ok_and(|tracks| {
+@@ -2672,7 +2674,7 @@ fn handle_local_publication(
+     Ok(())
+ }
+ 
+-#[cfg(target_os = "windows")]
++#[cfg(any(target_os = "windows", target_os = "android"))]
+ fn stop_failed_application_audio(
+     room: &Arc<Room>,
+     publication: &mut Publication,
+@@ -3223,7 +3225,7 @@ async fn start_publication(
+         adaptive_samples: 0,
+         #[cfg(test)]
+         recovery_pause: None,
+-        #[cfg(target_os = "windows")]
++        #[cfg(any(target_os = "windows", target_os = "android"))]
+         audio: None,
+     };
+     match registry.current(state, room) {
+@@ -3236,7 +3238,7 @@ async fn start_publication(
+         }
+         Ok(true) => {}
+     }
+-    #[cfg(target_os = "windows")]
++    #[cfg(any(target_os = "windows", target_os = "android"))]
+     if options.application_audio && !camera && current_source(state, camera, generation) {
+         match start_application_audio(room, state, generation, &audio_capture_source, registry)
+             .await
+@@ -3275,7 +3277,7 @@ fn report_source_error(state: &WorkerState, camera: bool, generation: u64, error
+         state.ctx.request_repaint();
+     }
+ }
+-#[cfg(target_os = "windows")]
++#[cfg(any(target_os = "windows", target_os = "android"))]
+ async fn start_application_audio(
+     room: &Room,
+     state: &WorkerState,
+@@ -3437,7 +3439,7 @@ async fn attach_synthetic_application_audio(
+     track.rtc_track().set_enabled(true);
+     Ok(sid)
+ }
+-#[cfg(target_os = "windows")]
++#[cfg(any(target_os = "windows", target_os = "android"))]
+ async fn pump_application_audio(
+     publication: &mut Publication,
+     state: &WorkerState,
+@@ -3469,7 +3471,9 @@ async fn pump_application_audio(
+         // The native source's extra20ms queue can time out during reconnect and
+         // retire healthy application audio. Its direct path accepts exact10ms
+         // stereo chunks; preserve every sample and the same40ms whole-frame limit.
+-        let deadline = tokio::time::Instant::now() + Duration::from_millis(40);
++        // A phone stands still for longer now and then, and goes on.
++        let longest = if cfg!(target_os = "android") { 1000 } else { 40 };
++        let deadline = tokio::time::Instant::now() + Duration::from_millis(longest);
+         for samples in frame.samples.chunks_exact(480 * 2) {
+             if !current_source(state, camera, publication.generation) {
+                 audio.source.clear_buffer();
+@@ -3812,6 +3816,9 @@ async fn update_video_adaptation(publication: &mut Publication, state: &WorkerSt
+ /// ratio kept (rounded as `image` resizes), never enlarged, even for 4:2:0.
+ fn profile_dimensions(width: u32, height: u32, profile: VideoProfile) -> (u32, u32) {
+     let (max_width, max_height) = profile.quality.dimensions();
++    // A phone is mostly held upright.
++    #[cfg(target_os = "android")]
++    let (max_width, max_height) = if height > width { (max_height, max_width) } else { (max_width, max_height) };
+     let (width, height) = if width <= max_width && height <= max_height {
+         (width, height)
+     } else {
+@@ -4063,7 +4070,9 @@ fn pump_video(
+         // Preview conversion competes with the encoder. Keep the published
+         // stream at its negotiated rate and limit only the local thumbnail.
+         let next_preview = preview_deadline(publication.next_preview_us, timestamp_us, camera);
+-        let visible = state.video_visible.load(Ordering::Acquire)
++        // A phone that shows its own screen on its screen shows it without end.
++        let visible = (camera || cfg!(not(target_os = "android")))
++            && state.video_visible.load(Ordering::Acquire)
+             && current_source(state, camera, publication.generation)
+             && next_preview.is_some();
+         let preview = match &mut publication.pipeline {
 diff --git a/crates/relay-client/src/sound_customization.rs b/crates/relay-client/src/sound_customization.rs
 index fcf2c63afa19d0c8b9f0e91381bac11d37f511a4..3f48f0c1d123615be0c791fd66a715b2b2057819 100644
 --- a/crates/relay-client/src/sound_customization.rs

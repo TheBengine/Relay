@@ -42,6 +42,7 @@ object Phone {
         Sound.attach(application)
         Ringing.attach(application)
         Camera.attach(application)
+        Screen.attach(application)
     }
 
     fun asked(what: String, with: String): String? = try {
@@ -76,6 +77,10 @@ object Phone {
             "ringing" -> done { Ringing.update(value as JSONArray) }
             "camera.list" -> Camera.list()
             "camera.open" -> Camera.open(value as JSONObject)
+            "screen.open" -> Screen.open(value as JSONObject)
+            "screen.close" -> done { Screen.close(value as Int) }
+            "screen.sound" -> done { Screen.sound(value as Boolean) }
+            "screen.end" -> done { Screen.end() }
             "camera.close" -> done { Camera.close() }
             else -> null
         }

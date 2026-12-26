@@ -1,0 +1,29 @@
+diff --git a/fluxer_app/src/features/voice/components/VoiceParticipantTile.tsx b/fluxer_app/src/features/voice/components/VoiceParticipantTile.tsx
+--- a/fluxer_app/src/features/voice/components/VoiceParticipantTile.tsx
++++ b/fluxer_app/src/features/voice/components/VoiceParticipantTile.tsx
+@@ -137,6 +137,7 @@ import {
+ } from '@app/features/voice/utils/ScreenShareSubscriptionPolicy';
+ import {isStageChannelId} from '@app/features/voice/utils/StageUtils';
+ import {canViewStreamPreview} from '@app/features/voice/utils/StreamPreviewPermissionUtils';
++import {onPhone} from '@app/relay/host/RelayPhone'; // relay-patch
+ import {
+ 	getVoiceDeafenedByModeratorsStatusLabel,
+ 	getVoiceDeafenedStatusLabel,
+@@ -878,12 +879,16 @@ const VoiceParticipantTileInner = observer(function VoiceParticipantTileInner({
+ 		setPreviewPopoverOpen(true);
+ 	}, [isFocusPresentationTile, previewEnabled]);
+ 	const handleMouseLeave = useCallback(() => setPreviewPopoverOpen(false), []);
+-	const {frozenFrameUrl, isOwnStreamPreviewPaused, shouldHideOwnScreenShareVideo} = useOwnScreenSharePreviewState({
++	const ownPreview = useOwnScreenSharePreviewState({
+ 		isOwnScreenShare,
+ 		pausePreviewOnUnfocus: pauseOwnScreenSharePreviewOnUnfocus,
+ 		isWindowFocused,
+ 		videoRef,
+ 	});
++	// relay-patch: a phone that shares its screen would show itself in itself without end.
++	const {frozenFrameUrl} = ownPreview;
++	const isOwnStreamPreviewPaused = ownPreview.isOwnStreamPreviewPaused || (onPhone && isOwnScreenShare);
++	const shouldHideOwnScreenShareVideo = ownPreview.shouldHideOwnScreenShareVideo || (onPhone && isOwnScreenShare);
+ 	const hasVisibleMediaTile =
+ 		!isFocusedPlaceholderTile && isTrackReference(trackRef) && hasVideo && !shouldHideOwnScreenShareVideo;
+ 	const isAvatarOnlyTile = !hasVisibleMediaTile && !isScreenShare;

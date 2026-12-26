@@ -8,9 +8,10 @@
 pub(crate) mod call;
 pub(crate) mod camera;
 pub(crate) mod install;
+pub(crate) mod screen;
 pub(crate) mod way;
 
-use jni::objects::{GlobalRef, JByteArray, JByteBuffer, JClass, JObject, JString, JValue};
+use jni::objects::{GlobalRef, JByteArray, JByteBuffer, JClass, JObject, JShortArray, JString, JValue};
 use jni::sys::{jboolean, jbyteArray, jint};
 use jni::{JNIEnv, JavaVM};
 use serde_json::Value;
@@ -252,6 +253,7 @@ extern "system" fn Java_io_github_thebengine_relay_Core_happened<'a>(
         let with: Value = serde_json::from_str(&with).unwrap_or_default();
         match what.as_str() {
             "microphone" => call::microphone_answered(with == true),
+            "screen.ended" => screen::ended(),
             "camera.failed" => camera::failed(with.as_str().unwrap_or_default()),
             _ => crate::web_shell::window::happened(&what, &with),
         }
@@ -283,6 +285,39 @@ extern "system" fn Java_io_github_thebengine_relay_Core_camera<'a>(
         };
         if let (Some(y), Some(u), Some(v)) = (plane(&y, y_row, 1), plane(&u, row, step), plane(&v, row, step)) {
             camera::arrived([y, u, v], width.max(0) as usize, height.max(0) as usize, turned as u32);
+        }
+    });
+}
+
+/// A picture of the phone's screen. The buffer is the app's until this returns.
+#[no_mangle]
+extern "system" fn Java_io_github_thebengine_relay_Core_screen<'a>(
+    env: JNIEnv<'a>,
+    _: JClass<'a>,
+    capture: jint,
+    pixels: JByteBuffer<'a>,
+    row: jint,
+    width: jint,
+    height: jint,
+) {
+    guarded((), || {
+        let (Ok(start), Ok(length)) = (env.get_direct_buffer_address(&pixels), env.get_direct_buffer_capacity(&pixels)) else {
+            return;
+        };
+        // SAFETY: a direct buffer of Android's, valid while the app holds the
+        // picture, which it does until this returns.
+        let bytes = unsafe { std::slice::from_raw_parts(start, length) };
+        screen::arrived(capture, bytes, row.max(0) as usize, width.max(0) as usize, height.max(0) as usize);
+    });
+}
+
+/// 20 ms of the sound that goes with the screen.
+#[no_mangle]
+extern "system" fn Java_io_github_thebengine_relay_Core_screenSound<'a>(env: JNIEnv<'a>, _: JClass<'a>, sound: JShortArray<'a>) {
+    guarded((), || {
+        let mut samples = vec![0; screen::SAMPLES];
+        if env.get_short_array_region(&sound, 0, &mut samples).is_ok() {
+            screen::heard(samples);
         }
     });
 }
