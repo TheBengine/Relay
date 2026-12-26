@@ -51,6 +51,8 @@ server.say("Hello from the server side.")
 END
 
 adb logcat -c || true
+# A slow machine: Android's questions about its own apps must not cover Relay.
+adb shell settings put global hide_error_dialogs 1
 adb install -r -g "$apk"
 adb reverse tcp:4700 tcp:4700
 adb shell am start -W -n "$app/io.github.thebengine.relay.MainActivity"
