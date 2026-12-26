@@ -50,7 +50,7 @@ def shown():
     found = {}
     for one in re.split(r"\n    NotificationRecord\(", text)[1:]:
         name = re.search(r"tag=(\S+)", one.split("\n", 1)[0])
-        if f"pkg={app}" in one and name and name.group(1) != "null":
+        if f"pkg={app}" in one and name and name.group(1) not in ("null", "ranker_group"):  # the second is Android's own
             found[name.group(1)] = one
     return found
 
@@ -114,6 +114,14 @@ def open_from_shade(name, text):
     tap(text)
 
 
+def turn(to):
+    subprocess.run(["node", str(pathlib.Path(__file__).with_name("switch.mjs")), app, to], check=True, timeout=60)
+
+
+def kept():
+    return shell(f"run-as {app} sh -c 'cat $(find files -name phone-notifications.json)'")
+
+
 def processor():
     """Seconds of processor time Relay and its helper have used."""
     ticks = shell(f"for p in $(pidof {app}) $(pidof librelay_iroh.so); do cat /proc/$p/stat; done")
@@ -145,6 +153,15 @@ until("a tap opens that chat", lambda: f"/{name}" in page())
 until("the notification is gone", lambda: not shown())
 time.sleep(3)
 picture("opened-from-notification")
+
+turn("off")
+home()
+until("the core hears of the switch", lambda: '"on":false' in kept())
+say("Not now", general)
+time.sleep(4)
+assert not shown(), "told although notifications are off"
+shell(f"am start -W -n {app}/io.github.thebengine.relay.MainActivity")
+turn("on")
 
 home()
 say("Read me somewhere else", general)

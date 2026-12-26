@@ -12,14 +12,26 @@
 
   // While Relay is away the core decides what to tell. The person's switch for
   // notifications is the page's; the core hears of it when the page goes away.
+  const { indexedDB } = window; // taken now: the page removes the name
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) return;
-    for (const name of Object.keys(localStorage).filter((name) => name.endsWith('Notification'))) {
+    const opening = indexedDB.open('fluxer-app-storage');
+    // Not made yet: leave that to the page.
+    opening.onupgradeneeded = () => opening.transaction.abort();
+    opening.onsuccess = () => {
+      const store = opening.result;
       try {
-        const on = JSON.parse(localStorage.getItem(name)).relayNotificationsEnabled;
-        if (typeof on === 'boolean') host.postMessage(`notifications ${on ? 'on' : 'off'}`);
-      } catch { /* not the switch */ }
-    }
+        store.transaction('entries').objectStore('entries').getAll().onsuccess = (event) => {
+          const switches = event.target.result
+            .filter((entry) => entry.key === 'Notification')
+            .map((entry) => (typeof entry.value === 'string' ? JSON.parse(entry.value) : entry.value)?.relayNotificationsEnabled)
+            .filter((on) => typeof on === 'boolean');
+          if (switches.length) host.postMessage(`notifications ${switches.includes(true) ? 'on' : 'off'}`);
+        };
+      } finally {
+        store.close(); // once the reading is done
+      }
+    };
   });
 
   // Android shows the app a request without its body. The body goes ahead over
