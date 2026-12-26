@@ -2582,6 +2582,39 @@ index e0ebcb71085095c2e34696f9956fc22ffffc6f42..c4633253320e07663f794fae8ab6d660
 +
 +[packages."vendor/android/screenshots"]
 +directories = ["src"]
+diff --git a/crates/relay-client/src/capture.rs b/crates/relay-client/src/capture.rs
+index 576a587a30b97b66d11b85129e52349341c7918f..bb1152afa847028a65e517e6077ca4647e2d3dc1 100644
+--- a/crates/relay-client/src/capture.rs
++++ b/crates/relay-client/src/capture.rs
+@@ -445,7 +445,11 @@ pub fn enumerate_cameras() -> Result<Vec<CaptureSource>, String> {
+             })
+             .map_err(|e| format!("Enumerate cameras: {e}"))
+     }
+-    #[cfg(not(windows))]
++    #[cfg(target_os = "android")]
++    {
++        Ok(crate::android::camera::list())
++    }
++    #[cfg(not(any(windows, target_os = "android")))]
+     {
+         Ok(Vec::new())
+     }
+@@ -945,7 +949,14 @@ impl CaptureSession {
+                 ))
+             })
+         }
+-        #[cfg(not(windows))]
++        #[cfg(target_os = "android")]
++        {
++            Self::start(tx, "camera", generation, options, source.name.clone(), move |stop| {
++                let options = options.normalized();
++                crate::android::camera::open(&source.id, options.quality.dimensions(), options.fps, stop)
++            })
++        }
++        #[cfg(not(any(windows, target_os = "android")))]
+         {
+             let _ = (tx, generation, source, options);
+             Err("Camera capture requires this app's Windows build".into())
 diff --git a/crates/relay-client/src/data_location.rs b/crates/relay-client/src/data_location.rs
 index 02312b9e0b9905f545e1ec9708e4e403af708ae7..b0f6768794ee5712e58898411beb07a936109000 100644
 --- a/crates/relay-client/src/data_location.rs
@@ -2618,10 +2651,38 @@ index 693d5311d58a57a8b6532ce5c5afd3973cf463da..63d6a3d47ae9934e3e2cd7e8f01f9dce
      fn read(binding: &str) -> Result<Option<(u64, String)>, String> {
          Ok(dev_vault::load(&marker(binding))?.and_then(|bytes| serde_json::from_slice(&bytes).ok()))
 diff --git a/crates/relay-client/src/fluxer_bridge/mod.rs b/crates/relay-client/src/fluxer_bridge/mod.rs
-index 44e849b85eb2ec06a77a4fc037898ba2a7a0b54b..186a90cfb1a9c842d58161e53f352cba157c64ac 100644
+index 44e849b85eb2ec06a77a4fc037898ba2a7a0b54b..ea0587d8631a03f85c55ab46146bd70b473d9e30 100644
 --- a/crates/relay-client/src/fluxer_bridge/mod.rs
 +++ b/crates/relay-client/src/fluxer_bridge/mod.rs
-@@ -1573,6 +1573,7 @@ fn open_in_browser(url: &str) -> Result<(), String> {
+@@ -16,7 +16,7 @@ mod media;
+ mod messaging;
+ mod people;
+ mod relay_only;
+-#[cfg(all(windows, feature = "native-rtc"))]
++#[cfg(all(any(windows, target_os = "android"), feature = "native-rtc"))]
+ mod video_frames;
+ mod voice;
+ 
+@@ -216,6 +216,9 @@ pub(crate) enum HostEvent {
+     /// The window's recovery screen wants the newest Relay. `install` is true
+     /// only when the person pressed its button.
+     Update { install: bool },
++    /// Something the person did outside the page, about a call.
++    #[cfg(target_os = "android")]
++    Phone { what: String, with: Value },
+     /// Relay's core has updates waiting.
+     Wake,
+     Quit,
+@@ -353,6 +356,8 @@ impl Core {
+                 self.open_invitation(link);
+             }
+             HostEvent::Update { install } => relay_only::updates::from_recovery(self, install),
++            #[cfg(target_os = "android")]
++            HostEvent::Phone { what, with } => voice::on_phone(self, &what, &with),
+             HostEvent::Wake | HostEvent::Quit => {}
+         }
+     }
+@@ -1573,6 +1578,7 @@ fn open_in_browser(url: &str) -> Result<(), String> {
      {
          // Development runs only: no browser is started here. A test reads the
          // address from this file, since the log leaves addresses out.
@@ -2629,7 +2690,7 @@ index 44e849b85eb2ec06a77a4fc037898ba2a7a0b54b..186a90cfb1a9c842d58161e53f352cba
          log_line!("bridge", "open in a browser: {url}");
          if let Some(file) = std::env::var_os("RELAY_DEV_BROWSER") {
              use std::io::Write;
-@@ -1583,6 +1584,8 @@ fn open_in_browser(url: &str) -> Result<(), String> {
+@@ -1583,6 +1589,8 @@ fn open_in_browser(url: &str) -> Result<(), String> {
                  .and_then(|mut file| writeln!(file, "{url}"))
                  .map_err(|error| error.to_string())?;
          }
@@ -2638,6 +2699,239 @@ index 44e849b85eb2ec06a77a4fc037898ba2a7a0b54b..186a90cfb1a9c842d58161e53f352cba
          Ok(())
      }
  }
+diff --git a/crates/relay-client/src/fluxer_bridge/relay_only_settings.rs b/crates/relay-client/src/fluxer_bridge/relay_only_settings.rs
+index 39753d283e980c0b4f8b8fe3888afb208e64f98e..cea6d539ca83f6c51a8d77b42af50ee507a70294 100644
+--- a/crates/relay-client/src/fluxer_bridge/relay_only_settings.rs
++++ b/crates/relay-client/src/fluxer_bridge/relay_only_settings.rs
+@@ -46,7 +46,9 @@ pub(super) fn register(d: &mut Dispatcher<Core>) {
+         .register("audio.listen.stop", listen_stop)
+         .register("audio.live", |_, _| Ok(live()))
+         .register("audio.setup.get", |_, _| {
+-            Ok(json!({ "offered": media::prefs_get::<bool>("audio_setup_offered").unwrap_or(false) }))
++            // A phone has nothing to set up: it finds its microphone itself.
++            let offered = cfg!(target_os = "android") || media::prefs_get::<bool>("audio_setup_offered").unwrap_or(false);
++            Ok(json!({ "offered": offered }))
+         })
+         .register("audio.setup.done", |_, _| {
+             media::prefs_set("audio_setup_offered", &true).map_err(ApiError::failed)?;
+diff --git a/crates/relay-client/src/fluxer_bridge/relay_only_sounds.rs b/crates/relay-client/src/fluxer_bridge/relay_only_sounds.rs
+index e8342c0c65b3a684b06778a4c949bf047b826754..b21f26808d36ddc5d03d92e659638ecfe2f58c00 100644
+--- a/crates/relay-client/src/fluxer_bridge/relay_only_sounds.rs
++++ b/crates/relay-client/src/fluxer_bridge/relay_only_sounds.rs
+@@ -325,6 +325,10 @@ fn play(core: &mut Core, params: &Value) -> Result<Value, ApiError> {
+     let Some(cue) = cue_for(sound) else {
+         return Ok(json!({ "played": false }));
+     };
++    // The phone rings by itself, with its own ringtone and its quiet times.
++    if cfg!(target_os = "android") && cue == AudioCue::Ring {
++        return Ok(json!({ "played": false }));
++    }
+     if looping && cue == AudioCue::Ring {
+         start_ring(core, cue);
+         return Ok(json!({ "played": true }));
+diff --git a/crates/relay-client/src/fluxer_bridge/video_frames.rs b/crates/relay-client/src/fluxer_bridge/video_frames.rs
+index b4f805f9ae3ba8dcf9c686a820665f50be06ef2b..04ed844ca9c331190387c6af60e9c087d34986e2 100644
+--- a/crates/relay-client/src/fluxer_bridge/video_frames.rs
++++ b/crates/relay-client/src/fluxer_bridge/video_frames.rs
+@@ -180,7 +180,12 @@ impl VideoOut {
+     }
+ }
+ 
++#[cfg(target_os = "android")]
++#[path = "../android/pictures.rs"]
++mod page;
++
+ /// The window's side: runs on the UI thread, which owns the WebView2 objects.
++#[cfg(windows)]
+ mod page {
+     use std::cell::RefCell;
+     use std::collections::HashMap;
+diff --git a/crates/relay-client/src/fluxer_bridge/voice.rs b/crates/relay-client/src/fluxer_bridge/voice.rs
+index 492c8736ec912d84866b3aae1abcbcc66fe78148..fa977992c0d1ba61776d1f9e2db11b5122f77e85 100644
+--- a/crates/relay-client/src/fluxer_bridge/voice.rs
++++ b/crates/relay-client/src/fluxer_bridge/voice.rs
+@@ -327,7 +327,7 @@ struct Voice {
+     #[cfg(feature = "native-rtc")]
+     video_error: Option<String>,
+     /// Call video on its way into the page.
+-    #[cfg(all(windows, feature = "native-rtc"))]
++    #[cfg(all(any(windows, target_os = "android"), feature = "native-rtc"))]
+     video: super::video_frames::VideoOut,
+ }
+ 
+@@ -360,7 +360,7 @@ impl Voice {
+             video_retry_step: 0,
+             #[cfg(feature = "native-rtc")]
+             video_error: None,
+-            #[cfg(all(windows, feature = "native-rtc"))]
++            #[cfg(all(any(windows, target_os = "android"), feature = "native-rtc"))]
+             video: Default::default(),
+         }
+     }
+@@ -398,6 +398,8 @@ pub(super) fn screen_diagnostics() -> Option<crate::capture::CaptureDiagnostics>
+ pub(super) fn shutdown() {
+     let voice = VOICE.with(|slot| slot.borrow_mut().take());
+     drop(voice);
++    #[cfg(target_os = "android")]
++    crate::android::call::during(Value::Null);
+ }
+ 
+ fn with_voice<R>(core: &mut Core, run: impl FnOnce(&mut Core, &mut Voice) -> R) -> Option<R> {
+@@ -449,7 +451,7 @@ fn apply(core: &mut Core, voice: &mut Voice, outs: Vec<Out>) {
+             voice.video_retry_step = 0;
+             voice.video_error = None;
+         }
+-        #[cfg(all(windows, feature = "native-rtc"))]
++        #[cfg(all(any(windows, target_os = "android"), feature = "native-rtc"))]
+         voice.video.reset(core);
+     }
+ }
+@@ -1011,6 +1013,12 @@ fn server_changed(core: &mut Core, server_id: &str) {
+         for dispatch in dispatches {
+             core.dispatch(dispatch);
+         }
++        #[cfg(target_os = "android")]
++        {
++            let settings = media::audio_settings();
++            let quiet = !crate::sound_customization::audible(&settings, AudioCue::Ring);
++            crate::android::call::ringing(server_id, &bootstrap, now, quiet);
++        }
+         let outs = voice.call.on_calls(&bootstrap.social.calls, now);
+         apply(core, voice, outs);
+         room_sound(core, voice, &bootstrap);
+@@ -1218,20 +1226,26 @@ fn run_call(core: &mut Core, voice: &mut Voice, call: HostCall) -> Result<Value,
+             }
+             media::prefs_set("priority_speakers", &priority)?;
+         }
+-        #[cfg(all(windows, feature = "native-rtc"))]
++        #[cfg(all(any(windows, target_os = "android"), feature = "native-rtc"))]
+         HostCall::FrameAck { stream, slot } => voice.video.ack(&stream, slot),
+         // Frames reach the page through WebView2 shared buffers (Windows only).
+-        #[cfg(not(all(windows, feature = "native-rtc")))]
++        #[cfg(not(all(any(windows, target_os = "android"), feature = "native-rtc")))]
+         HostCall::FrameAck { .. } => {}
+         HostCall::State => {
+             voice.extras.reset();
+             let state = voice.call.host_state();
+             apply(core, voice, vec![state]);
+-            #[cfg(all(windows, feature = "native-rtc"))]
++            #[cfg(all(any(windows, target_os = "android"), feature = "native-rtc"))]
+             voice.video.announce(core);
+         }
+         HostCall::DevicesList => return devices_list(),
+         HostCall::DevicesSelect { kind, id } => {
++            // The phone knows its own ways, and one is chosen for one call.
++            #[cfg(target_os = "android")]
++            if matches!(kind, DeviceKind::Output) {
++                crate::android::call::choose(id);
++                return Ok(Value::Null);
++            }
+             let mut settings = media::audio_settings();
+             let input = matches!(&kind, DeviceKind::Input);
+             match kind {
+@@ -1295,7 +1309,12 @@ fn listed_device<'a>(
+ 
+ fn devices_list() -> Result<Value, String> {
+     let audio = crate::media::enumerate_audio_devices()?;
+-    let settings = media::audio_settings();
++    #[cfg_attr(not(target_os = "android"), allow(unused_mut))]
++    let mut settings = media::audio_settings();
++    #[cfg(target_os = "android")]
++    {
++        settings.output_device = crate::android::call::route();
++    }
+     let named = |names: &[String], default: &Option<String>| -> Vec<Device> {
+         names
+             .iter()
+@@ -1417,6 +1436,8 @@ fn watch_call_devices(core: &mut Core, voice: &mut Voice) {
+ fn tick(core: &mut Core) {
+     let calling = VOICE.with(|slot| slot.borrow().as_ref().is_some_and(|voice| voice.call.calling()));
+     super::relay_only::sounds::ring_back(core, calling);
++    #[cfg(target_os = "android")]
++    during_call(core);
+     // Nothing to watch outside a call; never create the engine here.
+     let active = VOICE.with(|slot| {
+         slot.borrow()
+@@ -1452,13 +1473,77 @@ fn tick(core: &mut Core) {
+         video_retry(core, voice);
+         #[cfg(feature = "native-rtc")]
+         sources_ended(core, voice);
+-        #[cfg(all(windows, feature = "native-rtc"))]
++        #[cfg(all(any(windows, target_os = "android"), feature = "native-rtc"))]
+         video(core, voice);
+     });
+ }
+ 
++/// Tells the phone about the call before its sound starts, so that Android
++/// treats it as one, and when it is over.
++#[cfg(target_os = "android")]
++fn during_call(core: &mut Core) {
++    let call = VOICE.with(|slot| {
++        let voice = slot.borrow();
++        let call = &voice.as_ref()?.call;
++        let peer = call.ringing_peer().filter(|_| call.calling());
++        let server = call.server_id().or(voice.as_ref()?.call_server.as_deref());
++        let room = call.joining().or(call.channel()).zip(server);
++        let camera = voice.as_ref()?.last_sharing[1];
++        if room.is_none() && peer.is_none() && call.server_id().is_none() {
++            return None;
++        }
++        let own = |(a, b): (&str, &str)| (a.to_owned(), b.to_owned());
++        Some((room.map(own), peer.map(own), camera))
++    });
++    let call = call.map(|(room, peer, camera)| {
++        let (name, two) = match (&room, &peer) {
++            (Some((channel, server)), _) => core
++                .server(server)
++                .map(|bootstrap| crate::android::call::place(bootstrap, channel)),
++            (_, Some((server, peer))) => core
++                .server(server)
++                .map(|bootstrap| (crate::android::call::name(bootstrap, peer), true)),
++            _ => None,
++        }
++        .unwrap_or_else(|| ("Voice".into(), peer.is_some()));
++        json!({"name": name, "two": two, "camera": camera})
++    });
++    crate::android::call::during(call.unwrap_or_default());
++}
++
++/// What the person did in the phone's notification or with a headset.
++#[cfg(target_os = "android")]
++pub(super) fn on_phone(core: &mut Core, what: &str, with: &Value) {
++    match what {
++        "decline" => {
++            if let (Some(server), Some(peer)) = (with["server"].as_str(), with["peer"].as_str()) {
++                stop_ringing(core, server, peer);
++            }
++        }
++        "hangup" => {
++            with_voice(core, |core, voice| {
++                let op4 = Op4 {
++                    guild_id: None,
++                    channel_id: None,
++                    connection_id: None,
++                    self_mute: voice.call.muted(),
++                    self_deaf: voice.call.deafened(),
++                    viewer_stream_keys: None,
++                };
++                let outs = voice.call.on_op4(op4, Target::Leave);
++                apply(core, voice, outs);
++            });
++        }
++        _ => {
++            if let Ok(list) = devices_list() {
++                core.deliver(&json!({"kind": "event", "topic": "devices", "value": list}));
++            }
++        }
++    }
++}
++
+ /// Newest decoded camera and screen frames into the page.
+-#[cfg(all(windows, feature = "native-rtc"))]
++#[cfg(all(any(windows, target_os = "android"), feature = "native-rtc"))]
+ fn video(core: &mut Core, voice: &mut Voice) {
+     let server_id = voice.call.server_id().map(str::to_owned);
+     match (server_id, voice.call.engine.rtc.as_ref()) {
 diff --git a/crates/relay-client/src/handover_client.rs b/crates/relay-client/src/handover_client.rs
 index 41d52b59d70824ab195cd757a54686e107f10ed7..508b5ec6ad1c50d61e5d6cc4d35c047a57569400 100644
 --- a/crates/relay-client/src/handover_client.rs
@@ -2857,6 +3151,65 @@ index aa1bfefc436a3cad7bd54ed221df9d487c3dae5b..04ac56dbebaf9aaa4c960e2fe3b20141
  fn main() -> eframe::Result<()> {
      // The audio bench is this binary's module tree with its own entry point.
      #[cfg(feature = "audio-bench")]
+diff --git a/crates/relay-client/src/media.rs b/crates/relay-client/src/media.rs
+index 0411b7a954e1009da9df085be42bd01966935bed..863b54efa6af9cedf5987e93792c6ec233568164 100644
+--- a/crates/relay-client/src/media.rs
++++ b/crates/relay-client/src/media.rs
+@@ -499,6 +499,12 @@ fn pinned_endpoint_survives_rename_and_never_uses_an_identical_headset() {
+ }
+ 
+ /// Device discovery never opens a capture or playback stream.
++#[cfg(target_os = "android")]
++pub fn enumerate_audio_devices() -> Result<AudioDevices, String> {
++    Ok(crate::android::call::devices())
++}
++/// Device discovery never opens a capture or playback stream.
++#[cfg(not(target_os = "android"))]
+ pub fn enumerate_audio_devices() -> Result<AudioDevices, String> {
+     let host = cpal::default_host();
+     let mut labels = std::collections::BTreeMap::new();
+@@ -543,6 +549,15 @@ pub(crate) fn audio_device(
+     selected: &Option<String>,
+     input: bool,
+ ) -> Result<cpal::Device, String> {
++    // Android leads the sound of a call itself (`Sound.kt`).
++    #[cfg(target_os = "android")]
++    let selected = {
++        let _ = selected;
++        if input {
++            crate::android::call::microphone()?;
++        }
++        &None::<String>
++    };
+     if let Some(name) = selected {
+         let devices = if input { host.input_devices() } else { host.output_devices() }
+             .map_err(|e| format!("List audio devices: {e}"))?;
+@@ -2327,7 +2342,11 @@ impl NativeAudio {
+             if missing && !self.controls.device_unavailable.swap(true, Ordering::AcqRel) {
+                 let reason = [input.as_ref().err(), output.as_ref().err()]
+                     .into_iter().flatten().cloned().collect::<Vec<_>>().join(" ");
+-                record_error(&self.errors, format!("{reason} Relay will retry your selected devices."));
++                #[cfg(target_os = "android")]
++                let asking = reason == crate::android::call::ASKING;
++                #[cfg(not(target_os = "android"))]
++                let asking = false;
++                if !asking { record_error(&self.errors, format!("{reason} Relay will retry your selected devices.")); }
+             }
+             if !missing {
+                 self.controls.device_unavailable.store(false, Ordering::Release);
+@@ -2822,6 +2841,12 @@ impl AudioBackend for NativeAudio {
+         }
+     }
+     fn watch_devices(&mut self) {
++        #[cfg(target_os = "android")]
++        match crate::android::call::take_microphone_answer() {
++            Some(Ok(())) => self.device_retry = Some(Instant::now()),
++            Some(Err(reason)) => record_error(&self.errors, reason),
++            None => {}
++        }
+         self.retry_missing_device(Instant::now());
+     }
+     fn has_devices(&self) -> bool {
 diff --git a/crates/relay-client/src/notifications.rs b/crates/relay-client/src/notifications.rs
 index b1bc9a3a94c076c76114adbcc18fa7560486dd7e..1ac08bfa836f22116eb7b0f9a12e96566c9cfa33 100644
 --- a/crates/relay-client/src/notifications.rs
@@ -2908,7 +3261,7 @@ index fcf2c63afa19d0c8b9f0e91381bac11d37f511a4..3f48f0c1d123615be0c791fd66a715b2
          let metadata = match std::fs::symlink_metadata(ancestor) {
              Ok(metadata) => metadata,
 diff --git a/crates/relay-client/src/web_shell.rs b/crates/relay-client/src/web_shell.rs
-index 83c22f75ca804cf8707469b0848082ed53133aa6..7360eb15da7504fc9d314b1c21b0b674cfebd81a 100644
+index 83c22f75ca804cf8707469b0848082ed53133aa6..364493f00ca3a81ca7344cfcb43b62f320cc201b 100644
 --- a/crates/relay-client/src/web_shell.rs
 +++ b/crates/relay-client/src/web_shell.rs
 @@ -29,6 +29,8 @@ enum ClientFiles {
@@ -2946,6 +3299,15 @@ index 83c22f75ca804cf8707469b0848082ed53133aa6..7360eb15da7504fc9d314b1c21b0b674
          if let Ok(mut idle) = self.idle.lock() {
              if idle.len() < Self::IDLE_READERS {
                  idle.push(reader);
+@@ -496,7 +499,7 @@ fn first_start_link(
+ // Default to visible for loopback runs without a native window.
+ static VIDEO_VISIBLE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+ 
+-#[cfg(all(windows, feature = "native-rtc"))]
++#[cfg(all(any(windows, target_os = "android"), feature = "native-rtc"))]
+ pub(crate) fn video_visible() -> bool {
+     VIDEO_VISIBLE.load(std::sync::atomic::Ordering::Relaxed)
+ }
 @@ -516,7 +519,7 @@ pub(crate) fn set_close_to_tray(enabled: bool) {
  pub(crate) fn set_unread(count: u64) {
      let prev = UNREAD_COUNT.swap(count, std::sync::atomic::Ordering::Relaxed);
@@ -2969,7 +3331,12 @@ index 83c22f75ca804cf8707469b0848082ed53133aa6..7360eb15da7504fc9d314b1c21b0b674
          None => {
              let _ = (inbox, wake, start, config, events, previous);
              eprintln!("The Relay window needs Windows. Use --loopback in a developer build.");
-@@ -739,6 +747,10 @@ fn saved_page_token(config: &std::path::Path) -> String {
+@@ -735,10 +743,14 @@ fn saved_page_token(config: &std::path::Path) -> String {
+ }
+ 
+ // For the areas (voice hands video frames to the WebView); no caller yet.
+-#[cfg(windows)]
++#[cfg(any(windows, target_os = "android"))]
  #[allow(unused_imports)]
  pub(crate) use window::with_webview;
  

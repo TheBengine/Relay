@@ -5,10 +5,12 @@
 //! The app calls the functions at the end, the core asks the app through
 //! `phone::ask`. Nothing here listens on a port.
 
+pub(crate) mod call;
+pub(crate) mod camera;
 pub(crate) mod notify;
 
-use jni::objects::{GlobalRef, JByteArray, JClass, JObject, JString, JValue};
-use jni::sys::{jboolean, jbyteArray};
+use jni::objects::{GlobalRef, JByteArray, JByteBuffer, JClass, JObject, JString, JValue};
+use jni::sys::{jboolean, jbyteArray, jint};
 use jni::{JNIEnv, JavaVM};
 use serde_json::Value;
 use std::sync::OnceLock;
@@ -51,6 +53,35 @@ impl App {
             None
         })
     }
+
+    /// `Core.picture(message)` in the app; the parts become one message.
+    fn picture(&self, parts: &[&[u8]]) -> jni::errors::Result<bool> {
+        let mut env = self.vm.attach_current_thread_permanently()?;
+        env.with_local_frame(4, |env| {
+            let message = env.new_byte_array(parts.iter().map(|part| part.len()).sum::<usize>() as i32)?;
+            let mut at = 0;
+            for part in parts {
+                // SAFETY: the same bytes; Java has no unsigned ones.
+                let signed = unsafe { std::slice::from_raw_parts(part.as_ptr().cast::<i8>(), part.len()) };
+                env.set_byte_array_region(&message, at, signed)?;
+                at += part.len() as i32;
+            }
+            let class: &JClass = self.class.as_obj().into();
+            let answer = env.call_static_method(class, "picture", "([B)Z", &[JValue::Object(&message)]);
+            if env.exception_check()? {
+                env.exception_clear()?;
+                return Ok(false);
+            }
+            answer?.z()
+        })
+    }
+}
+
+static THE_APP: OnceLock<App> = OnceLock::new();
+
+/// Hands a picture of a call to the page, if there is one.
+pub(crate) fn picture(parts: &[&[u8]]) -> bool {
+    THE_APP.get().is_some_and(|app| app.picture(parts).unwrap_or(false))
 }
 
 /// Tells the app something and waits only until it has heard it.
@@ -114,8 +145,8 @@ extern "system" fn Java_io_github_thebengine_relay_Core_start<'a>(
             );
         }
         std::mem::forget(context);
-        let app = App { vm, class };
-        phone::connect(move |what, with| app.ask(what, with));
+        let app = THE_APP.get_or_init(|| App { vm, class });
+        phone::connect(|what, with| app.ask(what, with));
         let folder = |name: &str| settings[name].as_str().unwrap_or_default().to_owned();
         let files = folder("files");
         // The same variables as on Linux decide where everything lies. No
@@ -211,7 +242,38 @@ extern "system" fn Java_io_github_thebengine_relay_Core_happened<'a>(
                     notify::clicked(id);
                 }
             }
+            "microphone" => call::microphone_answered(with == true),
+            "camera.failed" => camera::failed(with.as_str().unwrap_or_default()),
             _ => crate::web_shell::window::happened(&what, &with),
+        }
+    });
+}
+
+/// A picture of the camera. The buffers are the app's until this returns.
+#[no_mangle]
+extern "system" fn Java_io_github_thebengine_relay_Core_camera<'a>(
+    env: JNIEnv<'a>,
+    _: JClass<'a>,
+    y: JByteBuffer<'a>,
+    u: JByteBuffer<'a>,
+    v: JByteBuffer<'a>,
+    y_row: jint,
+    row: jint,
+    step: jint,
+    width: jint,
+    height: jint,
+    turned: jint,
+) {
+    guarded((), || {
+        let plane = |buffer: &JByteBuffer, row: jint, step: jint| {
+            let (start, length) = (env.get_direct_buffer_address(buffer).ok()?, env.get_direct_buffer_capacity(buffer).ok()?);
+            // SAFETY: a direct buffer of the camera, valid while the app holds
+            // the picture, which it does until this returns.
+            let bytes = unsafe { std::slice::from_raw_parts(start, length) };
+            Some(camera::Plane { bytes, row: row.max(0) as usize, step: step.max(0) as usize })
+        };
+        if let (Some(y), Some(u), Some(v)) = (plane(&y, y_row, 1), plane(&u, row, step), plane(&v, row, step)) {
+            camera::arrived([y, u, v], width.max(0) as usize, height.max(0) as usize, turned as u32);
         }
     });
 }

@@ -15,7 +15,7 @@ static SHOWN: Mutex<Shown> = Mutex::new(Shown { next: 1, waiting: Vec::new() });
 /// The most that can still be tapped.
 const KEPT: usize = 40;
 
-fn plain(text: &str, longest: usize) -> String {
+pub(super) fn plain(text: &str, longest: usize) -> String {
     text.chars().filter(|c| !c.is_control() || *c == '\n').take(longest).collect()
 }
 
