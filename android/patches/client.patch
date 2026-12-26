@@ -2415,7 +2415,7 @@ index ba7a38c0fef8fcd1634304bdece0a56a6328a622..91f7f7eaf41ab6f0cd321039d0ab333b
 +name = "eframe"
 +version = "0.27.2"
 diff --git a/crates/relay-client/Cargo.toml b/crates/relay-client/Cargo.toml
-index 1151c58faede5e12f0371a8f23dea9154d92e689..80669cf03a4c919b10abbc9491b93e24a908699e 100644
+index 1151c58faede5e12f0371a8f23dea9154d92e689..d2937c8373c84974ed8a55fb07571ec260ef3442 100644
 --- a/crates/relay-client/Cargo.toml
 +++ b/crates/relay-client/Cargo.toml
 @@ -4,6 +4,13 @@ version.workspace = true
@@ -2432,16 +2432,20 @@ index 1151c58faede5e12f0371a8f23dea9154d92e689..80669cf03a4c919b10abbc9491b93e24
  [[bin]]
  name = "relay"
  path = "src/main.rs"
-@@ -25,7 +32,7 @@ required-features = ["web-ui"]
+@@ -25,7 +32,11 @@ required-features = ["web-ui"]
  test = false
  
  [features]
 -default = ["native-rtc", "web-ui"]
 +default = ["native-rtc", "web-ui", "web-ui-loopback"]
++# The app that is given out: it gets its updates from Relay's signed feed.
++released = ["relay-updater/released"]
++# Only for the test on an emulator (android/scripts/try.sh).
++android-test = ["qa-loopback-identity", "relay-updater/test-feed"]
  native-rtc = ["dep:livekit", "dep:futures-util", "dep:audiopus_sys", "dep:webrtc-sys", "dep:cxx"]
  # The account-free (iroh) route. Off until it has been tried on two real PCs.
  iroh-route = []
-@@ -65,9 +72,9 @@ hmac = "0.12"
+@@ -65,9 +76,9 @@ hmac = "0.12"
  openidconnect = { version = "=4.0.1", default-features = false, features = ["reqwest-blocking"] }
  subtle = "2"
  # Host window for WebView2 (`web_shell.rs`) and repaint wake tokens.
@@ -2453,7 +2457,7 @@ index 1151c58faede5e12f0371a8f23dea9154d92e689..80669cf03a4c919b10abbc9491b93e24
  serde = { version = "1", features = ["derive"] }
  serde_json = "1"
  # "Download my data": add this PC's readable messages to the server's archive.
-@@ -77,7 +84,7 @@ reqwest = { version = "0.12", default-features = false, features = ["blocking",
+@@ -77,7 +88,7 @@ reqwest = { version = "0.12", default-features = false, features = ["blocking",
  # Select Rustls's standard provider explicitly before SDK/WebSocket TLS starts.
  rustls = "=0.23.46"
  tungstenite = { version = "0.24", features = ["rustls-tls-native-roots"] }
@@ -2462,7 +2466,7 @@ index 1151c58faede5e12f0371a8f23dea9154d92e689..80669cf03a4c919b10abbc9491b93e24
  directories = "5"
  url = "2"
  uuid = { version = "1", features = ["v4"] }
-@@ -105,7 +112,7 @@ base64 = "0.22.1"
+@@ -105,7 +116,7 @@ base64 = "0.22.1"
  ed25519-dalek = "=2.2.0"
  image-webp = "=0.2.4"
  image = { version = "0.24.9", default-features = false, features = ["jpeg", "png", "gif", "ico", "bmp", "webp"] }
@@ -2471,7 +2475,7 @@ index 1151c58faede5e12f0371a8f23dea9154d92e689..80669cf03a4c919b10abbc9491b93e24
  
  [dev-dependencies]
  # Native call acceptance uses the real in-process server and disposable records.
-@@ -116,6 +123,13 @@ toml_edit = "=0.19.15"
+@@ -116,6 +127,13 @@ toml_edit = "=0.19.15"
  tempfile = "3"
  winit = { version = "=0.29.15", default-features = false, features = ["rwh_06"] }
  
@@ -2615,6 +2619,31 @@ index 576a587a30b97b66d11b85129e52349341c7918f..bb1152afa847028a65e517e6077ca464
          {
              let _ = (tx, generation, source, options);
              Err("Camera capture requires this app's Windows build".into())
+diff --git a/crates/relay-client/src/central_account.rs b/crates/relay-client/src/central_account.rs
+index b81d1bbdb6e36c785809d2fbf56f5643d0c277c2..f974986aedfd807d3eb28699b17fe574f0962655 100644
+--- a/crates/relay-client/src/central_account.rs
++++ b/crates/relay-client/src/central_account.rs
+@@ -372,7 +372,7 @@ fn parse_callback(
+ 
+ fn reply(stream: &mut TcpStream, accepted: bool) {
+     let body = if accepted {
+-        "<!doctype html><title>Relay account</title><h1>Return to Relay</h1><p>You can close this tab. Relay will check the sign-in result.</p>"
++        "<!doctype html><title>Relay account</title><meta name=viewport content='width=device-width'><h1><a href='relay://back'>Return to Relay</a></h1><p>Relay will check the sign-in result.</p>"
+     } else {
+         "<!doctype html><title>Relay account</title><h1>Sign-in request not accepted</h1><p>Return to Relay and continue the sign-in you started there.</p>"
+     };
+@@ -382,6 +382,11 @@ fn reply(stream: &mut TcpStream, accepted: bool) {
+         "400 Bad Request"
+     };
+     let _ = write!(stream, "HTTP/1.1 {status}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nCache-Control: no-store\r\nContent-Security-Policy: default-src 'none'; frame-ancestors 'none'\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\nConnection: close\r\n\r\n{body}", body.len());
++    if accepted {
++        // The phone's browser lies over Relay's window, which now comes back.
++        let _ = stream.flush();
++        crate::android::tell("show", serde_json::Value::Null);
++    }
+ }
+ 
+ fn wait_for_callback(
 diff --git a/crates/relay-client/src/data_location.rs b/crates/relay-client/src/data_location.rs
 index 02312b9e0b9905f545e1ec9708e4e403af708ae7..b0f6768794ee5712e58898411beb07a936109000 100644
 --- a/crates/relay-client/src/data_location.rs
@@ -3553,6 +3582,234 @@ index fcf2c63afa19d0c8b9f0e91381bac11d37f511a4..3f48f0c1d123615be0c791fd66a715b2
      for ancestor in ancestors.into_iter().rev() {
          let metadata = match std::fs::symlink_metadata(ancestor) {
              Ok(metadata) => metadata,
+diff --git a/crates/relay-client/src/update_ui.rs b/crates/relay-client/src/update_ui.rs
+index 86a069282379850687ed76a860efa5acca8a9978..74278f40ff417b98a8e8b1b3ce44356f06b48cf3 100644
+--- a/crates/relay-client/src/update_ui.rs
++++ b/crates/relay-client/src/update_ui.rs
+@@ -31,9 +31,9 @@ fn retry_after(failures: u32) -> Duration {
+ fn problem_text(error: &str) -> String {
+     let error = error.to_ascii_lowercase();
+     if error.contains("free space") {
+-        "There isn't enough free space on this PC for the update. Free up some space, then try again."
++        "There isn't enough free space on this phone for the update. Free up some space, then try again."
+     } else if error.contains("could not be saved") || error.contains("close programs using") {
+-        "Relay couldn't save the update on this PC. Restart the PC, then try again."
++        "Relay couldn't save the update on this phone. Restart the phone, then try again."
+     } else if ["stalled", "timed out", "incomplete", "failed to fetch", "transport", "error sending", "request"]
+         .iter()
+         .any(|part| error.contains(part))
+@@ -67,6 +67,7 @@ pub(crate) struct Controller {
+     install: Option<handoff::Job>,
+     #[cfg(windows)]
+     waiting: Option<relay_updater::handoff::WaitingInstaller>,
++    phone_install: Option<crate::android::install::Job>,
+     install_error: Option<String>,
+     // One explicit click approves only these verified release contents. A
+     // cancelled/busy operation never resumes installation on its own.
+@@ -148,6 +149,7 @@ impl Controller {
+             install: None,
+             #[cfg(windows)]
+             waiting: None,
++            phone_install: None,
+             install_error: None,
+             install_consent: None,
+             download_release: None,
+@@ -175,6 +177,7 @@ impl Controller {
+             install: None,
+             #[cfg(windows)]
+             waiting: None,
++            phone_install: None,
+             install_error: None,
+             install_consent: None,
+             download_release: None,
+@@ -456,6 +459,10 @@ impl Controller {
+             // Running jobs wake the UI when their output is ready; no status polling timer.
+             _ => {}
+         }
++        if let Some(result) = self.phone_install.as_ref().and_then(crate::android::install::Job::poll) {
++            self.phone_install = None;
++            self.install_error = result.err();
++        }
+         #[cfg(windows)]
+         let consent_allowed = self.consent_allowed(in_call, hosting, busy);
+         #[cfg(windows)]
+@@ -667,39 +674,12 @@ fn update_directory(channel: &str, profile: Option<PathBuf>) -> Result<PathBuf,
+     if let Some(root) = profile {
+         return Ok(root.join(profile_name));
+     }
+-    directories::ProjectDirs::from("org", "Relay", "Relay")
+-        .map(|dirs| dirs.cache_dir().join(cache_name))
++    // Not the cache: Android may empty that while a download waits.
++    std::env::var_os("HOME")
++        .map(|own| PathBuf::from(own).join(cache_name))
+         .ok_or_else(|| "Your update storage folder is unavailable.".into())
+ }
+ 
+-#[cfg(windows)]
+-fn show_folder(path: &std::path::Path) -> Result<(), String> {
+-    use std::os::windows::ffi::OsStrExt;
+-    use windows::core::PCWSTR;
+-    use windows::Win32::UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL};
+-    let wide: Vec<u16> = path.as_os_str().encode_wide().chain(Some(0)).collect();
+-    let verb: Vec<u16> = "open".encode_utf16().chain(Some(0)).collect();
+-    let result = unsafe {
+-        ShellExecuteW(
+-            None,
+-            PCWSTR(verb.as_ptr()),
+-            PCWSTR(wide.as_ptr()),
+-            PCWSTR::null(),
+-            PCWSTR::null(),
+-            SW_SHOWNORMAL,
+-        )
+-    };
+-    if result.0 as isize <= 32 {
+-        Err("Couldn't open your download folder.".into())
+-    } else {
+-        Ok(())
+-    }
+-}
+-#[cfg(not(windows))]
+-fn show_folder(_path: &std::path::Path) -> Result<(), String> {
+-    Err("This update is for Windows.".into())
+-}
+-
+ #[cfg(test)]
+ mod tests {
+     use super::*;
+diff --git a/crates/relay-client/src/update_ui/web_panel.rs b/crates/relay-client/src/update_ui/web_panel.rs
+index ba76e3fd1b74cb7aedb52a52adbae717b16f1282..41b5c64a491eabb29e2291fea091d38f4105b237 100644
+--- a/crates/relay-client/src/update_ui/web_panel.rs
++++ b/crates/relay-client/src/update_ui/web_panel.rs
+@@ -34,8 +34,8 @@ impl Controller {
+             return PanelView { sections: vec![section], ..Default::default() };
+         }
+         let message = match &self.state {
+-            State::Disabled => "Online updates aren't available in this build. Use a new Relay installer to update.",
+-            State::Unavailable => "Relay couldn't safely prepare updates. Use a new Relay installer to update.",
++            State::Disabled => "This copy of Relay gets no updates by itself. Install a newer package to update.",
++            State::Unavailable => "Relay couldn't safely prepare updates. Install a newer package to update.",
+             State::Idle => "Ready to check for updates.",
+             State::Checking => "Checking for updates…",
+             State::Current => "You're up to date.",
+@@ -43,7 +43,7 @@ impl Controller {
+             State::Downloading => "Downloading and checking the update…",
+             State::Cancelling => "Stopping the update operation…",
+             State::Ready(ready) if self.updates_in_place(ready.release()) => "Update ready.",
+-            State::Ready(_) => "Download verified. Run the installer to finish this update.",
++            State::Ready(_) => "The new version is downloaded and checked. Android installs it, and Relay closes while it does.",
+             State::Failed(problem) => problem,
+         };
+         section.blocks.push(Block::Text { text: message.into() });
+@@ -60,6 +60,7 @@ impl Controller {
+             } else {
+                 format!("Relay {}", release.version)
+             } });
++            section.blocks.push(Block::Text { text: format!("The download is {} MB.", release.installer_bytes.div_ceil(1_000_000)) });
+             if !release.notes.is_empty() {
+                 section.blocks.push(Block::Note { text: release.notes.clone() });
+             }
+@@ -88,7 +89,7 @@ impl Controller {
+                         let id = format!("restart_{}_{}", hosting, ready.release().installer_sha256);
+                         Action::new(&id, "Restart", Variant::Primary)
+                     } else {
+-                        Action::new("install", "Install and reopen Relay", Variant::Primary)
++                        Action::new("install", "Install update", Variant::Primary)
+                     };
+                     if hosting && in_place {
+                         action = action.confirm("Restart", "Restarting Relay disconnects members of your local server.", "Restart", None);
+@@ -104,23 +105,11 @@ impl Controller {
+             } else if hosting && !in_place {
+                 section.blocks.push(Block::Note { text: "Stop your local server normally and wait for other operations before installing.".into() });
+             }
+-            if !self.preparing_install() {
+-                section.actions.push(Action::new("show_download", "Show download", Variant::Secondary));
+-            }
+         }
+-        let can_postpone = match &self.state {
+-            State::Available(release) => self.updates_in_place(release),
+-            _ => false,
+-        };
++        // The page shows the next step at its top as long as it can be put off.
++        let can_postpone = matches!(self.state, State::Available(_) | State::Ready(_)) && !self.auto_postponed;
+         if can_postpone && !self.preparing_install() {
+-            if hosting {
+-                section.blocks.push(Block::Note { text: "Restarting for the update disconnects the members of the server on this PC.".into() });
+-            }
+-            if self.auto_postponed {
+-                section.blocks.push(Block::Note { text: "Automatic downloads paused until you reopen Relay.".into() });
+-            } else {
+-                section.actions.push(Action::new("later", "Later", Variant::Secondary));
+-            }
++            section.actions.push(Action::new("later", "Later", Variant::Secondary));
+         }
+         if let Some(error) = &self.install_error {
+             section.blocks.push(Block::Error { text: error.clone() });
+@@ -135,17 +124,10 @@ impl Controller {
+             section.fields.push(Field::check(
+                 "automatic_update_checks",
+                 "Automatically check for updates",
+-                "Check after startup and every six hours. Relay downloads and verifies updates automatically when installed. Choose Restart at the top of Relay to apply an update.",
++                "Check after startup and every six hours. Relay tells you about a new version and downloads it when you choose to.",
+                 automatic_checks,
+             ));
+-            if self.worker.is_some() {
+-                section.fields.push(Field::check(
+-                    "early_updates",
+-                    "Get new versions early",
+-                    "Try a new Relay a day or two before everybody else gets it, and tell us what doesn't work. It may have more faults than usual.",
+-                    early,
+-                ));
+-            }
++            let _ = early;
+         }
+         view
+     }
+@@ -157,7 +139,7 @@ impl Controller {
+ 
+     #[cfg(not(windows))]
+     fn web_can_hand_off(&self, _release: &Release) -> bool {
+-        false
++        true
+     }
+ 
+     /// A button of the panel, with the same checks `show` applies before acting.
+@@ -177,15 +159,18 @@ impl Controller {
+         }
+         match action {
+             "check" => self.check(ctx),
+-            "download" => {
+-                self.postpone();
+-                self.download(ctx);
+-            }
++            "download" => self.download(ctx),
+             "later" => self.postpone(),
+             "cancel" => {
+                 self.postpone();
+                 self.cancel_download();
+             }
++            "install" => {
++                if let State::Ready(ready) = &self.state {
++                    self.install_error = None;
++                    self.phone_install = Some(crate::android::install::Job::start((**ready).clone(), ctx));
++                }
++            }
+             #[cfg(windows)]
+             id if id == "install" || id.starts_with("restart_") => self.approve_install(ctx),
+             #[cfg(windows)]
+@@ -193,13 +178,6 @@ impl Controller {
+                 self.postpone();
+                 self.cancel_install();
+             }
+-            "show_download" => {
+-                if let State::Ready(ready) = &self.state {
+-                    if ready.download_directory().and_then(show_folder).is_err() {
+-                        self.failed("");
+-                    }
+-                }
+-            }
+             other => return Err(ApiError::new(ErrorCode::UnknownMethod, format!("Unknown update action `{other}`"))),
+         }
+         Ok(())
 diff --git a/crates/relay-client/src/web_shell.rs b/crates/relay-client/src/web_shell.rs
 index 83c22f75ca804cf8707469b0848082ed53133aa6..364493f00ca3a81ca7344cfcb43b62f320cc201b 100644
 --- a/crates/relay-client/src/web_shell.rs

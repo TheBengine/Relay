@@ -2,11 +2,16 @@ name: Relay for Android
 
 # Builds the Android app (android/) and starts it on an emulator with a server of
 # its own. The package for a phone is kept with the run for a week; nothing is
-# published.
+# published. Started by hand with "release", it makes the package that is given out,
+# which is signed on the publisher's PC (android/README.md).
 on:
   pull_request:
     paths: ['android/**', '.github/workflows/android-app.yml']
   workflow_dispatch:
+    inputs:
+      release:
+        description: The package that is given out, not yet signed
+        type: boolean
 
 concurrency:
   group: android-app-${{ github.ref }}
@@ -60,7 +65,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ${{ runner.temp }}/build/packages
-          key: android-${{ github.job }}-${{ hashFiles('android/app/**', 'android/files/**', 'android/patches/**', 'android/scripts/*.py', 'android/scripts/build.sh', 'android/scripts/assemble.sh', 'android/scripts/patch-webrtc.sh', 'android/scripts/relay-clang', 'Cargo.toml', 'Cargo.lock', 'crates/**', 'vendor/**', 'iroh-helper/**', 'ui/fluxer*/**', 'scripts/build-web-ui.sh') }}
+          key: android-${{ github.job }}-${{ inputs.release && github.sha || '' }}-${{ hashFiles('android/app/**', 'android/files/**', 'android/patches/**', 'android/scripts/*.py', 'android/scripts/build.sh', 'android/scripts/assemble.sh', 'android/scripts/patch-webrtc.sh', 'android/scripts/relay-clang', 'Cargo.toml', 'Cargo.lock', 'crates/**', 'vendor/**', 'iroh-helper/**', 'ui/fluxer*/**', 'scripts/build-web-ui.sh') }}
       - if: steps.ready.outputs.cache-hit != 'true'
         uses: actions/download-artifact@v4
         with:
@@ -93,14 +98,13 @@ jobs:
         name: Build
         env:
           ANDROID_NDK_HOME: ""
-          RELAY_KIND: ${{ github.job == 'phone' && 'tryout' || 'debug' }}
+          RELAY_KIND: ${{ github.job == 'phone' && (inputs.release && 'release' || 'tryout') || 'debug' }}
           RELAY_PROFILE: ${{ github.job == 'phone' && 'release' || 'dev' }}
-          RELAY_VERSION_CODE: ${{ github.run_number }}
         run: android/scripts/build.sh "$RUNNER_TEMP/build" "$RUNNER_TEMP/web/web.zip" ${{ github.job == 'phone' && 'arm64' || 'x64' }}
       - uses: actions/upload-artifact@v4
         with:
           name: relay-android-${{ github.job }}
-          path: ${{ runner.temp }}/build/packages/*.apk
+          path: ${{ runner.temp }}/build/packages
           compression-level: 0
           retention-days: 7
 
@@ -110,6 +114,27 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps: *build
+
+  updater:
+    name: The updater as it is on phones
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - id: passed
+        uses: actions/cache@v4
+        with:
+          path: passed
+          key: android-updater-${{ hashFiles('android/patches/updater.patch', 'android/files/crates/relay-updater/**', 'crates/relay-updater/**', 'Cargo.lock') }}
+      - if: steps.passed.outputs.cache-hit != 'true'
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.97.0"
+      - if: steps.passed.outputs.cache-hit != 'true'
+        run: |
+          android/scripts/assemble.sh "$RUNNER_TEMP/work"
+          android/scripts/test-updater.sh "$RUNNER_TEMP/work"
+          touch passed
 
   server:
     name: Build the server for the test

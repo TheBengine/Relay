@@ -76,6 +76,27 @@ the rest of that interface.
   to the page as binary messages (`pictures.rs`), which `page.js` shows it like
   the shared memory of Windows.
 
+## Signing in with a Relay account
+
+The account service's page opens in the phone's browser, over Relay's window (a
+"custom tab"). The browser brings the answer to the core on this phone, which asks
+for its window back. `ConnectionService` keeps the process going meanwhile, because
+Android soon freezes an app nobody sees.
+
+## Updates
+
+- The app reads a feed of its own, `updates/android/`, in the same signed form and
+  below the same root as the PC's (`crates/relay-updater`, `patches/updater.patch`).
+  Only a `release` build follows it; copies to try have another key and name, so
+  the feed's package could never replace them.
+- It looks after the start and every six hours. A new version is offered at the top
+  of the page. It is downloaded only when the person says so, since it is large and
+  may cost money on a mobile network.
+- `install.rs` and `Installer.kt` hand the checked package to Android. The first
+  time Android asks whether Relay may install anything; later it may replace Relay
+  without a question, and always only by one with the same signature. Android ends
+  Relay for it, so a notification tells that it is done.
+
 ## The screens
 
 The interface is the same as in the window on a PC. It knows that it is on a
@@ -86,7 +107,7 @@ nothing here has any effect.
 - **Words.** `RelayPhoneWords.ts` says phone where Relay's texts say PC or
   Windows, and leaves out parts of panels that need a PC. It never touches what
   a person wrote. Whole settings tabs are left out in `RelayPhone.ts`, sections in
-  `RelayHidden.ts`. Updates is one of them until the app can update itself.
+  `RelayHidden.ts`.
 - **Back button.** `MainActivity` asks the page (`__relayBack`, `phoneBackSteps.ts`):
   it closes what lies on top, then goes to the list of channels, then to the first
   screen. With nothing left to go back from, Relay leaves the screen but runs on.
@@ -106,7 +127,9 @@ not start. The microphone and the camera need a question to the person first.
     RELAY_KIND=debug android/scripts/build.sh BUILD web.zip x64   # for an emulator
     android/scripts/try.sh APK relay-server OUT       # on a running emulator
 
-`try.sh` also runs `away.py`, which tries the notifications.
+`try.sh` also runs `away.py`, which tries the notifications, and `try-update.mjs`,
+which signs in through the browser and updates to a second package from a feed on
+the same machine.
 
 `scripts/build.sh` names what it needs. The workflow "Relay for Android" does all
 of it and keeps the package and pictures of each step; the log of the test has small
@@ -120,5 +143,33 @@ in `app/` and `scripts/` are edited here, not in the work copy.
 ## Signing
 
 `app/tryout.p12` signs copies to try. Everybody can read it, so those have a name
-of their own (`…relay.tryout`). A released Relay needs a private key that is never
-in this repository.
+of their own (`…relay.tryout`). A released Relay is signed with a private key that
+is never in this repository and never on GitHub: it is in the publisher store on
+the publisher's PC. **Without that key nobody can update again**, so it has a backup
+elsewhere. Once, before the first version is given out:
+
+    python scripts/sign-android.py create-key --store STORE --backup NEW_FOLDER
+
+Move the backup away from that PC, and its code to another place than the backup.
+
+## Giving out a version
+
+1. Start the workflow "Relay for Android" on `main` with **release** ticked. Its
+   package `relay-android-phone` holds `relay-android-release.apk`, which is not
+   signed yet, and `package.json`.
+2. On the publisher's PC, with that commit checked out:
+
+       python scripts/sign-android.py sign --store STORE --apk relay-android-release.apk \
+         --package package.json --output SIGNED
+       python scripts/publish-updates.py publish --store STORE --channel android \
+         --package SIGNED/package.json --installer SIGNED/Relay-Android.apk \
+         --notes update-notes.txt --output STAGED
+
+3. Put `SIGNED/Relay-Android.apk` on the GitHub release under that name.
+4. On `gh-pages`: the files of `STAGED/repository` without the package under
+   `updates/android/`, and a line for the package in `.github/large-targets.json`.
+   `materialize-targets.py` there must know the feed for phones first; the change is
+   in `android/scripts/gh-pages.patch`.
+5. The first time: register the daily renewal on that PC for both feeds
+   (`scripts/register-update-refresh.ps1 … -Channel beta, android`), or the feed ends
+   after 30 days.

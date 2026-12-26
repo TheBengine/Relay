@@ -20,7 +20,6 @@ const COMMUNITY_SETTINGS_OF_A_PC: ReadonlySet<string> = new Set(['members']);
 const USER_SETTINGS_OF_A_PC: ReadonlySet<string> = new Set([
 	'relay_storage', // Android decides where an app keeps its files.
 	'keybinds',
-	'relay_updates', // The app has no updates of its own yet (android/README.md).
 ]);
 
 /** Settings that need a PC: hosting a server, folders, a keyboard, a wide window. */

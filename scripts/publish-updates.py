@@ -54,11 +54,24 @@ BASE = 'https://thebengine.github.io/Relay/updates/'
 ROOT = Path(__file__).resolve().parent.parent
 SOURCE = 'https://github.com/TheBengine/Relay.git'
 ROLES = ('targets', 'snapshot', 'timestamp')
+# What a feed offers: the platform, the end of the program's name, its first bytes
+# and its name among the files of a GitHub release. Phones have a feed of their own.
+KINDS = {'windows-x64': ('-Setup.exe', b'MZ', 'Relay-Setup.exe'),
+         'android-arm64': ('.apk', b'PK', 'Relay-Android.apk')}
 MAX_JSON = 2 * 1024 * 1024
 # Installers over GitHub's 100 MiB blob limit are served from release assets
 # (gh-pages .github/large-targets.json); the app accepts up to 512 MiB.
 MAX_INSTALLER = 512 * 1024 * 1024
 HEX = re.compile(r'[0-9a-f]{64}')
+
+
+def platform(channel):
+    return 'android-arm64' if channel == 'android' else 'windows-x64'
+
+
+def target(channel, version, sequence):
+    kind = platform(channel)
+    return f'{kind}/{channel}/Relay-{version}-{sequence}{KINDS[kind][0]}'
 
 
 class PublisherError(Exception):
@@ -352,7 +365,7 @@ def prepare_metadata(root, online, release, metadata_version, now):
     require(instant(root['expires']) > now + dt.timedelta(days=90),
             'Renew the publisher root before creating metadata that outlives it.')
     release_bytes = encoded(release)
-    target_map = {f"windows-x64/{release['channel']}/release.json": description(release_bytes),
+    target_map = {f"{release['platform']}/{release['channel']}/release.json": description(release_bytes),
                   release['installer_target']: {'length': release['installer_bytes'],
                                                 'hashes': {'sha256': release['installer_sha256']}}}
     metadata = {}
@@ -373,11 +386,12 @@ def prepare_metadata(root, online, release, metadata_version, now):
 
 
 def copy_installer(source, destination, expected):
+    start = KINDS[expected['platform']][1]
     source = local(source, False)
     destination = local(destination)
     hashed, count = hashlib.sha256(), 0
     with source.open('rb') as reader, destination.open('xb') as writer:
-        require(reader.read(2) == b'MZ', 'The installer is not a Windows executable.')
+        require(reader.read(2) == start, 'The program is not one for ' + expected['platform'] + '.')
         reader.seek(0)
         while block := reader.read(1024 * 1024):
             count += len(block)
@@ -420,12 +434,15 @@ def publish(args):
             require(root['roles'][role] == {'keyids': [key_id(key)], 'threshold': 1},
                     'Online key differs from the active public root role.')
         package = decode(read(args.package))
-        build, asset = package['client_build'], package['assets']['Relay-Setup.exe']
-        release = {'schema': 1, 'app_id': APP_ID, 'platform': 'windows-x64', 'channel': args.channel,
+        kind = platform(args.channel)
+        build, asset = package['client_build'], package['assets'][KINDS[kind][2]]
+        release = {'schema': 1, 'app_id': APP_ID, 'platform': kind, 'channel': args.channel,
                    'version': build['version'], 'sequence': build['sequence'],
-                   'installer_target': f"windows-x64/{args.channel}/Relay-{build['version']}-{build['sequence']}-Setup.exe",
+                   'installer_target': target(args.channel, build['version'], build['sequence']),
                    'installer_sha256': asset['sha256'], 'installer_bytes': asset['bytes'],
-                   'notes': read(args.notes, 4096).decode('utf-8'), 'handoff': args.handoff}
+                   'notes': read(args.notes, 4096).decode('utf-8'),
+                   # Android itself replaces the app.
+                   'handoff': None if kind == 'android-arm64' else args.handoff}
         previous = state['channels'].get(args.channel)
         validate_release(release, previous['release'] if previous else None)
         # Renewing the dates of a release that is already out changes no program.
@@ -439,10 +456,10 @@ def publish(args):
         repository = make_directory(output / 'repository')
         metadata_dir = make_directory(repository / 'metadata')
         targets_dir = make_directory(repository / 'targets')
-        make_directory(targets_dir / 'windows-x64')
-        make_directory(targets_dir / 'windows-x64' / args.channel)
+        make_directory(targets_dir / kind)
+        make_directory(targets_dir / kind / args.channel)
         copy_installer(args.installer, targets_dir / release['installer_target'], release)
-        write_new(targets_dir / f'windows-x64/{args.channel}/release.json', release_bytes)
+        write_new(targets_dir / f'{kind}/{args.channel}/release.json', release_bytes)
         for number, raw in roots.items():
             write_new(metadata_dir / f'{number}.root.json', raw)
         write_new(metadata_dir / 'root.json', roots[max(roots)])
@@ -461,7 +478,7 @@ def publish(args):
         public_files = {**{'metadata/' + name: raw for name, raw in metadata.items()},
                         **{f'metadata/{number}.root.json': raw for number, raw in roots.items()},
                         'metadata/root.json': roots[max(roots)],
-                        f"targets/windows-x64/{args.channel}/release.json": release_bytes}
+                        f"targets/{kind}/{args.channel}/release.json": release_bytes}
         files = {}
         for relative, expected in public_files.items():
             actual = read(repository / relative)
@@ -485,7 +502,7 @@ def main():
     for command in (initialize, stage):
         command.add_argument('--store', required=True)
         command.add_argument('--output', required=True)
-    stage.add_argument('--channel', choices=('early', 'beta', 'stable'), required=True)
+    stage.add_argument('--channel', choices=('early', 'beta', 'stable', 'android'), required=True)
     stage.add_argument('--package', required=True, help='Reviewed package.json with client_build and installer asset digest')
     stage.add_argument('--installer', required=True)
     stage.add_argument('--notes', required=True, help='UTF-8 release notes, at most 4096 bytes; keep identical on refresh')

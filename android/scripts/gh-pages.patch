@@ -1,0 +1,69 @@
+diff --git a/.github/scripts/materialize-targets.py b/.github/scripts/materialize-targets.py
+index 5f95d60..775c98d 100644
+--- a/.github/scripts/materialize-targets.py
++++ b/.github/scripts/materialize-targets.py
+@@ -6,11 +6,22 @@ from pathlib import Path, PurePosixPath
+ import hashlib, json, re, urllib.request
+ 
+ 
++# Of each feed: the program's path, its first bytes, and its name in the GitHub release.
++KINDS = (
++    (r'updates/beta/targets/windows-x64/beta/Relay-[0-9.]+-[0-9]+-Setup\.exe', b'MZ', 'Relay-Setup.exe'),
++    (r'updates/android/targets/android-arm64/android/Relay-[0-9.]+-[0-9]+\.apk', b'PK', 'Relay-Android.apk'),
++)
++
++
++def kind(path):
++    return next(((start, name) for pattern, start, name in KINDS if re.fullmatch(pattern, path)), None)
++
++
+ def validate(row):
+     assert set(row) == {'tag', 'path', 'sha256', 'bytes'}
+     # Dated previews before 1.0.0; semantic version tags (v1.0.0, v1.1.0-rc.1) after.
+     assert re.fullmatch(r'v[0-9.]+-preview\.[0-9.]+|v[0-9]+\.[0-9]+\.[0-9]+(-(beta|rc)\.[0-9]+)?', row['tag'])
+-    assert re.fullmatch(r'updates/beta/targets/windows-x64/beta/Relay-[0-9.]+-[0-9]+-Setup\.exe', row['path'])
++    assert kind(row['path']), 'Not the path of a program in a feed'
+     assert re.fullmatch(r'[0-9a-f]{64}', row['sha256'])
+     assert type(row['bytes']) is int and 0 < row['bytes'] <= 512 * 1024 * 1024
+     assert not PurePosixPath(row['path']).is_absolute() and '..' not in PurePosixPath(row['path']).parts
+@@ -28,7 +39,8 @@ def materialize(root, row, opener=urllib.request.urlopen):
+             assert hashlib.file_digest(stream, 'sha256').hexdigest() == row['sha256']
+         return
+     temporary = destination.with_suffix('.download')
+-    url = 'https://github.com/TheBengine/Relay/releases/download/' + row['tag'] + '/Relay-Setup.exe'
++    start, name = kind(row['path'])
++    url = 'https://github.com/TheBengine/Relay/releases/download/' + row['tag'] + '/' + name
+     request = urllib.request.Request(url, headers={'User-Agent': 'Relay-Pages-Publisher'})
+     count = 0
+     digest = hashlib.sha256()
+@@ -36,7 +48,7 @@ def materialize(root, row, opener=urllib.request.urlopen):
+         assert response.geturl().startswith('https://'), 'HTTPS download required'
+         while block := response.read(1024 * 1024):
+             if count == 0:
+-                assert block[:2] == b'MZ'
++                assert block[:2] == start
+             count += len(block)
+             assert count <= row['bytes'], 'Release asset exceeds reviewed length'
+             digest.update(block)
+@@ -53,11 +65,16 @@ def main():
+     assert len({row['path'] for row in records['targets']}) == len(records['targets'])
+     for row in records['targets']:
+         materialize(root, row)
+-    release = json.loads((root / 'updates/beta/targets/windows-x64/beta/release.json').read_text())
+-    path = root / 'updates/beta/targets' / release['installer_target']
+-    assert path.is_file() and path.stat().st_size == release['installer_bytes']
+-    with path.open('rb') as stream:
+-        assert hashlib.file_digest(stream, 'sha256').hexdigest() == release['installer_sha256']
++    for feed, place in (('beta', 'windows-x64/beta'), ('android', 'android-arm64/android')):
++        about = root / f'updates/{feed}/targets/{place}/release.json'
++        # The feed for phones begins with their first version.
++        if feed == 'android' and not about.exists():
++            continue
++        release = json.loads(about.read_text())
++        path = root / f'updates/{feed}/targets' / release['installer_target']
++        assert path.is_file() and path.stat().st_size == release['installer_bytes']
++        with path.open('rb') as stream:
++            assert hashlib.file_digest(stream, 'sha256').hexdigest() == release['installer_sha256']
+     print('All large targets and the active signed installer match reviewed hashes.')
+ 
+ 

@@ -7,6 +7,7 @@
 
 pub(crate) mod call;
 pub(crate) mod camera;
+pub(crate) mod install;
 pub(crate) mod way;
 
 use jni::objects::{GlobalRef, JByteArray, JByteBuffer, JClass, JObject, JString, JValue};
@@ -164,6 +165,13 @@ extern "system" fn Java_io_github_thebengine_relay_Core_start<'a>(
             .find(|path| std::path::Path::new(path).is_dir());
         if let Some(trusted) = trusted {
             std::env::set_var("SSL_CERT_DIR", trusted);
+        }
+        // Where the test's own services are (android/scripts/try.sh).
+        #[cfg(feature = "android-test")]
+        for line in std::fs::read_to_string(format!("{files}/test-env")).unwrap_or_default().lines() {
+            if let Some((name, value)) = line.split_once('=') {
+                std::env::set_var(name, value);
+            }
         }
         std::thread::Builder::new()
             .name("relay-core".into())

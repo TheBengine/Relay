@@ -103,6 +103,16 @@ class PublisherTests(unittest.TestCase):
         _, metadata = publisher.prepare_metadata(self.root, self.online, tried, 1, self.now)
         self.assertIn('windows-x64/early/release.json', publisher.decode(metadata['targets.json'])['signed']['targets'])
 
+    def test_phones_have_a_feed_and_a_name_of_their_own(self):
+        phones = {**self.release, 'channel': 'android', 'platform': publisher.platform('android'), 'handoff': None,
+                  'installer_target': publisher.target('android', '0.10.0', '20261025120000')}
+        self.assertEqual(phones['installer_target'], 'android-arm64/android/Relay-0.10.0-20261025120000.apk')
+        self.assertEqual(publisher.target('beta', '0.10.0', '20261025120000'), self.release['installer_target'])
+        publisher.validate_release(phones, None)
+        _, metadata = publisher.prepare_metadata(self.root, self.online, phones, 1, self.now)
+        self.assertEqual(set(publisher.decode(metadata['targets.json'])['signed']['targets']),
+                         {'android-arm64/android/release.json', phones['installer_target']})
+
     def test_a_release_can_only_be_built_from_main(self):
         with tempfile.TemporaryDirectory() as folder:
             github, pc = Path(folder, 'github'), Path(folder, 'pc')

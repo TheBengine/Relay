@@ -15,6 +15,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import androidx.browser.customtabs.CustomTabsIntent
 import androidx.core.app.NotificationCompat
 import androidx.core.app.Person
 import androidx.lifecycle.Lifecycle
@@ -55,6 +56,7 @@ object Phone {
             "close" -> window { it.finishAndRemoveTask() }
             "ended" -> done { main.post { ended() } }
             "open" -> done { open(value as String) }
+            "install" -> Installer.install(app, value as JSONObject).toString()
             "badge" -> done {}
             "notify" -> notify(value as JSONObject)
             "notify.cancel" -> done { manager().cancel(value as String, MESSAGE) }
@@ -114,7 +116,22 @@ object Phone {
         val uri = Uri.parse(address)
         // Never one of the phone's own functions on a page's word.
         require(uri.scheme in setOf("http", "https", "mailto"))
-        app.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        // The browser brings the answer of a sign-in to the core. It lies over
+        // Relay's window for that, so that Relay can come back by itself.
+        val signIn = uri.isHierarchical && uri.getQueryParameter("redirect_uri")?.startsWith("http://127.0.0.1:") == true
+        main.post {
+            if (signIn) ConnectionService.toBrowser(app)
+            try {
+                val over = window.takeIf { signIn }
+                if (over != null) {
+                    CustomTabsIntent.Builder().build().launchUrl(over, uri)
+                } else {
+                    app.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                }
+            } catch (error: android.content.ActivityNotFoundException) {
+                Log.e(Core.TAG, "nothing on this phone opens the address", error)
+            }
+        }
     }
 
     // Android gives the text only to the app on the screen.
