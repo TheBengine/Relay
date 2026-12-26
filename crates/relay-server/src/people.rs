@@ -244,6 +244,7 @@ pub(super) async fn guard(
             | "/api/logout"
             | "/api/bootstrap"
             | "/api/transport/iroh"
+            | relay_protocol::TURN_PATH
             | "/api/social"
             | "/api/people/requests"
             | "/api/presence"
