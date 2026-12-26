@@ -2968,7 +2968,7 @@ index de43353d0c740b1bc7b2fe5baecda7d5d7031b75..94f7de71f2417dd683993ae3dbefbfb2
      }
  }
 diff --git a/crates/relay-client/src/update_ui.rs b/crates/relay-client/src/update_ui.rs
-index 86a069282379850687ed76a860efa5acca8a9978..37d341c8f9f9340b0500fc8969f51a9a2abe3838 100644
+index 86a069282379850687ed76a860efa5acca8a9978..db886d625570b6ecf1d83e334cb5821e2baf5925 100644
 --- a/crates/relay-client/src/update_ui.rs
 +++ b/crates/relay-client/src/update_ui.rs
 @@ -94,6 +94,17 @@ pub(crate) struct Controller {
@@ -3002,7 +3002,7 @@ index 86a069282379850687ed76a860efa5acca8a9978..37d341c8f9f9340b0500fc8969f51a9a
                  env!("CARGO_PKG_VERSION").into(),
                  env!("RELAY_BUILD_SEQUENCE").into(),
 -                true, // This distribution currently publishes Windows previews.
-+                cfg!(windows), // This distribution currently publishes Windows previews.
++                cfg!(any(windows, target_os = "linux")), // Both systems have previews.
                  move || wake.request_repaint(),
              ) {
                  Ok(job) => self.notice_job = Some(job),
@@ -3016,7 +3016,7 @@ index 86a069282379850687ed76a860efa5acca8a9978..37d341c8f9f9340b0500fc8969f51a9a
  
  #[cfg(test)]
 diff --git a/crates/relay-client/src/update_ui/release_notice.rs b/crates/relay-client/src/update_ui/release_notice.rs
-index e9a1286604ac85c0574dd5f5d902a22e7bb4fba4..1d8d7d24acfb51d37a5093c4206f17a66db38c6f 100644
+index e9a1286604ac85c0574dd5f5d902a22e7bb4fba4..690de5c3d0f04559cc455ab2c6c1bc2f0f0759ee 100644
 --- a/crates/relay-client/src/update_ui/release_notice.rs
 +++ b/crates/relay-client/src/update_ui/release_notice.rs
 @@ -6,6 +6,8 @@ use std::{io::Read, sync::mpsc, time::Duration};
@@ -3028,7 +3028,29 @@ index e9a1286604ac85c0574dd5f5d902a22e7bb4fba4..1d8d7d24acfb51d37a5093c4206f17a6
  const MAX_RESPONSE: u64 = 512 * 1024;
  
  #[derive(Clone, Debug, PartialEq, Eq)]
-@@ -234,11 +236,11 @@ fn select_release(
+@@ -159,7 +161,10 @@ fn tag_version(tag: &str, prerelease: bool) -> Option<Version> {
+     if tag.len() > 80 {
+         return None;
+     }
+-    let tag = tag.strip_prefix('v')?;
++    // Experimental versions for Linux have releases of their own, tagged
++    // `linux-vX.Y.Z-experimental.N`. Relay on Windows reads none of them.
++    let own = if cfg!(target_os = "linux") { tag.strip_prefix("linux-") } else { None };
++    let tag = own.unwrap_or(tag).strip_prefix('v')?;
+     let Some((base, suffix)) = tag.split_once('-') else {
+         return version(tag);
+     };
+@@ -178,7 +183,8 @@ fn tag_version(tag: &str, prerelease: bool) -> Option<Version> {
+         return version(base);
+     }
+     let (label, revision) = suffix.split_once('.')?;
+-    if !matches!(label, "alpha" | "beta" | "rc") || number(revision)? == 0 {
++    let known = matches!(label, "alpha" | "beta" | "rc") || (own.is_some() && label == "experimental");
++    if !known || number(revision)? == 0 {
+         return None;
+     }
+     version(base)
+@@ -234,11 +240,11 @@ fn select_release(
              continue;
          }
          let download = format!(
@@ -3042,7 +3064,7 @@ index e9a1286604ac85c0574dd5f5d902a22e7bb4fba4..1d8d7d24acfb51d37a5093c4206f17a6
                  && asset.state == "uploaded"
                  && asset.size > 0
                  && asset.browser_download_url == download
-@@ -275,8 +277,8 @@ mod tests {
+@@ -275,8 +281,8 @@ mod tests {
          json!({
              "tag_name": tag, "draft": false, "prerelease": prerelease,
              "body": format!("Notes\n\nBuild: {sequence}-75addcc63de1  \nSource checkpoint: `abc`"),
@@ -3053,6 +3075,30 @@ index e9a1286604ac85c0574dd5f5d902a22e7bb4fba4..1d8d7d24acfb51d37a5093c4206f17a6
          })
      }
  
+@@ -322,6 +328,23 @@ mod tests {
+         );
+     }
+ 
++    #[test]
++    #[cfg(target_os = "linux")]
++    fn experimental_versions_for_linux_are_found() {
++        let first = release("linux-v2.2.0-experimental.1", "20261226230000", true);
++        let second = release("linux-v2.2.0-experimental.2", "20261227230000", true);
++        let mut windows = release("v2.3.0", "20261228000000", false);
++        windows["assets"][0]["name"] = json!("Relay-Setup.exe");
++        let found = select(vec![windows, second, first], true).unwrap();
++        assert_eq!(found.tag, "linux-v2.2.0-experimental.2");
++        assert_eq!(found.version, "2.2.0");
++        for tag in ["v2.2.0-experimental.1", "linux-2.2.0", "linux-v2.2.0-experimental.0"] {
++            assert_eq!(tag_version(tag, true), None, "{tag}");
++        }
++        // Only a prerelease may have the suffix, so it never becomes "latest".
++        assert_eq!(tag_version("linux-v2.2.0-experimental.1", false), None);
++    }
++
+     #[test]
+     fn semantic_version_tags_are_read_and_preview_dates_still_work() {
+         assert_eq!(tag_version("v1.0.0", false), Some([1, 0, 0]));
 diff --git a/crates/relay-client/src/update_ui/web_panel.rs b/crates/relay-client/src/update_ui/web_panel.rs
 index ba76e3fd1b74cb7aedb52a52adbae717b16f1282..982f82513876878f4a5f68841d9eff8f5e98fa20 100644
 --- a/crates/relay-client/src/update_ui/web_panel.rs

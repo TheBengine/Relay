@@ -43,6 +43,14 @@ When shared source changed under a patch, `assemble.sh` names the patch that no 
 
 This works on Ubuntu 22.04, Debian 12 and Linux Mint 21, on newer ones, and on Arch and CachyOS. For other systems, unpack `relay-linux-x64.tar.gz` and start `relay/relay`; Relay then does not start with the PC and does not open invitation links.
 
+## Publish an experimental version
+
+Versions for Linux have releases of their own, tagged `linux-vX.Y.Z-experimental.N`. They are prereleases, so the download links and the update feed for Windows stay as they are.
+
+1. Write what is new in `release-notes.md` and merge it.
+2. Start the workflow "Relay for Linux" on `main` with the next number. It builds and tries the packages and puts them into a draft release that only maintainers see.
+3. Publish the draft on GitHub, still marked as a prerelease. Relay on Linux then says that a newer version is out.
+
 ## Not as on Windows
 
 - Passkeys: there is no Windows Hello. Sign in with a password.

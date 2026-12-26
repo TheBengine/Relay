@@ -1,11 +1,16 @@
 name: Relay for Linux
 
 # Builds the Linux app (linux/) and starts the installed package. The packages
-# are kept with the run for a week; nothing is published.
+# are kept with the run for a week. Started by hand on main with a number, it also
+# puts them into a draft release; a maintainer publishes that.
 on:
   pull_request:
     paths: ['linux/**', '.github/workflows/linux-app.yml']
   workflow_dispatch:
+    inputs:
+      experimental:
+        description: "Number of the experimental version, for a draft release (empty: none)"
+        default: ""
 
 concurrency:
   group: linux-app-${{ github.ref }}
@@ -129,3 +134,23 @@ jobs:
           path: shots
           if-no-files-found: ignore
           retention-days: 7
+
+  draft:
+    name: Draft release
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.experimental != ''
+    needs: [app, cachyos]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: relay-linux
+          path: packages
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          NUMBER: ${{ inputs.experimental }}
+        run: linux/scripts/draft-release.sh packages "$NUMBER" "$GITHUB_SHA"
