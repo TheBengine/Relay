@@ -169,3 +169,12 @@
 	color: var(--status-warning);
 	font-weight: 600;
 }
+
+/* A phone (host/RelayPhone.ts): the buttons of a row go under its name. */
+:global(html[data-relay-phone]) .listRow {
+	flex-wrap: wrap;
+}
+
+:global(html[data-relay-phone]) .listRowMain {
+	flex-basis: 12rem;
+}

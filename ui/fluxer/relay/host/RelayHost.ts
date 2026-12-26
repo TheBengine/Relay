@@ -15,6 +15,7 @@
 // contains.
 
 import type {RelayMethod, RelayTopic} from './methods';
+import {phoneAnswer, phoneWords} from './RelayPhoneWords';
 
 export type RelayErrorCode =
 	| 'bad_request'
@@ -68,7 +69,7 @@ export class RelayHostClient {
 	private nextId = 1;
 	private readonly pending = new Map<
 		number,
-		{resolve: (value: unknown) => void; reject: (error: RelayError) => void; timer: ReturnType<typeof setTimeout>}
+		{method: string; resolve: (value: unknown) => void; reject: (error: RelayError) => void; timer: ReturnType<typeof setTimeout>}
 	>();
 	private readonly listeners = new Map<string, Set<Listener>>();
 
@@ -95,7 +96,7 @@ export class RelayHostClient {
 				this.pending.delete(id);
 				reject(new RelayError('failed', 'Relay did not answer in time.'));
 			}, CALL_TIMEOUT_MS);
-			this.pending.set(id, {resolve: resolve as (value: unknown) => void, reject, timer});
+			this.pending.set(id, {method, resolve: resolve as (value: unknown) => void, reject, timer});
 			transport.post(JSON.stringify({op: 'relay.invoke', id, method, params}));
 		});
 	}
@@ -121,18 +122,19 @@ export class RelayHostClient {
 			this.pending.delete(message.id);
 			clearTimeout(waiting.timer);
 			if (message.ok) {
-				waiting.resolve(message.value);
+				waiting.resolve(phoneAnswer(waiting.method, message.value));
 			} else {
 				const error = message.error ?? {code: 'failed' as const, message: 'Relay could not do this.'};
-				waiting.reject(new RelayError(error.code, error.message, error.field));
+				waiting.reject(new RelayError(error.code, phoneWords(error.message), error.field));
 			}
 			return;
 		}
 		const set = this.listeners.get(message.topic);
 		if (!set) return;
+		const value = phoneAnswer(message.topic, message.value);
 		for (const listener of [...set]) {
 			try {
-				listener(message.value);
+				listener(value);
 			} catch (error) {
 				console.error('[relay] topic listener failed', message.topic, error);
 			}

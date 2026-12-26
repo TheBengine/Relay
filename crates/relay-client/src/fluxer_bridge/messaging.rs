@@ -3610,7 +3610,7 @@ fn ready_reads(
             };
             let known = s.cache.get(&target_key(server_id, &target))
                 .map(Vec::as_slice).unwrap_or_default();
-            let last = readstate::last_read(read, known);
+            let last = readstate::last_read(read, &server.user.id, known);
             let conversation_id = match &target {
                 Target::Channel(id) | Target::Direct(id) => id,
             };
@@ -3834,7 +3834,7 @@ fn channel_newest_changed(core: &mut Core, server_id: &str, channel_id: &str) {
             .cloned()
             .unwrap_or_default()
     });
-    let last = readstate::last_read(read, &known);
+    let last = readstate::last_read(read, scope.own_user_id, &known);
     if let Some(message_id) = readstate::read_mark(&scope, core.ids(), read, last, None) {
         core.dispatch(relay_fluxer_bridge::Dispatch {
             event: "MESSAGE_ACK",
