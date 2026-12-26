@@ -260,7 +260,8 @@ def main() -> int:
                 take_down()
                 put_up(answers, blocked)
                 if own:
-                    put_up_station(3_000_000 if expected == 'own-spent' else 10**12)
+                    # Little enough that the pictures use it up with seconds left to see the call go on.
+                    put_up_station(1_500_000 if expected == 'own-spent' else 10**12)
                 result = try_once(args.program.resolve(), 14 if 'TURN' in name else args.seconds, rate, 'TURN' in name,
                                   5_000_000 if expected == 'spent' else None, own,
                                   9 if expected == 'own-gone' else None)

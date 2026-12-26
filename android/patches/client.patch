@@ -1,0 +1,3642 @@
+diff --git a/Cargo.lock b/Cargo.lock
+index ba7a38c0fef8fcd1634304bdece0a56a6328a622..91f7f7eaf41ab6f0cd321039d0ab333b78176bd5 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -66,7 +66,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "5a15f179cd60c4584b8a8c596927aadc462e27f2ca70c04e0071964a73ba7a75"
+ dependencies = [
+  "cfg-if",
+- "getrandom 0.3.4",
+  "once_cell",
+  "version_check",
+  "zerocopy",
+@@ -204,18 +203,8 @@ checksum = "fb5dfbc6d8d2675589ccbe4d0fd61df2419075625f8c1a62325e718e2b0049f9"
+ [[package]]
+ name = "arboard"
+ version = "3.6.1"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "0348a1c054491f4bfe6ab86a7b6ab1e44e45d899005de92f58b3df180b36ddaf"
+ dependencies = [
+- "clipboard-win",
+- "log",
+- "objc2 0.6.4",
+- "objc2-app-kit",
+- "objc2-foundation",
+- "parking_lot",
+- "percent-encoding",
+- "windows-sys 0.60.2",
+- "x11rb",
++ "phone",
+ ]
+ 
+ [[package]]
+@@ -246,30 +235,6 @@ dependencies = [
+  "serde",
+ ]
+ 
+-[[package]]
+-name = "as-raw-xcb-connection"
+-version = "1.0.1"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "175571dd1d178ced59193a6fc02dde1b972eb0bc56c892cde9beeceac5bf0f6b"
+-
+-[[package]]
+-name = "ashpd"
+-version = "0.8.2"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "c3af990a617932d416e83cf79e7335dd5247dcb0825995ca3274c17dab5b749d"
+-dependencies = [
+- "async-fs",
+- "async-net",
+- "enumflags2",
+- "futures-channel",
+- "futures-util",
+- "rand 0.8.8",
+- "serde",
+- "serde_repr",
+- "url",
+- "zbus",
+-]
+-
+ [[package]]
+ name = "asn1-rs"
+ version = "0.7.2"
+@@ -309,30 +274,6 @@ dependencies = [
+  "syn 2.0.119",
+ ]
+ 
+-[[package]]
+-name = "async-broadcast"
+-version = "0.7.2"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "435a87a52755b8f27fcf321ac4f04b2802e337c8c4872923137471ec39c37532"
+-dependencies = [
+- "event-listener",
+- "event-listener-strategy",
+- "futures-core",
+- "pin-project-lite",
+-]
+-
+-[[package]]
+-name = "async-channel"
+-version = "2.5.0"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "924ed96dd52d1b75e9c1a3e6275715fd320f5f9439fb5a4a11fa51f4221158d2"
+-dependencies = [
+- "concurrent-queue",
+- "event-listener-strategy",
+- "futures-core",
+- "pin-project-lite",
+-]
+-
+ [[package]]
+ name = "async-compression"
+ version = "0.4.50"
+@@ -345,89 +286,6 @@ dependencies = [
+  "pin-project-lite",
+ ]
+ 
+-[[package]]
+-name = "async-executor"
+-version = "1.14.0"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "c96bf972d85afc50bf5ab8fe2d54d1586b4e0b46c97c50a0c9e71e2f7bcd812a"
+-dependencies = [
+- "async-task",
+- "concurrent-queue",
+- "fastrand",
+- "futures-lite",
+- "pin-project-lite",
+- "slab",
+-]
+-
+-[[package]]
+-name = "async-fs"
+-version = "2.2.0"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "8034a681df4aed8b8edbd7fbe472401ecf009251c8b40556b304567052e294c5"
+-dependencies = [
+- "async-lock",
+- "blocking",
+- "futures-lite",
+-]
+-
+-[[package]]
+-name = "async-io"
+-version = "2.6.0"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "456b8a8feb6f42d237746d4b3e9a178494627745c3c56c6ea55d92ba50d026fc"
+-dependencies = [
+- "autocfg",
+- "cfg-if",
+- "concurrent-queue",
+- "futures-io",
+- "futures-lite",
+- "parking",
+- "polling",
+- "rustix 1.1.5",
+- "slab",
+- "windows-sys 0.61.2",
+-]
+-
+-[[package]]
+-name = "async-lock"
+-version = "3.4.2"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "290f7f2596bd5b78a9fec8088ccd89180d7f9f55b94b0576823bbbdc72ee8311"
+-dependencies = [
+- "event-listener",
+- "event-listener-strategy",
+- "pin-project-lite",
+-]
+-
+-[[package]]
+-name = "async-net"
+-version = "2.0.0"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "b948000fad4873c1c9339d60f2623323a0cfd3816e5181033c6a5cb68b2accf7"
+-dependencies = [
+- "async-io",
+- "blocking",
+- "futures-lite",
+-]
+-
+-[[package]]
+-name = "async-process"
+-version = "2.5.0"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "fc50921ec0055cdd8a16de48773bfeec5c972598674347252c0399676be7da75"
+-dependencies = [
+- "async-channel",
+- "async-io",
+- "async-lock",
+- "async-signal",
+- "async-task",
+- "blocking",
+- "cfg-if",
+- "event-listener",
+- "futures-lite",
+- "rustix 1.1.5",
+-]
+-
+ [[package]]
+ name = "async-recursion"
+ version = "1.1.1"
+@@ -439,30 +297,6 @@ dependencies = [
+  "syn 2.0.119",
+ ]
+ 
+-[[package]]
+-name = "async-signal"
+-version = "0.2.14"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "52b5aaafa020cf5053a01f2a60e8ff5dccf550f0f77ec54a4e47285ac2bab485"
+-dependencies = [
+- "async-io",
+- "async-lock",
+- "atomic-waker",
+- "cfg-if",
+- "futures-core",
+- "futures-io",
+- "rustix 1.1.5",
+- "signal-hook-registry",
+- "slab",
+- "windows-sys 0.61.2",
+-]
+-
+-[[package]]
+-name = "async-task"
+-version = "4.7.1"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "8b75356056920673b02621b35afd0f7dda9306d03c79a30f5c56c44cf256e3de"
+-
+ [[package]]
+ name = "async-trait"
+ version = "0.1.92"
+@@ -673,12 +507,6 @@ dependencies = [
+  "serde",
+ ]
+ 
+-[[package]]
+-name = "bit_field"
+-version = "0.10.3"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "1e4b40c7323adcfc0a41c4b88143ed58346ff65a288fc144329c5c45e05d70c6"
+-
+ [[package]]
+ name = "bitflags"
+ version = "1.3.2"
+@@ -700,12 +528,6 @@ dependencies = [
+  "digest 0.10.7",
+ ]
+ 
+-[[package]]
+-name = "block"
+-version = "0.1.6"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "0d8c1fef690941d3e7788d328517591fecc684c084084702d6ff1641e993699a"
+-
+ [[package]]
+ name = "block-buffer"
+ version = "0.10.4"
+@@ -752,19 +574,6 @@ dependencies = [
+  "objc2 0.6.4",
+ ]
+ 
+-[[package]]
+-name = "blocking"
+-version = "1.7.0"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "a70e4329df6cb94385eed412ec92375c3cdd8a6e502493d1229b6414e4036dfa"
+-dependencies = [
+- "async-channel",
+- "async-task",
+- "futures-io",
+- "futures-lite",
+- "piper",
+-]
+-
+ [[package]]
+ name = "bmrng"
+ version = "0.5.2"
+@@ -876,42 +685,6 @@ dependencies = [
+  "thiserror 1.0.69",
+ ]
+ 
+-[[package]]
+-name = "calloop"
+-version = "0.14.5"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "43b32313e937c8721c9d17ee9bf60699a6402b4b7c2cb6ac1bee0ffcaa4b4e5e"
+-dependencies = [
+- "bitflags 2.13.2",
+- "polling",
+- "rustix 1.1.5",
+- "tracing",
+-]
+-
+-[[package]]
+-name = "calloop-wayland-source"
+-version = "0.2.0"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "0f0ea9b9476c7fad82841a8dbb380e2eae480c21910feba80725b46931ed8f02"
+-dependencies = [
+- "calloop 0.12.4",
+- "rustix 0.38.44",
+- "wayland-backend 0.3.17",
+- "wayland-client 0.31.15",
+-]
+-
+-[[package]]
+-name = "calloop-wayland-source"
+-version = "0.4.1"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "138efcf0940a02ebf0cc8d1eff41a1682a46b431630f4c52450d6265876021fa"
+-dependencies = [
+- "calloop 0.14.5",
+- "rustix 1.1.5",
+- "wayland-backend 0.3.17",
+- "wayland-client 0.31.15",
+-]
+-
+ [[package]]
+ name = "cc"
+ version = "1.6.0"
+@@ -957,15 +730,6 @@ version = "0.2.2"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "f079e83a288787bcd14a6aea84cee5c87a67c5a3e660c30f557a3d24761b3527"
+ 
+-[[package]]
+-name = "cgl"
+-version = "0.3.2"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "0ced0551234e87afee12411d535648dd89d2e7f34c78b753395567aff3d447ff"
+-dependencies = [
+- "libc",
+-]
+-
+ [[package]]
+ name = "chacha20"
+ version = "0.9.1"
+@@ -1077,15 +841,6 @@ version = "1.1.1"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "1c133bc6a41be0d194c306b5506d15e6feeea7b1d6604bd3f8310dfb2ca96486"
+ 
+-[[package]]
+-name = "clipboard-win"
+-version = "5.4.1"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "bde03770d3df201d4fb868f2c9c59e66a3e4e2bd06692a0fe701e7103c7e84d4"
+-dependencies = [
+- "error-code",
+-]
+-
+ [[package]]
+ name = "cmake"
+ version = "0.1.58"
+@@ -1101,36 +856,6 @@ version = "0.5.4"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "0c9ea0ac24bc397ab3c98583a3c9ba74fa56b09a4449bbe172b9b1ddb016027a"
+ 
+-[[package]]
+-name = "cocoa"
+-version = "0.25.0"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "f6140449f97a6e97f9511815c5632d84c8aacf8ac271ad77c559218161a1373c"
+-dependencies = [
+- "bitflags 1.3.2",
+- "block",
+- "cocoa-foundation",
+- "core-foundation 0.9.4",
+- "core-graphics 0.23.2",
+- "foreign-types 0.5.0",
+- "libc",
+- "objc",
+-]
+-
+-[[package]]
+-name = "cocoa-foundation"
+-version = "0.1.2"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "8c6234cbb2e4c785b456c0644748b1ac416dd045799740356f8363dfe00c93f7"
+-dependencies = [
+- "bitflags 1.3.2",
+- "block",
+- "core-foundation 0.9.4",
+- "core-graphics-types",
+- "libc",
+- "objc",
+-]
+-
+ [[package]]
+ name = "codespan-reporting"
+ version = "0.13.1"
+@@ -1272,19 +997,6 @@ version = "0.8.7"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "773648b94d0e5d620f64f280777445740e61fe701025087ec8b57f45c791888b"
+ 
+-[[package]]
+-name = "core-graphics"
+-version = "0.22.3"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "2581bbab3b8ffc6fcbd550bf46c355135d16e9ff2a6ea032ad6b9bf1d7efe4fb"
+-dependencies = [
+- "bitflags 1.3.2",
+- "core-foundation 0.9.4",
+- "core-graphics-types",
+- "foreign-types 0.3.2",
+- "libc",
+-]
+-
+ [[package]]
+ name = "core-graphics"
+ version = "0.23.2"
+@@ -1294,7 +1006,7 @@ dependencies = [
+  "bitflags 1.3.2",
+  "core-foundation 0.9.4",
+  "core-graphics-types",
+- "foreign-types 0.5.0",
++ "foreign-types",
+  "libc",
+ ]
+ 
+@@ -1704,17 +1416,6 @@ version = "2.11.1"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "4583a4551df46e2792f82ceeac45e850d2e2d5debba0b91f102385cda5b11f06"
+ 
+-[[package]]
+-name = "dbus"
+-version = "0.9.12"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "3ab69f03cc8c4340c9c8e315114e1658e6775a9b16a04357973aa21cec22b32e"
+-dependencies = [
+- "libc",
+- "libdbus-sys",
+- "windows-sys 0.61.2",
+-]
+-
+ [[package]]
+ name = "defmt"
+ version = "1.1.1"
+@@ -1920,20 +1621,6 @@ dependencies = [
+  "objc2 0.6.4",
+ ]
+ 
+-[[package]]
+-name = "display-info"
+-version = "0.4.8"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "4ba4b5ddb26d674c9cd40b7a747e42658ffe1289843615b838532f660e0e3dd0"
+-dependencies = [
+- "anyhow",
+- "core-graphics 0.23.2",
+- "fxhash",
+- "widestring",
+- "windows 0.52.0",
+- "xcb",
+-]
+-
+ [[package]]
+ name = "displaydoc"
+ version = "0.2.7"
+@@ -1963,15 +1650,6 @@ dependencies = [
+  "const-random",
+ ]
+ 
+-[[package]]
+-name = "document-features"
+-version = "0.2.12"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "d4b8a88685455ed29a21542a33abd9cb6510b6b129abadabdcef0f4c55bc8f61"
+-dependencies = [
+- "litrs",
+-]
+-
+ [[package]]
+ name = "dom_query"
+ version = "0.28.0"
+@@ -1987,12 +1665,6 @@ dependencies = [
+  "tendril",
+ ]
+ 
+-[[package]]
+-name = "downcast-rs"
+-version = "1.2.1"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "75b325c5dbd37f80359721ad39aca5a29fb04c89279657cffdda8736d0c0b9d2"
+-
+ [[package]]
+ name = "downcast-rs"
+ version = "2.0.2"
+@@ -2103,31 +1775,7 @@ dependencies = [
+ name = "eframe"
+ version = "0.27.2"
+ dependencies = [
+- "bytemuck",
+- "cocoa",
+- "document-features",
+  "egui",
+- "egui-winit",
+- "egui_glow",
+- "glow",
+- "glutin",
+- "glutin-winit",
+- "image 0.24.9",
+- "js-sys",
+- "log",
+- "objc",
+- "parking_lot",
+- "percent-encoding",
+- "raw-window-handle 0.5.2",
+- "raw-window-handle 0.6.2",
+- "static_assertions",
+- "thiserror 1.0.69",
+- "wasm-bindgen",
+- "wasm-bindgen-futures",
+- "web-sys",
+- "web-time 0.2.4",
+- "winapi",
+- "winit",
+ ]
+ 
+ [[package]]
+@@ -2138,41 +1786,9 @@ checksum = "584c5d1bf9a67b25778a3323af222dbe1a1feb532190e103901187f92c7fe29a"
+ dependencies = [
+  "ahash",
+  "epaint",
+- "log",
+  "nohash-hasher",
+ ]
+ 
+-[[package]]
+-name = "egui-winit"
+-version = "0.27.2"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "2e3da0cbe020f341450c599b35b92de4af7b00abde85624fd16f09c885573609"
+-dependencies = [
+- "arboard",
+- "egui",
+- "log",
+- "raw-window-handle 0.6.2",
+- "smithay-clipboard",
+- "web-time 0.2.4",
+- "webbrowser",
+- "winit",
+-]
+-
+-[[package]]
+-name = "egui_glow"
+-version = "0.27.2"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "e0e5d975f3c86edc3d35b1db88bb27c15dde7c55d3b5af164968ab5ede3f44ca"
+-dependencies = [
+- "bytemuck",
+- "egui",
+- "glow",
+- "log",
+- "memoffset 0.9.1",
+- "wasm-bindgen",
+- "web-sys",
+-]
+-
+ [[package]]
+ name = "either"
+ version = "1.18.0"
+@@ -2210,44 +1826,16 @@ dependencies = [
+ ]
+ 
+ [[package]]
+-name = "endi"
+-version = "1.1.1"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "66b7e2430c6dff6a955451e2cfc438f09cea1965a9d6f87f7e3b90decc014099"
+-
+-[[package]]
+-name = "enumflags2"
+-version = "0.7.12"
++name = "epaint"
++version = "0.27.2"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "1027f7680c853e056ebcec683615fb6fbbc07dbaa13b4d5d9442b146ded4ecef"
+-dependencies = [
+- "enumflags2_derive",
+- "serde",
+-]
+-
+-[[package]]
+-name = "enumflags2_derive"
+-version = "0.7.12"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "67c78a4d8fdf9953a5c9d458f9efe940fd97a0cab0941c075a813ac594733827"
+-dependencies = [
+- "proc-macro2",
+- "quote",
+- "syn 2.0.119",
+-]
+-
+-[[package]]
+-name = "epaint"
+-version = "0.27.2"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "b381f8b149657a4acf837095351839f32cd5c4aec1817fc4df84e18d76334176"
++checksum = "b381f8b149657a4acf837095351839f32cd5c4aec1817fc4df84e18d76334176"
+ dependencies = [
+  "ab_glyph",
+  "ahash",
+  "bytemuck",
+  "ecolor",
+  "emath",
+- "log",
+  "nohash-hasher",
+  "parking_lot",
+ ]
+@@ -2279,49 +1867,6 @@ dependencies = [
+  "windows-sys 0.61.2",
+ ]
+ 
+-[[package]]
+-name = "error-code"
+-version = "3.4.0"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "0b5343afd4a8365a643ac588dab4cf234a190c7f6c88c9f6dd6ffe00837661b7"
+-
+-[[package]]
+-name = "event-listener"
+-version = "5.4.2"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "5a23add41df1562121a9393cb065eab5146a1242410f23a644851e90cfd669d2"
+-dependencies = [
+- "parking",
+- "pin-project-lite",
+-]
+-
+-[[package]]
+-name = "event-listener-strategy"
+-version = "0.5.4"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "8be9f3dfaaffdae2972880079a491a1a8bb7cbed0b8dd7a347f668b4150a3b93"
+-dependencies = [
+- "event-listener",
+- "pin-project-lite",
+-]
+-
+-[[package]]
+-name = "exr"
+-version = "1.74.2"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "711fe42c9964295e01ee3fba3f9fe0e1d24b98886950d68efe81b1c76e21adf3"
+-dependencies = [
+- "bit_field",
+- "half",
+- "lebe",
+- "miniz_oxide 0.8.9",
+- "num-complex",
+- "pulp",
+- "rayon-core",
+- "smallvec",
+- "zune-inflate",
+-]
+-
+ [[package]]
+ name = "fallible-iterator"
+ version = "0.3.0"
+@@ -2440,15 +1985,6 @@ version = "0.2.0"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "77ce24cb58228fbb8aa041425bb1050850ac19177686ea6e0f41a70416f56fdb"
+ 
+-[[package]]
+-name = "foreign-types"
+-version = "0.3.2"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "f6f339eb8adc052cd2ca78910fda869aefa38d22d5cb648e6485e4d3fc06f3b1"
+-dependencies = [
+- "foreign-types-shared 0.1.1",
+-]
+-
+ [[package]]
+ name = "foreign-types"
+ version = "0.5.0"
+@@ -2456,7 +1992,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "d737d9aa519fb7b749cbc3b962edcf310a8dd1f4b67c91c4f83975dbdd17d965"
+ dependencies = [
+  "foreign-types-macros",
+- "foreign-types-shared 0.3.1",
++ "foreign-types-shared",
+ ]
+ 
+ [[package]]
+@@ -2470,12 +2006,6 @@ dependencies = [
+  "syn 3.0.6",
+ ]
+ 
+-[[package]]
+-name = "foreign-types-shared"
+-version = "0.1.1"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "00b0228411908ca8685dba7fc2cdd70ec9990a6e753e89b6ac91a84c40fbaf4b"
+-
+ [[package]]
+ name = "foreign-types-shared"
+ version = "0.3.1"
+@@ -2576,19 +2106,6 @@ version = "0.3.34"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "53c0fa8157de1303bfffdaa1cc2a673bfffb60102f76b0ef4441659124373fed"
+ 
+-[[package]]
+-name = "futures-lite"
+-version = "2.6.1"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "f78e10609fe0e0b3f4157ffab1876319b5b0db102a2c60dc4626306dc46b44ad"
+-dependencies = [
+- "fastrand",
+- "futures-core",
+- "futures-io",
+- "parking",
+- "pin-project-lite",
+-]
+-
+ [[package]]
+ name = "futures-macro"
+ version = "0.3.34"
+@@ -2629,15 +2146,6 @@ dependencies = [
+  "slab",
+ ]
+ 
+-[[package]]
+-name = "fxhash"
+-version = "0.2.1"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "c31b6d751ae2c7f11320402d34e41349dd1016f8d5d45e48c4312bc8625af50c"
+-dependencies = [
+- "byteorder",
+-]
+-
+ [[package]]
+ name = "generic-array"
+ version = "0.14.7"
+@@ -2659,16 +2167,6 @@ dependencies = [
+  "parking_lot",
+ ]
+ 
+-[[package]]
+-name = "gethostname"
+-version = "1.1.0"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "1bd49230192a3797a9a4d6abe9b3eed6f7fa4c8a8a4947977c6f80025f92cbd8"
+-dependencies = [
+- "rustix 1.1.5",
+- "windows-link",
+-]
+-
+ [[package]]
+ name = "getrandom"
+ version = "0.2.17"
+@@ -2728,17 +2226,6 @@ dependencies = [
+  "weezl",
+ ]
+ 
+-[[package]]
+-name = "gl_generator"
+-version = "0.14.0"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "1a95dfc23a2b4a9a2f5ab41d194f8bfda3cabec42af4e39f08c339eb2a0c124d"
+-dependencies = [
+- "khronos_api",
+- "log",
+- "xml-rs",
+-]
+-
+ [[package]]
+ name = "glob"
+ version = "0.3.4"
+@@ -2758,83 +2245,6 @@ dependencies = [
+  "regex-syntax",
+ ]
+ 
+-[[package]]
+-name = "glow"
+-version = "0.13.1"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "bd348e04c43b32574f2de31c8bb397d96c9fcfa1371bd4ca6d8bdc464ab121b1"
+-dependencies = [
+- "js-sys",
+- "slotmap",
+- "wasm-bindgen",
+- "web-sys",
+-]
+-
+-[[package]]
+-name = "glutin"
+-version = "0.31.3"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "18fcd4ae4e86d991ad1300b8f57166e5be0c95ef1f63f3f5b827f8a164548746"
+-dependencies = [
+- "bitflags 2.13.2",
+- "cfg_aliases 0.1.1",
+- "cgl",
+- "core-foundation 0.9.4",
+- "dispatch",
+- "glutin_egl_sys",
+- "glutin_glx_sys",
+- "glutin_wgl_sys",
+- "icrate",
+- "libloading",
+- "objc2 0.4.1",
+- "once_cell",
+- "raw-window-handle 0.5.2",
+- "wayland-sys 0.31.11",
+- "windows-sys 0.48.0",
+- "x11-dl",
+-]
+-
+-[[package]]
+-name = "glutin-winit"
+-version = "0.4.2"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "1ebcdfba24f73b8412c5181e56f092b5eff16671c514ce896b258a0a64bd7735"
+-dependencies = [
+- "cfg_aliases 0.1.1",
+- "glutin",
+- "raw-window-handle 0.5.2",
+- "winit",
+-]
+-
+-[[package]]
+-name = "glutin_egl_sys"
+-version = "0.6.0"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "77cc5623f5309ef433c3dd4ca1223195347fe62c413da8e2fdd0eb76db2d9bcd"
+-dependencies = [
+- "gl_generator",
+- "windows-sys 0.48.0",
+-]
+-
+-[[package]]
+-name = "glutin_glx_sys"
+-version = "0.5.0"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "a165fd686c10dcc2d45380b35796e577eacfd43d4660ee741ec8ebe2201b3b4f"
+-dependencies = [
+- "gl_generator",
+- "x11-dl",
+-]
+-
+-[[package]]
+-name = "glutin_wgl_sys"
+-version = "0.5.0"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "6c8098adac955faa2d31079b65dc48841251f69efd3ac25477903fc424362ead"
+-dependencies = [
+- "gl_generator",
+-]
+-
+ [[package]]
+ name = "group"
+ version = "0.13.0"
+@@ -2946,12 +2356,6 @@ version = "0.5.0"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "2304e00983f87ffb38b55b444b5e3b60a884b5d30c0fca7d82fe33449bbe55ea"
+ 
+-[[package]]
+-name = "hermit-abi"
+-version = "0.3.9"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "d231dfb89cfffdbc30e7fc41579ed6066ad03abda9e567ccafae602b97ec5024"
+-
+ [[package]]
+ name = "hermit-abi"
+ version = "0.5.3"
+@@ -3000,15 +2404,6 @@ dependencies = [
+  "digest 0.11.3",
+ ]
+ 
+-[[package]]
+-name = "home"
+-version = "0.5.12"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "cc627f471c528ff0c4a49e1d5e60450c8f6461dd6d10ba9dcd3a61d3dff7728d"
+-dependencies = [
+- "windows-sys 0.61.2",
+-]
+-
+ [[package]]
+ name = "hpke-rs"
+ version = "0.7.0"
+@@ -3359,13 +2754,10 @@ dependencies = [
+  "bytemuck",
+  "byteorder",
+  "color_quant",
+- "exr",
+  "gif",
+  "jpeg-decoder",
+  "num-traits",
+  "png 0.17.16",
+- "qoi",
+- "tiff",
+ ]
+ 
+ [[package]]
+@@ -3435,17 +2827,6 @@ dependencies = [
+  "rustversion",
+ ]
+ 
+-[[package]]
+-name = "io-lifetimes"
+-version = "1.0.11"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "eae7b9aee968036d54dce06cebaefd919e4472e753296daccd6d344e3e2df0c2"
+-dependencies = [
+- "hermit-abi 0.3.9",
+- "libc",
+- "windows-sys 0.48.0",
+-]
+-
+ [[package]]
+ name = "ipnet"
+ version = "2.12.2"
+@@ -3622,9 +3003,6 @@ name = "jpeg-decoder"
+ version = "0.3.2"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "00810f1d8b74be64b13dbf3db89ac67740615d6c891f0e7b6179326533011a07"
+-dependencies = [
+- "rayon",
+-]
+ 
+ [[package]]
+ name = "js-sys"
+@@ -3667,12 +3045,6 @@ dependencies = [
+  "rand_core 0.10.1",
+ ]
+ 
+-[[package]]
+-name = "khronos_api"
+-version = "3.1.0"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "e2db585e1d738fc771bf08a151420d3ed193d9d895a36df7f6f8a9456b911ddc"
+-
+ [[package]]
+ name = "lazy_static"
+ version = "1.5.1"
+@@ -3682,12 +3054,6 @@ dependencies = [
+  "spin",
+ ]
+ 
+-[[package]]
+-name = "lebe"
+-version = "0.5.3"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "7a79a3332a6609480d7d0c9eab957bca6b455b91bb84e66d19f5ff66294b85b8"
+-
+ [[package]]
+ name = "libc"
+ version = "0.2.190"
+@@ -3913,16 +3279,6 @@ dependencies = [
+  "rand 0.10.3",
+ ]
+ 
+-[[package]]
+-name = "libdbus-sys"
+-version = "0.2.7"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "328c4789d42200f1eeec05bd86c9c13c7f091d2ba9a6ea35acdf51f31bc0f043"
+-dependencies = [
+- "cc",
+- "pkg-config",
+-]
+-
+ [[package]]
+ name = "libloading"
+ version = "0.8.9"
+@@ -3962,22 +3318,6 @@ dependencies = [
+  "vcpkg",
+ ]
+ 
+-[[package]]
+-name = "libwayshot"
+-version = "0.2.0"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "896d0e594158b7f5188034836a6c4886492078352c39760786e54f1b796caaea"
+-dependencies = [
+- "image 0.24.9",
+- "log",
+- "memmap2 0.7.1",
+- "nix 0.26.4",
+- "thiserror 1.0.69",
+- "wayland-client 0.30.2",
+- "wayland-protocols 0.30.1",
+- "wayland-protocols-wlr 0.1.0",
+-]
+-
+ [[package]]
+ name = "libwebrtc"
+ version = "0.3.50"
+@@ -4027,12 +3367,6 @@ version = "0.8.3"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "47d9d19d1d6efa0109d2f65ff4c85cddd50bd572e5a00127ab10987290bcefae"
+ 
+-[[package]]
+-name = "litrs"
+-version = "1.0.0"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "11d3d7f243d5c5a8b9bb5d6dd2b1602c0cb0b9db1621bafc7ed66e35ff9fe092"
+-
+ [[package]]
+ name = "livekit"
+ version = "0.9.3"
+@@ -4223,15 +3557,6 @@ dependencies = [
+  "libc",
+ ]
+ 
+-[[package]]
+-name = "malloc_buf"
+-version = "0.0.6"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "62bb907fe88d54d8d9ce32a3cceab4218ed2f6b7d35617cafe9adf84e43919cb"
+-dependencies = [
+- "libc",
+-]
+-
+ [[package]]
+ name = "maplit"
+ version = "1.0.2"
+@@ -4271,15 +3596,6 @@ version = "2.8.3"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
+ 
+-[[package]]
+-name = "memmap2"
+-version = "0.7.1"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "f49388d20533534cd19360ad3d6a7dadc885944aa802ba3995040c5ec11288c6"
+-dependencies = [
+- "libc",
+-]
+-
+ [[package]]
+ name = "memmap2"
+ version = "0.9.11"
+@@ -4295,24 +3611,6 @@ version = "0.3.4"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "5449c8c750f1a07ea702bbd212bd999fceece9b3d1508b17023b3e174583124b"
+ 
+-[[package]]
+-name = "memoffset"
+-version = "0.7.1"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "5de893c32cde5f383baa4c04c5d6dbdd735cfd4a794b0debdb2bb1b421da5ff4"
+-dependencies = [
+- "autocfg",
+-]
+-
+-[[package]]
+-name = "memoffset"
+-version = "0.9.1"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "488016bfae457b036d996092f6cb448677611ce4449e970ceaf42695203f218a"
+-dependencies = [
+- "autocfg",
+-]
+-
+ [[package]]
+ name = "metrics"
+ version = "0.24.6"
+@@ -4477,8 +3775,7 @@ dependencies = [
+  "log",
+  "ndk-sys 0.5.0+25.2.9519653",
+  "num_enum",
+- "raw-window-handle 0.5.2",
+- "raw-window-handle 0.6.2",
++ "raw-window-handle",
+  "thiserror 1.0.69",
+ ]
+ 
+@@ -4493,7 +3790,7 @@ dependencies = [
+  "log",
+  "ndk-sys 0.6.0+11769913",
+  "num_enum",
+- "raw-window-handle 0.6.2",
++ "raw-window-handle",
+  "thiserror 1.0.69",
+ ]
+ 
+@@ -4527,32 +3824,6 @@ version = "1.0.6"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "650eef8c711430f1a879fdd01d4745a7deea475becfb90269c06775983bbf086"
+ 
+-[[package]]
+-name = "nix"
+-version = "0.26.4"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "598beaf3cc6fdd9a5dfb1630c2800c7acd31df7aaf0f565796fba2b53ca1af1b"
+-dependencies = [
+- "bitflags 1.3.2",
+- "cfg-if",
+- "libc",
+- "memoffset 0.7.1",
+- "pin-utils",
+-]
+-
+-[[package]]
+-name = "nix"
+-version = "0.29.0"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "71e2746dc3a24dd78b3cfcb7be93368c6de9963d30f43a6a73998a9cf4b17b46"
+-dependencies = [
+- "bitflags 2.13.2",
+- "cfg-if",
+- "cfg_aliases 0.2.2",
+- "libc",
+- "memoffset 0.9.1",
+-]
+-
+ [[package]]
+ name = "nix"
+ version = "0.31.3"
+@@ -4677,7 +3948,6 @@ version = "0.4.6"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "73f88a1307638156682bada9d7604135552957b7818057dcef22705b4d509495"
+ dependencies = [
+- "bytemuck",
+  "num-traits",
+  "serde",
+ ]
+@@ -4781,26 +4051,6 @@ dependencies = [
+  "url",
+ ]
+ 
+-[[package]]
+-name = "objc"
+-version = "0.2.7"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "915b1b472bc21c53464d6c8461c9d3af805ba1ef837e1cac254428f4a77177b1"
+-dependencies = [
+- "malloc_buf",
+-]
+-
+-[[package]]
+-name = "objc-foundation"
+-version = "0.1.1"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "1add1b659e36c9607c7aab864a76c7a4c2760cd0cd2e120f3fb8b952c7e22bf9"
+-dependencies = [
+- "block",
+- "objc",
+- "objc_id",
+-]
+-
+ [[package]]
+ name = "objc-sys"
+ version = "0.3.5"
+@@ -4836,7 +4086,6 @@ dependencies = [
+  "bitflags 2.13.2",
+  "objc2 0.6.4",
+  "objc2-core-foundation",
+- "objc2-core-graphics",
+  "objc2-foundation",
+ ]
+ 
+@@ -5019,15 +4268,6 @@ dependencies = [
+  "objc2-foundation",
+ ]
+ 
+-[[package]]
+-name = "objc_id"
+-version = "0.1.1"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "c92d4ddb4bd7b50d730c215ff871754d0da6b2178849f8a2a2ab69712d0c073b"
+-dependencies = [
+- "objc",
+-]
+-
+ [[package]]
+ name = "oboe"
+ version = "0.6.1"
+@@ -5273,24 +4513,14 @@ dependencies = [
+ ]
+ 
+ [[package]]
+-name = "ordered-stream"
+-version = "0.2.0"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "9aa2b01e1d916879f73a53d01d1d6cee68adbb31d6d9177a8cfce093cced1d50"
+-dependencies = [
+- "futures-core",
+- "pin-project-lite",
+-]
+-
+-[[package]]
+-name = "os_info"
+-version = "3.15.0"
++name = "os_info"
++version = "3.15.0"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "9cf20a545b305cf1da722b236b5155c9bb35f1d5ceb28c048bd96ca842f41b5b"
+ dependencies = [
+  "android_system_properties",
+  "log",
+- "nix 0.31.3",
++ "nix",
+  "objc2 0.6.4",
+  "objc2-foundation",
+  "objc2-ui-kit",
+@@ -5331,12 +4561,6 @@ dependencies = [
+  "sha2 0.10.9",
+ ]
+ 
+-[[package]]
+-name = "parking"
+-version = "2.2.1"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "f38d5652c16fde515bb1ecef450ab0f6a219d619a7274976324d5e377f7dceba"
+-
+ [[package]]
+ name = "parking_lot"
+ version = "0.12.5"
+@@ -5509,6 +4733,13 @@ dependencies = [
+  "siphasher",
+ ]
+ 
++[[package]]
++name = "phone"
++version = "0.1.0"
++dependencies = [
++ "serde_json",
++]
++
+ [[package]]
+ name = "pin-project"
+ version = "1.1.13"
+@@ -5535,23 +4766,6 @@ version = "0.2.17"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "a89322df9ebe1c1578d689c92318e070967d1042b512afbe49518723f4e6d5cd"
+ 
+-[[package]]
+-name = "pin-utils"
+-version = "0.1.1"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "13bee6c73da26345c729282832b60b0363cf3dd9f4bfd81d8551b7a1c889a113"
+-
+-[[package]]
+-name = "piper"
+-version = "0.2.5"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "c835479a4443ded371d6c535cbfd8d31ad92c5d23ae9770a61bc155e4992a3c1"
+-dependencies = [
+- "atomic-waker",
+- "fastrand",
+- "futures-io",
+-]
+-
+ [[package]]
+ name = "pkcs1"
+ version = "0.7.5"
+@@ -5629,18 +4843,12 @@ checksum = "5d0e4f59085d47d8241c88ead0f274e8a0cb551f3625263c05eb8dd897c34218"
+ dependencies = [
+  "cfg-if",
+  "concurrent-queue",
+- "hermit-abi 0.5.3",
++ "hermit-abi",
+  "pin-project-lite",
+  "rustix 1.1.5",
+  "windows-sys 0.61.2",
+ ]
+ 
+-[[package]]
+-name = "pollster"
+-version = "0.3.0"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "22686f4785f02a4fcc856d3b3bb19bf6c8160d103f7a99cc258bddd0251dc7f2"
+-
+ [[package]]
+ name = "poly1305"
+ version = "0.8.0"
+@@ -5828,68 +5036,18 @@ dependencies = [
+  "prost",
+ ]
+ 
+-[[package]]
+-name = "pulp"
+-version = "0.22.3"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "046aa45b989642ec2e4717c8e72d677b13edd831a4d3b6cf37d9a3e54912496a"
+-dependencies = [
+- "bytemuck",
+- "cfg-if",
+- "libm",
+- "num-complex",
+- "paste",
+- "pulp-wasm-simd-flag",
+- "raw-cpuid",
+- "reborrow",
+- "version_check",
+-]
+-
+-[[package]]
+-name = "pulp-wasm-simd-flag"
+-version = "0.1.1"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "1d8f70e07b9c3962945a74e59ca1c511bba65b6419468acc217c457d93f3c740"
+-
+ [[package]]
+ name = "pxfm"
+ version = "0.1.30"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "d55d956fa96f5ec02be2e13af0e20391a5aa83d6a074e3ad368959d0fab299ea"
+ 
+-[[package]]
+-name = "qoi"
+-version = "0.4.1"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "7f6d64c71eb498fe9eae14ce4ec935c555749aef511cca85b5568910d6e48001"
+-dependencies = [
+- "bytemuck",
+-]
+-
+ [[package]]
+ name = "quick-error"
+ version = "2.0.1"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "a993555f31e5a609f617c12db6250dedcac1b0a85076912c436e6fc9b2c8e6a3"
+ 
+-[[package]]
+-name = "quick-xml"
+-version = "0.28.2"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "0ce5e73202a820a31f8a0ee32ada5e21029c81fd9e3ebf668a40832e4219d9d1"
+-dependencies = [
+- "memchr",
+-]
+-
+-[[package]]
+-name = "quick-xml"
+-version = "0.41.0"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "e660451e55124f798a69a5af3f49ccfbefbd41910eefd25caf2393e1f3473ec1"
+-dependencies = [
+- "memchr",
+-]
+-
+ [[package]]
+ name = "quinn"
+ version = "0.11.12"
+@@ -6081,21 +5239,6 @@ dependencies = [
+  "rustversion",
+ ]
+ 
+-[[package]]
+-name = "raw-cpuid"
+-version = "11.6.0"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "498cd0dc59d73224351ee52a95fee0f1a617a2eae0e7d9d720cc622c73a54186"
+-dependencies = [
+- "bitflags 2.13.2",
+-]
+-
+-[[package]]
+-name = "raw-window-handle"
+-version = "0.5.2"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "f2ff9a1f06a88b01621b7ae906ef0211290d1c8a168a15542486a8f61c0833b9"
+-
+ [[package]]
+ name = "raw-window-handle"
+ version = "0.6.2"
+@@ -6150,12 +5293,6 @@ dependencies = [
+  "rustfft",
+ ]
+ 
+-[[package]]
+-name = "reborrow"
+-version = "0.5.5"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "03251193000f4bd3b042892be858ee50e8b3719f2b08e5833ac4353724632430"
+-
+ [[package]]
+ name = "redox_syscall"
+ version = "0.3.5"
+@@ -6286,12 +5423,16 @@ dependencies = [
+  "hmac 0.12.1",
+  "image 0.24.9",
+  "image-webp",
++ "jni",
++ "libc",
+  "livekit",
++ "ndk-context",
+  "nnnoiseless",
+  "nokhwa",
+  "openidconnect",
+  "opus",
+- "raw-window-handle 0.6.2",
++ "phone",
++ "raw-window-handle",
+  "realfft",
+  "relay-audio-models",
+  "relay-crypto",
+@@ -6539,24 +5680,9 @@ dependencies = [
+ [[package]]
+ name = "rfd"
+ version = "0.14.1"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "25a73a7337fc24366edfca76ec521f51877b114e42dab584008209cca6719251"
+ dependencies = [
+- "ashpd",
+- "block",
+- "dispatch",
+- "js-sys",
+- "log",
+- "objc",
+- "objc-foundation",
+- "objc_id",
+- "pollster",
+- "raw-window-handle 0.6.2",
+- "urlencoding",
+- "wasm-bindgen",
+- "wasm-bindgen-futures",
+- "web-sys",
+- "windows-sys 0.48.0",
++ "phone",
++ "serde_json",
+ ]
+ 
+ [[package]]
+@@ -6825,12 +5951,6 @@ dependencies = [
+  "serde_json",
+ ]
+ 
+-[[package]]
+-name = "scoped-tls"
+-version = "1.0.1"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "e1cf6437eb19a8f4a6cc0f7dca544973b0b78843adbfeb3683d1a94a0024a294"
+-
+ [[package]]
+ name = "scopeguard"
+ version = "1.2.0"
+@@ -6846,20 +5966,8 @@ checksum = "d68f2ec51b097e4c1a75b681a8bec621909b5e91f15bb7b840c4f2f7b01148b2"
+ [[package]]
+ name = "screenshots"
+ version = "0.8.10"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "038df8746dbf7d8b70715d638470db956794e0f3d08608e4197f4053c2da1620"
+ dependencies = [
+- "anyhow",
+- "core-graphics 0.22.3",
+- "dbus",
+- "display-info",
+- "fxhash",
+  "image 0.24.9",
+- "libwayshot",
+- "percent-encoding",
+- "widestring",
+- "windows 0.51.1",
+- "xcb",
+ ]
+ 
+ [[package]]
+@@ -7039,17 +6147,6 @@ dependencies = [
+  "serde",
+ ]
+ 
+-[[package]]
+-name = "serde_repr"
+-version = "0.1.21"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "8d3b1629de253c70a0508c3899572da79ca359fdab27c7920ff00406df418906"
+-dependencies = [
+- "proc-macro2",
+- "quote",
+- "syn 3.0.6",
+-]
+-
+ [[package]]
+ name = "serde_urlencoded"
+ version = "0.7.1"
+@@ -7266,84 +6363,12 @@ version = "0.4.12"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "0c790de23124f9ab44544d7ac05d60440adc586479ce501c1d6d7da3cd8c9cf5"
+ 
+-[[package]]
+-name = "slotmap"
+-version = "1.1.1"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "bdd58c3c93c3d278ca835519292445cb4b0d4dc59ccfdf7ceadaab3f8aeb4038"
+-dependencies = [
+- "version_check",
+-]
+-
+ [[package]]
+ name = "smallvec"
+ version = "1.16.2"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "f9395f0f0eee849a9b707b2f06bb92a6a422090e2123bb2ef8e87a0e61892a8e"
+ 
+-[[package]]
+-name = "smithay-client-toolkit"
+-version = "0.18.1"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "922fd3eeab3bd820d76537ce8f582b1cf951eceb5475c28500c7457d9d17f53a"
+-dependencies = [
+- "bitflags 2.13.2",
+- "calloop 0.12.4",
+- "calloop-wayland-source 0.2.0",
+- "cursor-icon",
+- "libc",
+- "log",
+- "memmap2 0.9.11",
+- "rustix 0.38.44",
+- "thiserror 1.0.69",
+- "wayland-backend 0.3.17",
+- "wayland-client 0.31.15",
+- "wayland-csd-frame",
+- "wayland-cursor",
+- "wayland-protocols 0.31.2",
+- "wayland-protocols-wlr 0.2.0",
+- "wayland-scanner 0.31.11",
+- "xkeysym",
+-]
+-
+-[[package]]
+-name = "smithay-client-toolkit"
+-version = "0.20.0"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "0512da38f5e2b31201a93524adb8d3136276fa4fe4aafab4e1f727a82b534cc0"
+-dependencies = [
+- "bitflags 2.13.2",
+- "calloop 0.14.5",
+- "calloop-wayland-source 0.4.1",
+- "cursor-icon",
+- "libc",
+- "log",
+- "memmap2 0.9.11",
+- "rustix 1.1.5",
+- "thiserror 2.0.21",
+- "wayland-backend 0.3.17",
+- "wayland-client 0.31.15",
+- "wayland-csd-frame",
+- "wayland-cursor",
+- "wayland-protocols 0.32.13",
+- "wayland-protocols-experimental",
+- "wayland-protocols-misc",
+- "wayland-protocols-wlr 0.3.12",
+- "wayland-scanner 0.31.11",
+- "xkeysym",
+-]
+-
+-[[package]]
+-name = "smithay-clipboard"
+-version = "0.7.3"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "71704c03f739f7745053bde45fa203a46c58d25bc5c4efba1d9a60e9dba81226"
+-dependencies = [
+- "libc",
+- "smithay-client-toolkit 0.20.0",
+- "wayland-backend 0.3.17",
+-]
+-
+ [[package]]
+ name = "smol_str"
+ version = "0.2.2"
+@@ -7500,12 +6525,6 @@ version = "1.2.1"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "6ce2be8dc25455e1f91df71bfa12ad37d7af1092ae736f3a6cd0e37bc7810596"
+ 
+-[[package]]
+-name = "static_assertions"
+-version = "1.1.0"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "a2eb9349b6444b326872e140eb1cf5e7c522154d69e7a0ffb0fb81c06b37543f"
+-
+ [[package]]
+ name = "strength_reduce"
+ version = "0.2.4"
+@@ -7721,17 +6740,6 @@ dependencies = [
+  "syn 3.0.6",
+ ]
+ 
+-[[package]]
+-name = "tiff"
+-version = "0.9.1"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "ba1310fcea54c6a9a4fd1aad794ecc02c31682f6bfbecdf460bf19533eed1e3e"
+-dependencies = [
+- "flate2",
+- "jpeg-decoder",
+- "weezl",
+-]
+-
+ [[package]]
+ name = "time"
+ version = "0.3.55"
+@@ -8094,7 +7102,7 @@ dependencies = [
+  "anymap3",
+  "bit-set 0.11.1",
+  "derive-new",
+- "downcast-rs 2.0.2",
++ "downcast-rs",
+  "dyn-clone",
+  "erased-serde",
+  "inventory",
+@@ -8121,7 +7129,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "27082b8906ef417d17a7da29beb6d9b42fdf5bb22bd83b7007f43039747a5121"
+ dependencies = [
+  "anyhow",
+- "downcast-rs 2.0.2",
++ "downcast-rs",
+  "dyn-clone",
+  "dyn-hash",
+  "half",
+@@ -8169,7 +7177,7 @@ dependencies = [
+  "byteorder",
+  "cc",
+  "derive-new",
+- "downcast-rs 2.0.2",
++ "downcast-rs",
+  "dyn-clone",
+  "dyn-hash",
+  "half",
+@@ -8212,7 +7220,7 @@ dependencies = [
+  "bytes",
+  "derive-new",
+  "log",
+- "memmap2 0.9.11",
++ "memmap2",
+  "nom 8.0.0",
+  "nom-language",
+  "num-integer",
+@@ -8247,7 +7255,7 @@ version = "0.23.9"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "4aac1fbddf2c1de23c75e2acde2d908ee9ba02f741d5b6cc8aa4fea7cff91c7c"
+ dependencies = [
+- "downcast-rs 2.0.2",
++ "downcast-rs",
+  "erased-serde",
+  "lazy_static",
+  "log",
+@@ -8262,7 +7270,7 @@ version = "0.23.9"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "15e8ff82ba43c343f132de3707805c7912e85afa55832f93b57176887f5e9f56"
+ dependencies = [
+- "downcast-rs 2.0.2",
++ "downcast-rs",
+  "lazy_static",
+  "tract-nnef",
+ ]
+@@ -8371,17 +7379,6 @@ version = "1.20.1"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "b6f5e870be6c3b371b77fe0ee0bafb859fa4964b4404c27de1d380043c4dda20"
+ 
+-[[package]]
+-name = "uds_windows"
+-version = "1.2.1"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "f2f6fb2847f6742cd76af783a2a2c49e9375d0a111c7bef6f71cd9e738c72d6e"
+-dependencies = [
+- "memoffset 0.9.1",
+- "tempfile",
+- "windows-sys 0.61.2",
+-]
+-
+ [[package]]
+ name = "unicase"
+ version = "2.10.0"
+@@ -8456,12 +7453,6 @@ dependencies = [
+  "serde_derive",
+ ]
+ 
+-[[package]]
+-name = "urlencoding"
+-version = "2.1.3"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "daf8dba3b7eb870caf1ddeed7bc9d2a049f3cfdfae7cb521b087cc33ae4c49da"
+-
+ [[package]]
+ name = "utf-8"
+ version = "0.7.6"
+@@ -8606,240 +7597,6 @@ dependencies = [
+  "web-sys",
+ ]
+ 
+-[[package]]
+-name = "wayland-backend"
+-version = "0.1.2"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "41b48e27457e8da3b2260ac60d0a94512f5cba36448679f3747c0865b7893ed8"
+-dependencies = [
+- "cc",
+- "downcast-rs 1.2.1",
+- "io-lifetimes",
+- "nix 0.26.4",
+- "scoped-tls",
+- "smallvec",
+- "wayland-sys 0.30.1",
+-]
+-
+-[[package]]
+-name = "wayland-backend"
+-version = "0.3.17"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "38a91b4eaddff87b1cd1074985e3713da4af2c49742d1b356b2c01670a67a078"
+-dependencies = [
+- "cc",
+- "downcast-rs 1.2.1",
+- "rustix 1.1.5",
+- "scoped-tls",
+- "smallvec",
+- "wayland-sys 0.31.11",
+-]
+-
+-[[package]]
+-name = "wayland-client"
+-version = "0.30.2"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "489c9654770f674fc7e266b3c579f4053d7551df0ceb392f153adb1f9ed06ac8"
+-dependencies = [
+- "bitflags 1.3.2",
+- "nix 0.26.4",
+- "wayland-backend 0.1.2",
+- "wayland-scanner 0.30.1",
+-]
+-
+-[[package]]
+-name = "wayland-client"
+-version = "0.31.15"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "e3c36a0f861ad76d0901f2800b46321410d9f73f2ea88aac0650d86c32688073"
+-dependencies = [
+- "bitflags 2.13.2",
+- "rustix 1.1.5",
+- "wayland-backend 0.3.17",
+- "wayland-scanner 0.31.11",
+-]
+-
+-[[package]]
+-name = "wayland-csd-frame"
+-version = "0.3.0"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "625c5029dbd43d25e6aa9615e88b829a5cad13b2819c4ae129fdbb7c31ab4c7e"
+-dependencies = [
+- "bitflags 2.13.2",
+- "cursor-icon",
+- "wayland-backend 0.3.17",
+-]
+-
+-[[package]]
+-name = "wayland-cursor"
+-version = "0.31.14"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "4a52d18780be9b1314328a3de5f930b73d2200112e3849ca6cb11822793fb34d"
+-dependencies = [
+- "rustix 1.1.5",
+- "wayland-client 0.31.15",
+- "xcursor",
+-]
+-
+-[[package]]
+-name = "wayland-protocols"
+-version = "0.30.1"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "3b28101e5ca94f70461a6c2d610f76d85ad223d042dd76585ab23d3422dd9b4d"
+-dependencies = [
+- "bitflags 1.3.2",
+- "wayland-backend 0.1.2",
+- "wayland-client 0.30.2",
+- "wayland-scanner 0.30.1",
+-]
+-
+-[[package]]
+-name = "wayland-protocols"
+-version = "0.31.2"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "8f81f365b8b4a97f422ac0e8737c438024b5951734506b0e1d775c73030561f4"
+-dependencies = [
+- "bitflags 2.13.2",
+- "wayland-backend 0.3.17",
+- "wayland-client 0.31.15",
+- "wayland-scanner 0.31.11",
+-]
+-
+-[[package]]
+-name = "wayland-protocols"
+-version = "0.32.13"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "23d0c813de3daa2ed6520af85a3bd49b0e722a3078506899aa9686fea58dc4b6"
+-dependencies = [
+- "bitflags 2.13.2",
+- "wayland-backend 0.3.17",
+- "wayland-client 0.31.15",
+- "wayland-scanner 0.31.11",
+-]
+-
+-[[package]]
+-name = "wayland-protocols-experimental"
+-version = "20250721.0.1"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "40a1f863128dcaaec790d7b4b396cc9b9a7a079e878e18c47e6c2d2c5a8dcbb1"
+-dependencies = [
+- "bitflags 2.13.2",
+- "wayland-backend 0.3.17",
+- "wayland-client 0.31.15",
+- "wayland-protocols 0.32.13",
+- "wayland-scanner 0.31.11",
+-]
+-
+-[[package]]
+-name = "wayland-protocols-misc"
+-version = "0.3.12"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "6e9567599ef23e09b8dad6e429e5738d4509dfc46b3b21f32841a304d16b29c8"
+-dependencies = [
+- "bitflags 2.13.2",
+- "wayland-backend 0.3.17",
+- "wayland-client 0.31.15",
+- "wayland-protocols 0.32.13",
+- "wayland-scanner 0.31.11",
+-]
+-
+-[[package]]
+-name = "wayland-protocols-plasma"
+-version = "0.2.0"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "23803551115ff9ea9bce586860c5c5a971e360825a0309264102a9495a5ff479"
+-dependencies = [
+- "bitflags 2.13.2",
+- "wayland-backend 0.3.17",
+- "wayland-client 0.31.15",
+- "wayland-protocols 0.31.2",
+- "wayland-scanner 0.31.11",
+-]
+-
+-[[package]]
+-name = "wayland-protocols-wlr"
+-version = "0.1.0"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "fce991093320e4a6a525876e6b629ab24da25f9baef0c2e0080ad173ec89588a"
+-dependencies = [
+- "bitflags 1.3.2",
+- "wayland-backend 0.1.2",
+- "wayland-client 0.30.2",
+- "wayland-protocols 0.30.1",
+- "wayland-scanner 0.30.1",
+-]
+-
+-[[package]]
+-name = "wayland-protocols-wlr"
+-version = "0.2.0"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "ad1f61b76b6c2d8742e10f9ba5c3737f6530b4c243132c2a2ccc8aa96fe25cd6"
+-dependencies = [
+- "bitflags 2.13.2",
+- "wayland-backend 0.3.17",
+- "wayland-client 0.31.15",
+- "wayland-protocols 0.31.2",
+- "wayland-scanner 0.31.11",
+-]
+-
+-[[package]]
+-name = "wayland-protocols-wlr"
+-version = "0.3.12"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "eb04e52f7836d7c7976c78ca0250d61e33873c34156a2a1fc9474828ec268234"
+-dependencies = [
+- "bitflags 2.13.2",
+- "wayland-backend 0.3.17",
+- "wayland-client 0.31.15",
+- "wayland-protocols 0.32.13",
+- "wayland-scanner 0.31.11",
+-]
+-
+-[[package]]
+-name = "wayland-scanner"
+-version = "0.30.1"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "b9b873b257fbc32ec909c0eb80dea312076a67014e65e245f5eb69a6b8ab330e"
+-dependencies = [
+- "proc-macro2",
+- "quick-xml 0.28.2",
+- "quote",
+-]
+-
+-[[package]]
+-name = "wayland-scanner"
+-version = "0.31.11"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "338e30461b3a2b67d70eb30a6d89f8e0c93a833e07d2ae89085cd070c4a00ac0"
+-dependencies = [
+- "proc-macro2",
+- "quick-xml 0.41.0",
+- "quote",
+-]
+-
+-[[package]]
+-name = "wayland-sys"
+-version = "0.30.1"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "96b2a02ac608e07132978689a6f9bf4214949c85998c247abadd4f4129b1aa06"
+-dependencies = [
+- "dlib",
+- "log",
+- "pkg-config",
+-]
+-
+-[[package]]
+-name = "wayland-sys"
+-version = "0.31.11"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "d8eab23fefc9e41f8e841df4a9c707e8a8c4ed26e944ef69297184de2785e3be"
+-dependencies = [
+- "dlib",
+- "log",
+- "once_cell",
+- "pkg-config",
+-]
+-
+ [[package]]
+ name = "web-sys"
+ version = "0.3.106"
+@@ -8882,23 +7639,6 @@ dependencies = [
+  "string_cache_codegen",
+ ]
+ 
+-[[package]]
+-name = "webbrowser"
+-version = "0.8.15"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "db67ae75a9405634f5882791678772c94ff5f16a66535aae186e26aa0841fc8b"
+-dependencies = [
+- "core-foundation 0.9.4",
+- "home",
+- "jni",
+- "log",
+- "ndk-context",
+- "objc",
+- "raw-window-handle 0.5.2",
+- "url",
+- "web-sys",
+-]
+-
+ [[package]]
+ name = "webpki-roots"
+ version = "0.26.11"
+@@ -8983,12 +7723,6 @@ version = "0.1.12"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "a28ac98ddc8b9274cb41bb4d9d4d5c425b6020c50c46f25559911905610b4a88"
+ 
+-[[package]]
+-name = "widestring"
+-version = "1.2.1"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "72069c3113ab32ab29e5584db3c6ec55d416895e60715417b5b883a357c3e471"
+-
+ [[package]]
+ name = "winapi"
+ version = "0.3.9"
+@@ -9020,26 +7754,6 @@ version = "0.4.0"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "712e227841d057c1ee1cd2fb22fa7e5a5461ae8e48fa2ca79ec42cfc1931183f"
+ 
+-[[package]]
+-name = "windows"
+-version = "0.51.1"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "ca229916c5ee38c2f2bc1e9d8f04df975b4bd93f9955dc69fabb5d91270045c9"
+-dependencies = [
+- "windows-core 0.51.1",
+- "windows-targets 0.48.5",
+-]
+-
+-[[package]]
+-name = "windows"
+-version = "0.52.0"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "e48a53791691ab099e5e2ad123536d0fff50652600abaf43bbf952894110d0be"
+-dependencies = [
+- "windows-core 0.52.0",
+- "windows-targets 0.52.6",
+-]
+-
+ [[package]]
+ name = "windows"
+ version = "0.54.0"
+@@ -9081,24 +7795,6 @@ dependencies = [
+  "windows-core 0.62.2",
+ ]
+ 
+-[[package]]
+-name = "windows-core"
+-version = "0.51.1"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "f1f8cf84f35d2db49a46868f947758c7a1138116f7fac3bc844f43ade1292e64"
+-dependencies = [
+- "windows-targets 0.48.5",
+-]
+-
+-[[package]]
+-name = "windows-core"
+-version = "0.52.0"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "33ab640c8d7e35bf8ba19b884ba838ceb4fba93a4e8c65a9059d08afcfc683d9"
+-dependencies = [
+- "windows-targets 0.52.6",
+-]
+-
+ [[package]]
+ name = "windows-core"
+ version = "0.54.0"
+@@ -9288,15 +7984,6 @@ dependencies = [
+  "windows-targets 0.52.6",
+ ]
+ 
+-[[package]]
+-name = "windows-sys"
+-version = "0.60.2"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "f2f500e4d28234f72040990ec9d39e3a6b950f9f22d3dba18416c35882612bcb"
+-dependencies = [
+- "windows-targets 0.53.5",
+-]
+-
+ [[package]]
+ name = "windows-sys"
+ version = "0.61.2"
+@@ -9345,30 +8032,13 @@ dependencies = [
+  "windows_aarch64_gnullvm 0.52.6",
+  "windows_aarch64_msvc 0.52.6",
+  "windows_i686_gnu 0.52.6",
+- "windows_i686_gnullvm 0.52.6",
++ "windows_i686_gnullvm",
+  "windows_i686_msvc 0.52.6",
+  "windows_x86_64_gnu 0.52.6",
+  "windows_x86_64_gnullvm 0.52.6",
+  "windows_x86_64_msvc 0.52.6",
+ ]
+ 
+-[[package]]
+-name = "windows-targets"
+-version = "0.53.5"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "4945f9f551b88e0d65f3db0bc25c33b8acea4d9e41163edf90dcd0b19f9069f3"
+-dependencies = [
+- "windows-link",
+- "windows_aarch64_gnullvm 0.53.1",
+- "windows_aarch64_msvc 0.53.1",
+- "windows_i686_gnu 0.53.1",
+- "windows_i686_gnullvm 0.53.1",
+- "windows_i686_msvc 0.53.1",
+- "windows_x86_64_gnu 0.53.1",
+- "windows_x86_64_gnullvm 0.53.1",
+- "windows_x86_64_msvc 0.53.1",
+-]
+-
+ [[package]]
+ name = "windows-threading"
+ version = "0.2.1"
+@@ -9405,12 +8075,6 @@ version = "0.52.6"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "32a4622180e7a0ec044bb555404c800bc9fd9ec262ec147edd5989ccd0c02cd3"
+ 
+-[[package]]
+-name = "windows_aarch64_gnullvm"
+-version = "0.53.1"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "a9d8416fa8b42f5c947f8482c43e7d89e73a173cead56d044f6a56104a6d1b53"
+-
+ [[package]]
+ name = "windows_aarch64_msvc"
+ version = "0.42.2"
+@@ -9429,12 +8093,6 @@ version = "0.52.6"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "09ec2a7bb152e2252b53fa7803150007879548bc709c039df7627cabbd05d469"
+ 
+-[[package]]
+-name = "windows_aarch64_msvc"
+-version = "0.53.1"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "b9d782e804c2f632e395708e99a94275910eb9100b2114651e04744e9b125006"
+-
+ [[package]]
+ name = "windows_i686_gnu"
+ version = "0.42.2"
+@@ -9453,24 +8111,12 @@ version = "0.52.6"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "8e9b5ad5ab802e97eb8e295ac6720e509ee4c243f69d781394014ebfe8bbfa0b"
+ 
+-[[package]]
+-name = "windows_i686_gnu"
+-version = "0.53.1"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "960e6da069d81e09becb0ca57a65220ddff016ff2d6af6a223cf372a506593a3"
+-
+ [[package]]
+ name = "windows_i686_gnullvm"
+ version = "0.52.6"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "0eee52d38c090b3caa76c563b86c3a4bd71ef1a819287c19d586d7334ae8ed66"
+ 
+-[[package]]
+-name = "windows_i686_gnullvm"
+-version = "0.53.1"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "fa7359d10048f68ab8b09fa71c3daccfb0e9b559aed648a8f95469c27057180c"
+-
+ [[package]]
+ name = "windows_i686_msvc"
+ version = "0.42.2"
+@@ -9489,12 +8135,6 @@ version = "0.52.6"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "240948bc05c5e7c6dabba28bf89d89ffce3e303022809e73deaefe4f6ec56c66"
+ 
+-[[package]]
+-name = "windows_i686_msvc"
+-version = "0.53.1"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "1e7ac75179f18232fe9c285163565a57ef8d3c89254a30685b57d83a38d326c2"
+-
+ [[package]]
+ name = "windows_x86_64_gnu"
+ version = "0.42.2"
+@@ -9513,12 +8153,6 @@ version = "0.52.6"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "147a5c80aabfbf0c7d901cb5895d1de30ef2907eb21fbbab29ca94c5b08b1a78"
+ 
+-[[package]]
+-name = "windows_x86_64_gnu"
+-version = "0.53.1"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "9c3842cdd74a865a8066ab39c8a7a473c0778a3f29370b5fd6b4b9aa7df4a499"
+-
+ [[package]]
+ name = "windows_x86_64_gnullvm"
+ version = "0.42.2"
+@@ -9537,12 +8171,6 @@ version = "0.52.6"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "24d5b23dc417412679681396f2b49f3de8c1473deb516bd34410872eff51ed0d"
+ 
+-[[package]]
+-name = "windows_x86_64_gnullvm"
+-version = "0.53.1"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "0ffa179e2d07eee8ad8f57493436566c7cc30ac536a3379fdf008f47f6bb7ae1"
+-
+ [[package]]
+ name = "windows_x86_64_msvc"
+ version = "0.42.2"
+@@ -9561,57 +8189,39 @@ version = "0.52.6"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "589f6da84c646204747d1270a2a5661ea66ed1cced2631d546fdfb155959f9ec"
+ 
+-[[package]]
+-name = "windows_x86_64_msvc"
+-version = "0.53.1"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "d6bbff5f0aada427a1e5a6da5f1f98158182f26556f345ac9e04d36d0ebed650"
+-
+ [[package]]
+ name = "winit"
+ version = "0.29.15"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "0d59ad965a635657faf09c8f062badd885748428933dad8e8bdd64064d92e5ca"
+ dependencies = [
+- "ahash",
+  "android-activity",
+  "atomic-waker",
+  "bitflags 2.13.2",
+- "bytemuck",
+- "calloop 0.12.4",
++ "calloop",
+  "cfg_aliases 0.1.1",
+  "core-foundation 0.9.4",
+- "core-graphics 0.23.2",
++ "core-graphics",
+  "cursor-icon",
+  "icrate",
+  "js-sys",
+  "libc",
+  "log",
+- "memmap2 0.9.11",
+  "ndk 0.8.0",
+  "ndk-sys 0.5.0+25.2.9519653",
+  "objc2 0.4.1",
+  "once_cell",
+  "orbclient",
+- "percent-encoding",
+- "raw-window-handle 0.5.2",
+- "raw-window-handle 0.6.2",
++ "raw-window-handle",
+  "redox_syscall 0.3.5",
+  "rustix 0.38.44",
+- "smithay-client-toolkit 0.18.1",
+  "smol_str",
+  "unicode-segmentation",
+  "wasm-bindgen",
+  "wasm-bindgen-futures",
+- "wayland-backend 0.3.17",
+- "wayland-client 0.31.15",
+- "wayland-protocols 0.31.2",
+- "wayland-protocols-plasma",
+  "web-sys",
+  "web-time 0.2.4",
+  "windows-sys 0.48.0",
+- "x11-dl",
+- "x11rb",
+  "xkbcommon-dl",
+ ]
+ 
+@@ -9671,7 +8281,7 @@ dependencies = [
+  "objc2-web-kit",
+  "once_cell",
+  "percent-encoding",
+- "raw-window-handle 0.6.2",
++ "raw-window-handle",
+  "sha2 0.10.9",
+  "tao-macros",
+  "thiserror 2.0.21",
+@@ -9695,38 +8305,6 @@ dependencies = [
+  "x25519-dalek 3.0.0",
+ ]
+ 
+-[[package]]
+-name = "x11-dl"
+-version = "2.21.0"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "38735924fedd5314a6e548792904ed8c6de6636285cb9fec04d5b1db85c1516f"
+-dependencies = [
+- "libc",
+- "once_cell",
+- "pkg-config",
+-]
+-
+-[[package]]
+-name = "x11rb"
+-version = "0.13.2"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "9993aa5be5a26815fe2c3eacfc1fde061fc1a1f094bf1ad2a18bf9c495dd7414"
+-dependencies = [
+- "as-raw-xcb-connection",
+- "gethostname",
+- "libc",
+- "libloading",
+- "once_cell",
+- "rustix 1.1.5",
+- "x11rb-protocol",
+-]
+-
+-[[package]]
+-name = "x11rb-protocol"
+-version = "0.13.2"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "ea6fc2961e4ef194dcbfe56bb845534d0dc8098940c7e5c012a258bfec6701bd"
+-
+ [[package]]
+ name = "x25519-dalek"
+ version = "2.0.1"
+@@ -9777,33 +8355,6 @@ dependencies = [
+  "rustix 1.1.5",
+ ]
+ 
+-[[package]]
+-name = "xcb"
+-version = "1.7.1"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "a6c2ad15e0e922856ee89afe862b8992334bbe7953adad56cd1199358cb30566"
+-dependencies = [
+- "bitflags 2.13.2",
+- "libc",
+- "quick-xml 0.41.0",
+-]
+-
+-[[package]]
+-name = "xcursor"
+-version = "0.3.11"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "163b33ed8786455e2fa5d72f554057ce3f3182425434f756cd39c99839d88e23"
+-
+-[[package]]
+-name = "xdg-home"
+-version = "1.3.0"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "ec1cdab258fb55c0da61328dc52c8764709b249011b2cad0454c72f0bf10a1f6"
+-dependencies = [
+- "libc",
+- "windows-sys 0.59.0",
+-]
+-
+ [[package]]
+ name = "xkbcommon-dl"
+ version = "0.4.2"
+@@ -9823,12 +8374,6 @@ version = "0.2.1"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "b9cc00251562a284751c9973bace760d86c0276c471b4be569fe6b068ee97a56"
+ 
+-[[package]]
+-name = "xml-rs"
+-version = "0.8.29"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "e450f9b2ed1dff33c94c12589a87338689467b9c4f5d8a5710bd09a847d2c8a7"
+-
+ [[package]]
+ name = "yasna"
+ version = "0.6.0"
+@@ -9862,68 +8407,6 @@ dependencies = [
+  "synstructure 0.14.0",
+ ]
+ 
+-[[package]]
+-name = "zbus"
+-version = "4.4.0"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "bb97012beadd29e654708a0fdb4c84bc046f537aecfde2c3ee0a9e4b4d48c725"
+-dependencies = [
+- "async-broadcast",
+- "async-executor",
+- "async-fs",
+- "async-io",
+- "async-lock",
+- "async-process",
+- "async-recursion",
+- "async-task",
+- "async-trait",
+- "blocking",
+- "enumflags2",
+- "event-listener",
+- "futures-core",
+- "futures-sink",
+- "futures-util",
+- "hex",
+- "nix 0.29.0",
+- "ordered-stream",
+- "rand 0.8.8",
+- "serde",
+- "serde_repr",
+- "sha1 0.10.7",
+- "static_assertions",
+- "tracing",
+- "uds_windows",
+- "windows-sys 0.52.0",
+- "xdg-home",
+- "zbus_macros",
+- "zbus_names",
+- "zvariant",
+-]
+-
+-[[package]]
+-name = "zbus_macros"
+-version = "4.4.0"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "267db9407081e90bbfa46d841d3cbc60f59c0351838c4bc65199ecd79ab1983e"
+-dependencies = [
+- "proc-macro-crate",
+- "proc-macro2",
+- "quote",
+- "syn 2.0.119",
+- "zvariant_utils",
+-]
+-
+-[[package]]
+-name = "zbus_names"
+-version = "3.0.0"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "4b9b1fef7d021261cc16cba64c351d291b715febe0fa10dc3a443ac5a5022e6c"
+-dependencies = [
+- "serde",
+- "static_assertions",
+- "zvariant",
+-]
+-
+ [[package]]
+ name = "zerocopy"
+ version = "0.8.59"
+@@ -10032,7 +8515,7 @@ dependencies = [
+  "indexmap 2.14.2",
+  "libc",
+  "memchr",
+- "nix 0.31.3",
++ "nix",
+  "typed-path 0.13.0",
+  "windows-sys 0.61.2",
+  "zeroize",
+@@ -10097,15 +8580,6 @@ version = "0.5.3"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "d56377fd46368984a170bc5aac5567e52ca5da874caa60bea39fcbca78fb658b"
+ 
+-[[package]]
+-name = "zune-inflate"
+-version = "0.2.54"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "73ab332fe2f6680068f3582b16a24f90ad7096d5d39b974d1c0aff0125116f02"
+-dependencies = [
+- "simd-adler32",
+-]
+-
+ [[package]]
+ name = "zune-jpeg"
+ version = "0.5.15"
+@@ -10115,40 +8589,6 @@ dependencies = [
+  "zune-core",
+ ]
+ 
+-[[package]]
+-name = "zvariant"
+-version = "4.2.0"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "2084290ab9a1c471c38fc524945837734fbf124487e105daec2bb57fd48c81fe"
+-dependencies = [
+- "endi",
+- "enumflags2",
+- "serde",
+- "static_assertions",
+- "url",
+- "zvariant_derive",
+-]
+-
+-[[package]]
+-name = "zvariant_derive"
+-version = "4.2.0"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "73e2ba546bda683a90652bac4a279bc146adad1386f25379cf73200d2002c449"
+-dependencies = [
+- "proc-macro-crate",
+- "proc-macro2",
+- "quote",
+- "syn 2.0.119",
+- "zvariant_utils",
+-]
+-
+-[[package]]
+-name = "zvariant_utils"
+-version = "2.1.0"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "c51bcff7cc3dbb5055396bcf774748c3dab426b4b8659046963523cee4808340"
+-dependencies = [
+- "proc-macro2",
+- "quote",
+- "syn 2.0.119",
+-]
++[[patch.unused]]
++name = "eframe"
++version = "0.27.2"
+diff --git a/crates/relay-client/Cargo.toml b/crates/relay-client/Cargo.toml
+index 1151c58faede5e12f0371a8f23dea9154d92e689..80669cf03a4c919b10abbc9491b93e24a908699e 100644
+--- a/crates/relay-client/Cargo.toml
++++ b/crates/relay-client/Cargo.toml
+@@ -4,6 +4,13 @@ version.workspace = true
+ edition.workspace = true
+ license.workspace = true
+ 
++# The Android app loads Relay's core as a library (src/android).
++[lib]
++name = "relay_android"
++crate-type = ["cdylib"]
++path = "src/main.rs"
++test = false
++
+ [[bin]]
+ name = "relay"
+ path = "src/main.rs"
+@@ -25,7 +32,7 @@ required-features = ["web-ui"]
+ test = false
+ 
+ [features]
+-default = ["native-rtc", "web-ui"]
++default = ["native-rtc", "web-ui", "web-ui-loopback"]
+ native-rtc = ["dep:livekit", "dep:futures-util", "dep:audiopus_sys", "dep:webrtc-sys", "dep:cxx"]
+ # The account-free (iroh) route. Off until it has been tried on two real PCs.
+ iroh-route = []
+@@ -65,9 +72,9 @@ hmac = "0.12"
+ openidconnect = { version = "=4.0.1", default-features = false, features = ["reqwest-blocking"] }
+ subtle = "2"
+ # Host window for WebView2 (`web_shell.rs`) and repaint wake tokens.
+-eframe = { version = "0.27.2", default-features = false, features = ["default_fonts", "glow"] }
++eframe = { path = "../../vendor/android/eframe" }
+ # Clipboard text for invitations and sharing.
+-arboard = { version = "3.6.1", default-features = false }
++arboard = { path = "../../vendor/android/arboard" }
+ serde = { version = "1", features = ["derive"] }
+ serde_json = "1"
+ # "Download my data": add this PC's readable messages to the server's archive.
+@@ -77,7 +84,7 @@ reqwest = { version = "0.12", default-features = false, features = ["blocking",
+ # Select Rustls's standard provider explicitly before SDK/WebSocket TLS starts.
+ rustls = "=0.23.46"
+ tungstenite = { version = "0.24", features = ["rustls-tls-native-roots"] }
+-rfd = "0.14"
++rfd = { path = "../../vendor/android/rfd" }
+ directories = "5"
+ url = "2"
+ uuid = { version = "1", features = ["v4"] }
+@@ -105,7 +112,7 @@ base64 = "0.22.1"
+ ed25519-dalek = "=2.2.0"
+ image-webp = "=0.2.4"
+ image = { version = "0.24.9", default-features = false, features = ["jpeg", "png", "gif", "ico", "bmp", "webp"] }
+-screenshots = "0.8.10"
++screenshots = { path = "../../vendor/android/screenshots" }
+ 
+ [dev-dependencies]
+ # Native call acceptance uses the real in-process server and disposable records.
+@@ -116,6 +123,13 @@ toml_edit = "=0.19.15"
+ tempfile = "3"
+ winit = { version = "=0.29.15", default-features = false, features = ["rwh_06"] }
+ 
++[target.'cfg(target_os = "android")'.dependencies]
++phone = { path = "../../vendor/android/phone" }
++jni = "0.21"
++ndk-context = "0.1"
++audiopus_sys = { version = "0.2.2", optional = true, features = ["livekit-opus"] }
++libc = "0.2"
++
+ [target.'cfg(target_os = "windows")'.dependencies]
+ # Display the actual Relay identity page inside the app; credentials stay in its HTTPS form.
+ wry = { version = "=0.57.0", default-features = false }
+diff --git a/crates/relay-client/build.rs b/crates/relay-client/build.rs
+index 389eadff4e0e116d577dafa46b60831fbe0a83fe..db8ae184a76c8412e1a393a319087287218c7685 100644
+--- a/crates/relay-client/build.rs
++++ b/crates/relay-client/build.rs
+@@ -105,10 +105,29 @@ fn verify_native_cryptor() {
+         serde_json::from_slice(&bytes).expect("Invalid native SDK marker");
+     assert_eq!(manifest["schema"].as_u64(), Some(1));
+     assert_eq!(manifest["patch"].as_str(), Some("relay-frame-iv-v1"));
+-    assert_eq!(
+-        manifest["base_archive_sha256"].as_str(),
+-        Some("5c2349c960bae4f06f71c102f58552d0d09c912a142811acfcadfb7c883cbf58")
+-    );
++    // What each was made from, the recipe that made it and its library.
++    let (base, base_digest, recipe, library) = match (
++        env::var("CARGO_CFG_TARGET_OS").as_deref(),
++        env::var("CARGO_CFG_TARGET_ARCH").as_deref(),
++    ) {
++        (Ok("android"), Ok(arch)) => (
++            "base_library_sha256",
++            if arch == "aarch64" {
++                "74b1ce0846d83052a1264cdbf5fbf29cb0ad7edcd0b1831284b7e5f26e403c67"
++            } else {
++                "9d7368976cd5883f9b0aab124fc9de9899cef909c0190b0a97594251dff5ad49"
++            },
++            "../../android/scripts/patch-webrtc.sh",
++            "lib/libwebrtc.a",
++        ),
++        _ => (
++            "base_archive_sha256",
++            "5c2349c960bae4f06f71c102f58552d0d09c912a142811acfcadfb7c883cbf58",
++            "../../scripts/prepare-webrtc.ps1",
++            "lib/webrtc.lib",
++        ),
++    };
++    assert_eq!(manifest[base].as_str(), Some(base_digest));
+     let patch = PathBuf::from(env::var_os("CARGO_MANIFEST_DIR").unwrap())
+         .join("../../vendor/relay-frame-crypto/frame_crypto_transformer.cc");
+     println!("cargo:rerun-if-changed={}", patch.display());
+@@ -122,7 +141,7 @@ fn verify_native_cryptor() {
+     let recipe = patch
+         .parent()
+         .unwrap()
+-        .join("../../scripts/prepare-webrtc.ps1");
++        .join(recipe);
+     println!("cargo:rerun-if-changed={}", recipe.display());
+     assert_eq!(
+         manifest["recipe_sha256"].as_str(),
+@@ -180,7 +199,7 @@ fn verify_native_cryptor() {
+     assert_eq!(seen, expected.len(), "Incomplete native SDK");
+     assert_eq!(
+         manifest["library_sha256"].as_str(),
+-        expected["lib/webrtc.lib"].as_str()
++        expected[library].as_str()
+     );
+ }
+ 
+@@ -191,6 +210,8 @@ fn main() {
+     println!("cargo:rerun-if-env-changed=RC");
+     println!("cargo:rerun-if-env-changed=WindowsSdkDir");
+     if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
++        println!("cargo:rerun-if-changed=../../android/scripts/relay-clang");
++        verify_native_cryptor();
+         return;
+     }
+     assert_eq!(
+diff --git a/crates/relay-client/build_support/client-inputs.toml b/crates/relay-client/build_support/client-inputs.toml
+index e0ebcb71085095c2e34696f9956fc22ffffc6f42..c4633253320e07663f794fae8ab6d6601132f8fa 100644
+--- a/crates/relay-client/build_support/client-inputs.toml
++++ b/crates/relay-client/build_support/client-inputs.toml
+@@ -56,6 +56,8 @@ workspace_files = [
+ 
+   ".cargo/config.toml",
+   "scripts/prepare-webrtc.ps1",
++  "android/scripts/patch-webrtc.sh",
++  "android/scripts/relay-clang",
+   "vendor/relay-frame-crypto/frame_crypto_transformer.cc",
+   "vendor/models/dpdfnet/LICENSE",
+   "vendor/models/dpdfnet/README.md",
+@@ -131,3 +133,18 @@ files = ["LICENSE-MIT", "LICENSE-APACHE", "PROVENANCE.json"]
+ [packages."vendor/eframe-0.27.2"]
+ directories = ["src", "data"]
+ files = ["Cargo.toml.orig", "README.md", "LICENSE-MIT", "LICENSE-APACHE", "RELAY-PATCH.md", "UPSTREAM-SHA256.json"]
++
++[packages."vendor/android/phone"]
++directories = ["src"]
++
++[packages."vendor/android/eframe"]
++directories = ["src"]
++
++[packages."vendor/android/arboard"]
++directories = ["src"]
++
++[packages."vendor/android/rfd"]
++directories = ["src"]
++
++[packages."vendor/android/screenshots"]
++directories = ["src"]
+diff --git a/crates/relay-client/src/capture.rs b/crates/relay-client/src/capture.rs
+index 576a587a30b97b66d11b85129e52349341c7918f..bb1152afa847028a65e517e6077ca4647e2d3dc1 100644
+--- a/crates/relay-client/src/capture.rs
++++ b/crates/relay-client/src/capture.rs
+@@ -445,7 +445,11 @@ pub fn enumerate_cameras() -> Result<Vec<CaptureSource>, String> {
+             })
+             .map_err(|e| format!("Enumerate cameras: {e}"))
+     }
+-    #[cfg(not(windows))]
++    #[cfg(target_os = "android")]
++    {
++        Ok(crate::android::camera::list())
++    }
++    #[cfg(not(any(windows, target_os = "android")))]
+     {
+         Ok(Vec::new())
+     }
+@@ -945,7 +949,14 @@ impl CaptureSession {
+                 ))
+             })
+         }
+-        #[cfg(not(windows))]
++        #[cfg(target_os = "android")]
++        {
++            Self::start(tx, "camera", generation, options, source.name.clone(), move |stop| {
++                let options = options.normalized();
++                crate::android::camera::open(&source.id, options.quality.dimensions(), options.fps, stop)
++            })
++        }
++        #[cfg(not(any(windows, target_os = "android")))]
+         {
+             let _ = (tx, generation, source, options);
+             Err("Camera capture requires this app's Windows build".into())
+diff --git a/crates/relay-client/src/data_location.rs b/crates/relay-client/src/data_location.rs
+index 02312b9e0b9905f545e1ec9708e4e403af708ae7..b0f6768794ee5712e58898411beb07a936109000 100644
+--- a/crates/relay-client/src/data_location.rs
++++ b/crates/relay-client/src/data_location.rs
+@@ -705,7 +705,7 @@ pub fn validate_folder(
+             ));
+         }
+     }
+-    for ancestor in root.ancestors() {
++    for ancestor in crate::own_files::parents(root) {
+         if let Ok(metadata) = fs::symlink_metadata(ancestor) {
+             if is_link(&metadata) {
+                 return Err(format!(
+diff --git a/crates/relay-client/src/e2ee.rs b/crates/relay-client/src/e2ee.rs
+index 693d5311d58a57a8b6532ce5c5afd3973cf463da..63d6a3d47ae9934e3e2cd7e8f01f9dce64eca58a 100644
+--- a/crates/relay-client/src/e2ee.rs
++++ b/crates/relay-client/src/e2ee.rs
+@@ -2147,13 +2147,11 @@ mod protected {
+     fn marker(binding: &str) -> String {
+         format!("Relay/crypto-revision/{binding}")
+     }
+-    pub fn protect(bytes: &[u8], _: &str) -> Result<Vec<u8>, String> {
+-        dev_vault::available()?;
+-        Ok(bytes.to_vec())
++    pub fn protect(bytes: &[u8], binding: &str) -> Result<Vec<u8>, String> {
++        dev_vault::protect(bytes, binding)
+     }
+-    pub fn unprotect(bytes: &[u8], _: &str) -> Result<Zeroizing<Vec<u8>>, String> {
+-        dev_vault::available()?;
+-        Ok(Zeroizing::new(bytes.to_vec()))
++    pub fn unprotect(bytes: &[u8], binding: &str) -> Result<Zeroizing<Vec<u8>>, String> {
++        dev_vault::unprotect(bytes, binding)
+     }
+     fn read(binding: &str) -> Result<Option<(u64, String)>, String> {
+         Ok(dev_vault::load(&marker(binding))?.and_then(|bytes| serde_json::from_slice(&bytes).ok()))
+diff --git a/crates/relay-client/src/fluxer_bridge/keeper.rs b/crates/relay-client/src/fluxer_bridge/keeper.rs
+index 055534b1a963275bd536a5f8281f5f3a84607975..a2f6dabb30d9790ef27bb627433a34a5714293d6 100644
+--- a/crates/relay-client/src/fluxer_bridge/keeper.rs
++++ b/crates/relay-client/src/fluxer_bridge/keeper.rs
+@@ -95,6 +95,23 @@ impl Keeper {
+         self.own_starting = starting;
+     }
+ 
++    /// The phone is on another network: nobody waits for the end of a pause.
++    #[cfg(target_os = "android")]
++    pub(super) fn soon(&mut self, now: u64) {
++        for entry in self.entries.values_mut() {
++            if let State::Due { at, failures } = &mut entry.state {
++                (*at, *failures) = ((*at).min(now), 0);
++            }
++        }
++    }
++
++    /// The saved logins that are kept connected, and how many are away.
++    #[cfg(target_os = "android")]
++    pub(super) fn logins(&self, now: u64) -> (usize, usize) {
++        let all = self.entries.values().filter(|e| e.state != State::SignIn).count();
++        (all, self.problems(now).iter().filter(|(_, problem)| *problem == Problem::Away).count())
++    }
++
+     /// It runs now: its login is new again, and not left to the end of a pause.
+     pub(super) fn own_started(&mut self, now: u64) {
+         self.own_starting = false;
+diff --git a/crates/relay-client/src/fluxer_bridge/messaging.rs b/crates/relay-client/src/fluxer_bridge/messaging.rs
+index f7b5afa96cb660e59711d95621e7128200d6dda1..aa57c77799c38ea97d82fba5d0a674725a409e86 100644
+--- a/crates/relay-client/src/fluxer_bridge/messaging.rs
++++ b/crates/relay-client/src/fluxer_bridge/messaging.rs
+@@ -4170,7 +4170,7 @@ fn conversation_channel(core: &mut Core, server_id: &str, target: &Target) -> Op
+     message::fluxer_channel(&scope, core.ids(), &lookup, channel, peer)
+ }
+ 
+-fn channel_snowflake(core: &mut Core, server_id: &str, channel_id: &str) -> String {
++pub(super) fn channel_snowflake(core: &mut Core, server_id: &str, channel_id: &str) -> String {
+     let own = own_user_id(core, server_id);
+     Scope {
+         server_id,
+@@ -4608,6 +4608,8 @@ fn messages_refreshed(
+                 if let Some(value) =
+                     to_json(core, server_id, std::slice::from_ref(message)).pop()
+                 {
++                    #[cfg(target_os = "android")]
++                    super::alerts::message(core, server_id, target, message, &value, guild.as_deref());
+                     core.dispatch(events::message_event(
+                         "MESSAGE_CREATE",
+                         value,
+@@ -4622,6 +4624,8 @@ fn messages_refreshed(
+ 
+ /// Takes a message out of the cache and off the page.
+ fn deleted(core: &mut Core, server_id: &str, target: &Target, message_id: &str) {
++    #[cfg(target_os = "android")]
++    super::alerts::deleted(message_id);
+     forget(server_id, target, message_id);
+     let own = own_user_id(core, server_id);
+     let scope = Scope {
+@@ -4704,6 +4708,10 @@ fn changed(core: &mut Core, server_id: &str, change: &relay_protocol::MessageCha
+         }
+         None => {
+             if let Some(value) = to_json(core, server_id, std::slice::from_ref(message)).pop() {
++                #[cfg(target_os = "android")]
++                if change.kind == "created" {
++                    super::alerts::message(core, server_id, &target, message, &value, guild.as_deref());
++                }
+                 core.dispatch(events::message_event(
+                     "MESSAGE_CREATE",
+                     value,
+diff --git a/crates/relay-client/src/fluxer_bridge/mod.rs b/crates/relay-client/src/fluxer_bridge/mod.rs
+index 44e849b85eb2ec06a77a4fc037898ba2a7a0b54b..7b75bd588b38bb92bdcd67419ecf2ff7973c8b08 100644
+--- a/crates/relay-client/src/fluxer_bridge/mod.rs
++++ b/crates/relay-client/src/fluxer_bridge/mod.rs
+@@ -9,6 +9,9 @@
+ // The Core API is written for the area modules, which land in their own PRs.
+ #![allow(dead_code)]
+ 
++#[cfg(target_os = "android")]
++#[path = "../android/alerts.rs"]
++pub(crate) mod alerts;
+ mod foundation;
+ mod guild_admin;
+ mod keeper;
+@@ -16,7 +19,7 @@ mod media;
+ mod messaging;
+ mod people;
+ mod relay_only;
+-#[cfg(all(windows, feature = "native-rtc"))]
++#[cfg(all(any(windows, target_os = "android"), feature = "native-rtc"))]
+ mod video_frames;
+ mod voice;
+ 
+@@ -173,6 +176,8 @@ pub(crate) const AREAS: &[Area] = &[
+     guild_admin::AREA,
+     voice::AREA,
+     relay_only::AREA,
++    #[cfg(target_os = "android")]
++    alerts::AREA,
+     foundation::AREA,
+ ];
+ 
+@@ -216,6 +221,9 @@ pub(crate) enum HostEvent {
+     /// The window's recovery screen wants the newest Relay. `install` is true
+     /// only when the person pressed its button.
+     Update { install: bool },
++    /// Something the person did outside the page, about a call.
++    #[cfg(target_os = "android")]
++    Phone { what: String, with: Value },
+     /// Relay's core has updates waiting.
+     Wake,
+     Quit,
+@@ -353,6 +361,8 @@ impl Core {
+                 self.open_invitation(link);
+             }
+             HostEvent::Update { install } => relay_only::updates::from_recovery(self, install),
++            #[cfg(target_os = "android")]
++            HostEvent::Phone { what, with } => voice::on_phone(self, &what, &with),
+             HostEvent::Wake | HostEvent::Quit => {}
+         }
+     }
+@@ -550,6 +560,8 @@ impl Core {
+             && now >= self.activate_at
+             && (self.greeting.is_some()
+                 || self.own_waits_until.is_some()
++                // A phone gets its messages without a window too.
++                || cfg!(target_os = "android")
+                 || self.engine.connections().next().is_some())
+         {
+             // The server that was open last gets its first answer first.
+@@ -1395,6 +1407,8 @@ pub(crate) fn run(
+         unknown: HashSet::new(),
+         revived: Vec::new(),
+     };
++    #[cfg(target_os = "android")]
++    alerts::begin(&core);
+     let mut saved = Vec::new();
+     let smoke_run = matches!(start, Start::Password { .. });
+     let preferred_url = match &start {
+@@ -1493,7 +1507,13 @@ pub(crate) fn run(
+     };
+     loop {
+         // Not everything wakes the loop, so it also looks by itself.
+-        let event = match events.recv_timeout(Duration::from_millis(100)) {
++        #[cfg(target_os = "android")]
++        crate::android::way::rest(!crate::web_shell::window::focused() && voice::call_server().is_none());
++        #[cfg(target_os = "android")]
++        let pause = if crate::android::way::resting() { 1_000 } else { 100 };
++        #[cfg(not(target_os = "android"))]
++        let pause = 100;
++        let event = match events.recv_timeout(Duration::from_millis(pause)) {
+             Ok(event) => Some(event),
+             Err(mpsc::RecvTimeoutError::Timeout) => None,
+             Err(mpsc::RecvTimeoutError::Disconnected) => break,
+@@ -1573,6 +1593,7 @@ fn open_in_browser(url: &str) -> Result<(), String> {
+     {
+         // Development runs only: no browser is started here. A test reads the
+         // address from this file, since the log leaves addresses out.
++        #[cfg(not(target_os = "android"))]
+         log_line!("bridge", "open in a browser: {url}");
+         if let Some(file) = std::env::var_os("RELAY_DEV_BROWSER") {
+             use std::io::Write;
+@@ -1583,6 +1604,8 @@ fn open_in_browser(url: &str) -> Result<(), String> {
+                 .and_then(|mut file| writeln!(file, "{url}"))
+                 .map_err(|error| error.to_string())?;
+         }
++        #[cfg(target_os = "android")]
++        crate::android::open(url)?;
+         Ok(())
+     }
+ }
+diff --git a/crates/relay-client/src/fluxer_bridge/people.rs b/crates/relay-client/src/fluxer_bridge/people.rs
+index 56896c0d7591cc639660965b206a18f572507bd0..f3fffed87a6bce4e22d9fd1b6bc52a6f1f3b362d 100644
+--- a/crates/relay-client/src/fluxer_bridge/people.rs
++++ b/crates/relay-client/src/fluxer_bridge/people.rs
+@@ -160,6 +160,12 @@ impl State {
+     }
+ }
+ 
++/// Fluxer's notification settings of a community, or of `@me`.
++#[cfg(target_os = "android")]
++pub(super) fn guild_settings(core: &Core, guild: &str) -> Value {
++    with_state(|state| state.local(core).guild_settings(guild))
++}
++
+ /// The person's "Reply mention preference" for a Fluxer guild id.
+ pub(super) fn reply_mention(core: &Core, guild: &str) -> u8 {
+     with_state(|state| state.local(core).reply_mention(guild))
+@@ -1245,6 +1251,14 @@ fn notify(core: &mut Core, params: &Value) -> Result<String, (&'static str, &'st
+             "A notification needs a title and a page address.",
+         ));
+     };
++    #[cfg(target_os = "android")]
++    if super::alerts::from_page(&title, &body, &url) {
++        return Ok("phone".into());
++    } else {
++        return Err(("failed", "Turn on notifications for Relay in the phone's settings."));
++    }
++    #[cfg(not(target_os = "android"))]
++    {
+     let Some(origin) = core.active_server().and_then(|id| origin(core, id)) else {
+         return Err(("not_signed_in", "Relay is not signed in."));
+     };
+@@ -1269,6 +1283,7 @@ fn notify(core: &mut Core, params: &Value) -> Result<String, (&'static str, &'st
+         })
+         .map_err(|_| ("failed", "Windows could not show this notification."))?;
+     Ok(id.to_string())
++    }
+ }
+ 
+ /// Relay's notification sender, allowed to speak for the signed-in servers.
+diff --git a/crates/relay-client/src/fluxer_bridge/relay_only_settings.rs b/crates/relay-client/src/fluxer_bridge/relay_only_settings.rs
+index 39753d283e980c0b4f8b8fe3888afb208e64f98e..cea6d539ca83f6c51a8d77b42af50ee507a70294 100644
+--- a/crates/relay-client/src/fluxer_bridge/relay_only_settings.rs
++++ b/crates/relay-client/src/fluxer_bridge/relay_only_settings.rs
+@@ -46,7 +46,9 @@ pub(super) fn register(d: &mut Dispatcher<Core>) {
+         .register("audio.listen.stop", listen_stop)
+         .register("audio.live", |_, _| Ok(live()))
+         .register("audio.setup.get", |_, _| {
+-            Ok(json!({ "offered": media::prefs_get::<bool>("audio_setup_offered").unwrap_or(false) }))
++            // A phone has nothing to set up: it finds its microphone itself.
++            let offered = cfg!(target_os = "android") || media::prefs_get::<bool>("audio_setup_offered").unwrap_or(false);
++            Ok(json!({ "offered": offered }))
+         })
+         .register("audio.setup.done", |_, _| {
+             media::prefs_set("audio_setup_offered", &true).map_err(ApiError::failed)?;
+diff --git a/crates/relay-client/src/fluxer_bridge/relay_only_sounds.rs b/crates/relay-client/src/fluxer_bridge/relay_only_sounds.rs
+index e8342c0c65b3a684b06778a4c949bf047b826754..a834f59412ef40a6acf5d40c778e6d9d62ddc6d9 100644
+--- a/crates/relay-client/src/fluxer_bridge/relay_only_sounds.rs
++++ b/crates/relay-client/src/fluxer_bridge/relay_only_sounds.rs
+@@ -325,10 +325,19 @@ fn play(core: &mut Core, params: &Value) -> Result<Value, ApiError> {
+     let Some(cue) = cue_for(sound) else {
+         return Ok(json!({ "played": false }));
+     };
++    // The phone rings by itself, with its own ringtone and its quiet times.
++    if cfg!(target_os = "android") && cue == AudioCue::Ring {
++        return Ok(json!({ "played": false }));
++    }
+     if looping && cue == AudioCue::Ring {
+         start_ring(core, cue);
+         return Ok(json!({ "played": true }));
+     }
++    // Away from Relay the notification has the phone's own sound.
++    #[cfg(target_os = "android")]
++    if cue == AudioCue::Message && !crate::web_shell::window::focused() {
++        return Ok(json!({ "played": false }));
++    }
+     // A new engine gets the person's own sounds before its first cue.
+     let ready = LIBRARY.with(|library| library.borrow().engine_ready);
+     let settings = (!ready).then(|| hydrated(core));
+diff --git a/crates/relay-client/src/fluxer_bridge/video_frames.rs b/crates/relay-client/src/fluxer_bridge/video_frames.rs
+index b4f805f9ae3ba8dcf9c686a820665f50be06ef2b..04ed844ca9c331190387c6af60e9c087d34986e2 100644
+--- a/crates/relay-client/src/fluxer_bridge/video_frames.rs
++++ b/crates/relay-client/src/fluxer_bridge/video_frames.rs
+@@ -180,7 +180,12 @@ impl VideoOut {
+     }
+ }
+ 
++#[cfg(target_os = "android")]
++#[path = "../android/pictures.rs"]
++mod page;
++
+ /// The window's side: runs on the UI thread, which owns the WebView2 objects.
++#[cfg(windows)]
+ mod page {
+     use std::cell::RefCell;
+     use std::collections::HashMap;
+diff --git a/crates/relay-client/src/fluxer_bridge/voice.rs b/crates/relay-client/src/fluxer_bridge/voice.rs
+index 492c8736ec912d84866b3aae1abcbcc66fe78148..fa977992c0d1ba61776d1f9e2db11b5122f77e85 100644
+--- a/crates/relay-client/src/fluxer_bridge/voice.rs
++++ b/crates/relay-client/src/fluxer_bridge/voice.rs
+@@ -327,7 +327,7 @@ struct Voice {
+     #[cfg(feature = "native-rtc")]
+     video_error: Option<String>,
+     /// Call video on its way into the page.
+-    #[cfg(all(windows, feature = "native-rtc"))]
++    #[cfg(all(any(windows, target_os = "android"), feature = "native-rtc"))]
+     video: super::video_frames::VideoOut,
+ }
+ 
+@@ -360,7 +360,7 @@ impl Voice {
+             video_retry_step: 0,
+             #[cfg(feature = "native-rtc")]
+             video_error: None,
+-            #[cfg(all(windows, feature = "native-rtc"))]
++            #[cfg(all(any(windows, target_os = "android"), feature = "native-rtc"))]
+             video: Default::default(),
+         }
+     }
+@@ -398,6 +398,8 @@ pub(super) fn screen_diagnostics() -> Option<crate::capture::CaptureDiagnostics>
+ pub(super) fn shutdown() {
+     let voice = VOICE.with(|slot| slot.borrow_mut().take());
+     drop(voice);
++    #[cfg(target_os = "android")]
++    crate::android::call::during(Value::Null);
+ }
+ 
+ fn with_voice<R>(core: &mut Core, run: impl FnOnce(&mut Core, &mut Voice) -> R) -> Option<R> {
+@@ -449,7 +451,7 @@ fn apply(core: &mut Core, voice: &mut Voice, outs: Vec<Out>) {
+             voice.video_retry_step = 0;
+             voice.video_error = None;
+         }
+-        #[cfg(all(windows, feature = "native-rtc"))]
++        #[cfg(all(any(windows, target_os = "android"), feature = "native-rtc"))]
+         voice.video.reset(core);
+     }
+ }
+@@ -1011,6 +1013,12 @@ fn server_changed(core: &mut Core, server_id: &str) {
+         for dispatch in dispatches {
+             core.dispatch(dispatch);
+         }
++        #[cfg(target_os = "android")]
++        {
++            let settings = media::audio_settings();
++            let quiet = !crate::sound_customization::audible(&settings, AudioCue::Ring);
++            crate::android::call::ringing(server_id, &bootstrap, now, quiet);
++        }
+         let outs = voice.call.on_calls(&bootstrap.social.calls, now);
+         apply(core, voice, outs);
+         room_sound(core, voice, &bootstrap);
+@@ -1218,20 +1226,26 @@ fn run_call(core: &mut Core, voice: &mut Voice, call: HostCall) -> Result<Value,
+             }
+             media::prefs_set("priority_speakers", &priority)?;
+         }
+-        #[cfg(all(windows, feature = "native-rtc"))]
++        #[cfg(all(any(windows, target_os = "android"), feature = "native-rtc"))]
+         HostCall::FrameAck { stream, slot } => voice.video.ack(&stream, slot),
+         // Frames reach the page through WebView2 shared buffers (Windows only).
+-        #[cfg(not(all(windows, feature = "native-rtc")))]
++        #[cfg(not(all(any(windows, target_os = "android"), feature = "native-rtc")))]
+         HostCall::FrameAck { .. } => {}
+         HostCall::State => {
+             voice.extras.reset();
+             let state = voice.call.host_state();
+             apply(core, voice, vec![state]);
+-            #[cfg(all(windows, feature = "native-rtc"))]
++            #[cfg(all(any(windows, target_os = "android"), feature = "native-rtc"))]
+             voice.video.announce(core);
+         }
+         HostCall::DevicesList => return devices_list(),
+         HostCall::DevicesSelect { kind, id } => {
++            // The phone knows its own ways, and one is chosen for one call.
++            #[cfg(target_os = "android")]
++            if matches!(kind, DeviceKind::Output) {
++                crate::android::call::choose(id);
++                return Ok(Value::Null);
++            }
+             let mut settings = media::audio_settings();
+             let input = matches!(&kind, DeviceKind::Input);
+             match kind {
+@@ -1295,7 +1309,12 @@ fn listed_device<'a>(
+ 
+ fn devices_list() -> Result<Value, String> {
+     let audio = crate::media::enumerate_audio_devices()?;
+-    let settings = media::audio_settings();
++    #[cfg_attr(not(target_os = "android"), allow(unused_mut))]
++    let mut settings = media::audio_settings();
++    #[cfg(target_os = "android")]
++    {
++        settings.output_device = crate::android::call::route();
++    }
+     let named = |names: &[String], default: &Option<String>| -> Vec<Device> {
+         names
+             .iter()
+@@ -1417,6 +1436,8 @@ fn watch_call_devices(core: &mut Core, voice: &mut Voice) {
+ fn tick(core: &mut Core) {
+     let calling = VOICE.with(|slot| slot.borrow().as_ref().is_some_and(|voice| voice.call.calling()));
+     super::relay_only::sounds::ring_back(core, calling);
++    #[cfg(target_os = "android")]
++    during_call(core);
+     // Nothing to watch outside a call; never create the engine here.
+     let active = VOICE.with(|slot| {
+         slot.borrow()
+@@ -1452,13 +1473,77 @@ fn tick(core: &mut Core) {
+         video_retry(core, voice);
+         #[cfg(feature = "native-rtc")]
+         sources_ended(core, voice);
+-        #[cfg(all(windows, feature = "native-rtc"))]
++        #[cfg(all(any(windows, target_os = "android"), feature = "native-rtc"))]
+         video(core, voice);
+     });
+ }
+ 
++/// Tells the phone about the call before its sound starts, so that Android
++/// treats it as one, and when it is over.
++#[cfg(target_os = "android")]
++fn during_call(core: &mut Core) {
++    let call = VOICE.with(|slot| {
++        let voice = slot.borrow();
++        let call = &voice.as_ref()?.call;
++        let peer = call.ringing_peer().filter(|_| call.calling());
++        let server = call.server_id().or(voice.as_ref()?.call_server.as_deref());
++        let room = call.joining().or(call.channel()).zip(server);
++        let camera = voice.as_ref()?.last_sharing[1];
++        if room.is_none() && peer.is_none() && call.server_id().is_none() {
++            return None;
++        }
++        let own = |(a, b): (&str, &str)| (a.to_owned(), b.to_owned());
++        Some((room.map(own), peer.map(own), camera))
++    });
++    let call = call.map(|(room, peer, camera)| {
++        let (name, two) = match (&room, &peer) {
++            (Some((channel, server)), _) => core
++                .server(server)
++                .map(|bootstrap| crate::android::call::place(bootstrap, channel)),
++            (_, Some((server, peer))) => core
++                .server(server)
++                .map(|bootstrap| (crate::android::call::name(bootstrap, peer), true)),
++            _ => None,
++        }
++        .unwrap_or_else(|| ("Voice".into(), peer.is_some()));
++        json!({"name": name, "two": two, "camera": camera})
++    });
++    crate::android::call::during(call.unwrap_or_default());
++}
++
++/// What the person did in the phone's notification or with a headset.
++#[cfg(target_os = "android")]
++pub(super) fn on_phone(core: &mut Core, what: &str, with: &Value) {
++    match what {
++        "decline" => {
++            if let (Some(server), Some(peer)) = (with["server"].as_str(), with["peer"].as_str()) {
++                stop_ringing(core, server, peer);
++            }
++        }
++        "hangup" => {
++            with_voice(core, |core, voice| {
++                let op4 = Op4 {
++                    guild_id: None,
++                    channel_id: None,
++                    connection_id: None,
++                    self_mute: voice.call.muted(),
++                    self_deaf: voice.call.deafened(),
++                    viewer_stream_keys: None,
++                };
++                let outs = voice.call.on_op4(op4, Target::Leave);
++                apply(core, voice, outs);
++            });
++        }
++        _ => {
++            if let Ok(list) = devices_list() {
++                core.deliver(&json!({"kind": "event", "topic": "devices", "value": list}));
++            }
++        }
++    }
++}
++
+ /// Newest decoded camera and screen frames into the page.
+-#[cfg(all(windows, feature = "native-rtc"))]
++#[cfg(all(any(windows, target_os = "android"), feature = "native-rtc"))]
+ fn video(core: &mut Core, voice: &mut Voice) {
+     let server_id = voice.call.server_id().map(str::to_owned);
+     match (server_id, voice.call.engine.rtc.as_ref()) {
+diff --git a/crates/relay-client/src/handover_client.rs b/crates/relay-client/src/handover_client.rs
+index 41d52b59d70824ab195cd757a54686e107f10ed7..508b5ec6ad1c50d61e5d6cc4d35c047a57569400 100644
+--- a/crates/relay-client/src/handover_client.rs
++++ b/crates/relay-client/src/handover_client.rs
+@@ -263,7 +263,7 @@ impl Job {
+                         .truncate(false)
+                         .open(lock_path)
+                         .map_err(|_| Fault::Storage)?;
+-                    lock.try_lock().map_err(|_| Fault::Storage)?;
++                    crate::own_files::try_lock(&lock).map_err(|_| Fault::Storage)?;
+                     let mut publish = |stage, parts, total, bytes, status, card| {
+                         let mut v = progress.lock().unwrap_or_else(|e| e.into_inner());
+                         v.stage = stage;
+@@ -444,7 +444,7 @@ pub(crate) fn direct(path: &Path) -> Result<()> {
+     if !path.is_absolute() {
+         return Err(Fault::Storage);
+     }
+-    for part in path.ancestors() {
++    for part in crate::own_files::parents(path) {
+         match fs::symlink_metadata(part) {
+             Ok(info) => {
+                 let mut redirected = info.file_type().is_symlink();
+@@ -535,7 +535,7 @@ fn publish(path: &Path, bytes: &[u8]) -> Result<()> {
+         .and_then(|_| file.sync_all())
+         .map_err(|_| Fault::Storage)?;
+     drop(file);
+-    fs::hard_link(&pending, path).map_err(|_| Fault::Storage)?;
++    crate::own_files::hard_link(&pending, path).map_err(|_| Fault::Storage)?;
+     fs::remove_file(&pending).map_err(|_| Fault::Storage)?;
+     Ok(())
+ }
+diff --git a/crates/relay-client/src/helper_liveness.rs b/crates/relay-client/src/helper_liveness.rs
+index 7fa16c43198851ce3f2cf4694a65291d1a5efbb8..725b083fda20ea7c01954baf07478be99a803283 100644
+--- a/crates/relay-client/src/helper_liveness.rs
++++ b/crates/relay-client/src/helper_liveness.rs
+@@ -9,12 +9,12 @@ struct Process {
+     #[cfg(windows)]
+     handle: std::os::windows::io::OwnedHandle,
+     /// Developer runs and tests: the start time keeps a reused id apart.
+-    #[cfg(target_os = "linux")]
++    #[cfg(any(target_os = "linux", target_os = "android"))]
+     started: (u32, String),
+ }
+ 
+ /// The start time of a process that has not ended, from `/proc/<id>/stat`.
+-#[cfg(target_os = "linux")]
++#[cfg(any(target_os = "linux", target_os = "android"))]
+ fn started(id: u32) -> Option<String> {
+     let stat = std::fs::read_to_string(format!("/proc/{id}/stat")).ok()?;
+     // The name in parentheses may itself hold spaces; the state follows it.
+@@ -34,13 +34,13 @@ impl Process {
+                     .map_err(|_| "Cannot observe the private connection process.")?,
+             })
+         }
+-        #[cfg(target_os = "linux")]
++        #[cfg(any(target_os = "linux", target_os = "android"))]
+         {
+             let id = child.id();
+             let time = started(id).ok_or("Cannot observe the private connection process.")?;
+             Ok(Self { started: (id, time) })
+         }
+-        #[cfg(not(any(windows, target_os = "linux")))]
++        #[cfg(not(any(windows, target_os = "linux", target_os = "android")))]
+         {
+             let _ = child;
+             Err("Private helper process observation requires Windows.".into())
+@@ -56,11 +56,11 @@ impl Process {
+             };
+             unsafe { WaitForSingleObject(HANDLE(self.handle.as_raw_handle()), 0) == WAIT_TIMEOUT }
+         }
+-        #[cfg(target_os = "linux")]
++        #[cfg(any(target_os = "linux", target_os = "android"))]
+         {
+             started(self.started.0).as_ref() == Some(&self.started.1)
+         }
+-        #[cfg(not(any(windows, target_os = "linux")))]
++        #[cfg(not(any(windows, target_os = "linux", target_os = "android")))]
+         {
+             false
+         }
+diff --git a/crates/relay-client/src/host_locator_outbox.rs b/crates/relay-client/src/host_locator_outbox.rs
+index 87f336807c01cf6b6699bd8643458d39c002787a..182626e61252be0c03865dad2ab14f01df3060bf 100644
+--- a/crates/relay-client/src/host_locator_outbox.rs
++++ b/crates/relay-client/src/host_locator_outbox.rs
+@@ -149,7 +149,7 @@ fn direct(path: &Path) -> Result<(), String> {
+     if !path.is_absolute() {
+         return Err(UNSAVED.into());
+     }
+-    for part in path.ancestors() {
++    for part in crate::own_files::parents(path) {
+         match fs::symlink_metadata(part) {
+             Ok(info) => {
+                 let mut redirected = info.file_type().is_symlink();
+@@ -412,7 +412,7 @@ impl Outbox {
+             .truncate(false)
+             .open(&lock)
+             .map_err(|_| UNSAVED)?;
+-        lease.try_lock().map_err(|_| BUSY)?;
++        crate::own_files::try_lock(&lease).map_err(|_| BUSY)?;
+         let mut items = match read(&self.dir.join(FILE))? {
+             Some(bytes) => parse(&bytes)?,
+             None => vec![],
+diff --git a/crates/relay-client/src/host_locator_renewal.rs b/crates/relay-client/src/host_locator_renewal.rs
+index 10e217a2042cafb23dc81583fee9c7a17fddcddb..cce393fc5ad1f898a7bf551f8e632c887f325ff8 100644
+--- a/crates/relay-client/src/host_locator_renewal.rs
++++ b/crates/relay-client/src/host_locator_renewal.rs
+@@ -129,7 +129,7 @@ fn direct(path: &Path) -> Result<(), String> {
+     if !path.is_absolute() {
+         return Err(STORAGE.into());
+     }
+-    for part in path.ancestors() {
++    for part in crate::own_files::parents(path) {
+         match fs::symlink_metadata(part) {
+             Ok(info) => {
+                 let mut redirected = info.file_type().is_symlink();
+diff --git a/crates/relay-client/src/host_route_cache.rs b/crates/relay-client/src/host_route_cache.rs
+index cf6357e352d80c5e561c930482e5b905989c090d..3cb737b65c0d5609533567162c1827aea22ccc36 100644
+--- a/crates/relay-client/src/host_route_cache.rs
++++ b/crates/relay-client/src/host_route_cache.rs
+@@ -19,7 +19,7 @@ fn direct(path: &Path) -> Result<(), String> {
+     if !path.is_absolute() {
+         return Err(STORAGE.into());
+     }
+-    for part in path.ancestors() {
++    for part in crate::own_files::parents(path) {
+         match fs::symlink_metadata(part) {
+             Ok(info) => {
+                 let mut redirected = info.file_type().is_symlink();
+@@ -127,7 +127,7 @@ impl Delegations for Cache {
+             .truncate(false)
+             .open(lock_path)
+             .map_err(|_| STORAGE)?;
+-        lease.try_lock().map_err(|_| STORAGE)?;
++        crate::own_files::try_lock(&lease).map_err(|_| STORAGE)?;
+         if let Some(old) = self.load(source, pin)? {
+             return if old == *value {
+                 Ok(())
+@@ -181,7 +181,7 @@ impl Delegations for Cache {
+             .and_then(|_| file.sync_all())
+             .map_err(|_| STORAGE)?;
+         drop(file);
+-        fs::hard_link(&pending, &path).map_err(|_| STORAGE)?;
++        crate::own_files::hard_link(&pending, &path).map_err(|_| STORAGE)?;
+         fs::remove_file(&pending).map_err(|_| STORAGE)?;
+         #[cfg(unix)]
+         fs::File::open(&self.root)
+diff --git a/crates/relay-client/src/iroh_route.rs b/crates/relay-client/src/iroh_route.rs
+index 6be6856403cb660c06b389e732a4875b70755459..25de6fc5e066f681e8c72bb80472f769b9a21d6d 100644
+--- a/crates/relay-client/src/iroh_route.rs
++++ b/crates/relay-client/src/iroh_route.rs
+@@ -153,20 +153,23 @@ pub fn is_iroh(address: &str) -> bool {
+ 
+ /// The browser-served developer build on Linux (never in a release) runs the
+ /// helper named by `RELAY_IROH_HELPER` on loopback only, like the tests do.
+-const DEVELOPER: bool = cfg!(all(not(windows), feature = "web-ui-loopback"));
++const DEVELOPER: bool = cfg!(all(not(any(windows, target_os = "android")), feature = "web-ui-loopback"));
+ 
+ fn helper_path() -> Option<PathBuf> {
+     #[cfg(any(test, all(not(windows), feature = "web-ui-loopback")))]
+     if let Some(path) = std::env::var_os("RELAY_IROH_HELPER") {
+         return Some(PathBuf::from(path));
+     }
+-    let exe = std::env::current_exe().ok()?;
+-    Some(exe.parent()?.join("relay-iroh.exe"))
++    // Android runs a program only from the folder with the app's libraries.
++    #[cfg(target_os = "android")]
++    return Some(PathBuf::from(std::env::var_os("RELAY_ANDROID_LIBRARIES")?).join("librelay_iroh.so"));
++    #[cfg(not(target_os = "android"))]
++    Some(std::env::current_exe().ok()?.parent()?.join("relay-iroh.exe"))
+ }
+ 
+ /// This installation includes the helper, so the route can be used.
+ pub fn available() -> bool {
+-    cfg!(windows) && helper_path().is_some_and(|path| path.is_file())
++    cfg!(any(windows, target_os = "android")) && helper_path().is_some_and(|path| path.is_file())
+         || (cfg!(test) || DEVELOPER) && helper_path().is_some_and(|path| path.is_file())
+ }
+ 
+@@ -434,6 +437,14 @@ fn with_helper<T>(
+     action(guard.open(create, launch, "The account-free connection is not running.")?)
+ }
+ 
++/// The phone is on another network. Android tells only the app, not the helper.
++#[cfg(target_os = "android")]
++pub(crate) fn network_changed() {
++    let _ = with_helper(false, |helper| {
++        api::<serde_json::Value>(helper, "/network", Some(serde_json::json!({})), Duration::from_secs(5))
++    });
++}
++
+ #[derive(Deserialize)]
+ struct RouteReply {
+     http_url: String,
+diff --git a/crates/relay-client/src/local_host.rs b/crates/relay-client/src/local_host.rs
+index 7cba23d55c3f00145876cf832a151b845ec1d3e8..f1e7b66a87b470edd08aece6cf8a72b95d8d1d3c 100644
+--- a/crates/relay-client/src/local_host.rs
++++ b/crates/relay-client/src/local_host.rs
+@@ -441,7 +441,7 @@ fn choice(root: &Path) -> Result<ServerChoice, String> {
+     Ok(value)
+ }
+ fn safe_folder(path: &Path) -> Result<(), String> {
+-    for parent in path.ancestors() {
++    for parent in crate::own_files::parents(path) {
+         if let Ok(info) = std::fs::symlink_metadata(parent) {
+             #[cfg(windows)]
+             {
+diff --git a/crates/relay-client/src/main.rs b/crates/relay-client/src/main.rs
+index aa1bfefc436a3cad7bd54ed221df9d487c3dae5b..04ac56dbebaf9aaa4c960e2fe3b201418f9ee958 100644
+--- a/crates/relay-client/src/main.rs
++++ b/crates/relay-client/src/main.rs
+@@ -86,7 +86,13 @@ mod connection_path;
+ mod connection_setup;
+ mod conversation_state;
+ mod direct_targets;
+-#[cfg(all(not(windows), feature = "web-ui-loopback"))]
++#[cfg(target_os = "android")]
++mod android;
++mod own_files;
++#[cfg(target_os = "android")]
++#[path = "android/vault.rs"]
++mod dev_vault;
++#[cfg(all(not(any(windows, target_os = "android")), feature = "web-ui-loopback"))]
+ mod dev_vault;
+ mod credential_vault;
+ mod direct_voice;
+@@ -194,6 +200,8 @@ mod voice_recovery;
+ mod voice_tunnel;
+ mod voice_ui_state;
+ 
++// The app calls `android::start` instead.
++#[cfg_attr(target_os = "android", allow(dead_code))]
+ fn main() -> eframe::Result<()> {
+     // The audio bench is this binary's module tree with its own entry point.
+     #[cfg(feature = "audio-bench")]
+diff --git a/crates/relay-client/src/media.rs b/crates/relay-client/src/media.rs
+index 0411b7a954e1009da9df085be42bd01966935bed..863b54efa6af9cedf5987e93792c6ec233568164 100644
+--- a/crates/relay-client/src/media.rs
++++ b/crates/relay-client/src/media.rs
+@@ -499,6 +499,12 @@ fn pinned_endpoint_survives_rename_and_never_uses_an_identical_headset() {
+ }
+ 
+ /// Device discovery never opens a capture or playback stream.
++#[cfg(target_os = "android")]
++pub fn enumerate_audio_devices() -> Result<AudioDevices, String> {
++    Ok(crate::android::call::devices())
++}
++/// Device discovery never opens a capture or playback stream.
++#[cfg(not(target_os = "android"))]
+ pub fn enumerate_audio_devices() -> Result<AudioDevices, String> {
+     let host = cpal::default_host();
+     let mut labels = std::collections::BTreeMap::new();
+@@ -543,6 +549,15 @@ pub(crate) fn audio_device(
+     selected: &Option<String>,
+     input: bool,
+ ) -> Result<cpal::Device, String> {
++    // Android leads the sound of a call itself (`Sound.kt`).
++    #[cfg(target_os = "android")]
++    let selected = {
++        let _ = selected;
++        if input {
++            crate::android::call::microphone()?;
++        }
++        &None::<String>
++    };
+     if let Some(name) = selected {
+         let devices = if input { host.input_devices() } else { host.output_devices() }
+             .map_err(|e| format!("List audio devices: {e}"))?;
+@@ -2327,7 +2342,11 @@ impl NativeAudio {
+             if missing && !self.controls.device_unavailable.swap(true, Ordering::AcqRel) {
+                 let reason = [input.as_ref().err(), output.as_ref().err()]
+                     .into_iter().flatten().cloned().collect::<Vec<_>>().join(" ");
+-                record_error(&self.errors, format!("{reason} Relay will retry your selected devices."));
++                #[cfg(target_os = "android")]
++                let asking = reason == crate::android::call::ASKING;
++                #[cfg(not(target_os = "android"))]
++                let asking = false;
++                if !asking { record_error(&self.errors, format!("{reason} Relay will retry your selected devices.")); }
+             }
+             if !missing {
+                 self.controls.device_unavailable.store(false, Ordering::Release);
+@@ -2822,6 +2841,12 @@ impl AudioBackend for NativeAudio {
+         }
+     }
+     fn watch_devices(&mut self) {
++        #[cfg(target_os = "android")]
++        match crate::android::call::take_microphone_answer() {
++            Some(Ok(())) => self.device_retry = Some(Instant::now()),
++            Some(Err(reason)) => record_error(&self.errors, reason),
++            None => {}
++        }
+         self.retry_missing_device(Instant::now());
+     }
+     fn has_devices(&self) -> bool {
+diff --git a/crates/relay-client/src/network.rs b/crates/relay-client/src/network.rs
+index fe83d69dca89b6d898f36e7e4c31e25b3aa8403f..95fcf6d96ed9b3c105855d3efda6ea3dbef7089a 100644
+--- a/crates/relay-client/src/network.rs
++++ b/crates/relay-client/src/network.rs
+@@ -2935,7 +2935,10 @@ impl Worker {
+             camera: false,
+             server_id: bootstrap.server_id.clone(),
+             name: bootstrap.server_name.clone(),
++            #[cfg(not(target_os = "android"))]
+             change_cursor: bootstrap.latest_change_sequence,
++            #[cfg(target_os = "android")]
++            change_cursor: crate::fluxer_bridge::alerts::start_from(&url, bootstrap.latest_change_sequence),
+             protocol_version: bootstrap.protocol_version,
+             remembered: remember,
+             chat: extended::ChatSession::new(&bootstrap),
+@@ -5686,6 +5689,8 @@ fn spawn_events_with_alerts(
+         ));
+         use tungstenite::client::IntoClientRequest;
+         let mut failures = 0u32;
++        #[cfg(target_os = "android")]
++        let mut way = crate::android::way::Way::new();
+         while !stop.load(Ordering::Relaxed) {
+             // Each retry checks the original private route's live helper and
+             // generation instead of reusing a potentially reassigned local port.
+@@ -5728,6 +5733,13 @@ fn spawn_events_with_alerts(
+                     // A Wi-Fi handoff can leave TCP open without any packets.
+                     // Probe idle connections and let the existing reconnect loop
+                     // resolve the current endpoint again on a missed reply.
++                    #[cfg(target_os = "android")]
++                    let action = match way.news() {
++                        crate::android::way::News::Changed => Heartbeat::Reconnect,
++                        news if crate::android::way::leave_alone(news, &mut last_reply, &mut ping_sent) => Heartbeat::Wait,
++                        _ => heartbeat(last_reply.elapsed(), ping_sent),
++                    };
++                    #[cfg(not(target_os = "android"))]
+                     let action = heartbeat(last_reply.elapsed(), ping_sent);
+                     if action == Heartbeat::Reconnect {
+                         break;
+@@ -5749,6 +5761,10 @@ fn spawn_events_with_alerts(
+                                 break;
+                             }
+                             if let Ok(event) = serde_json::from_str::<Event>(&text) {
++                                #[cfg(target_os = "android")]
++                                if event.kind != "typing" {
++                                    crate::android::way::stay_awake();
++                                }
+                                 if matches!(event.kind.as_str(), "members" | "presence" | "messages") {
+                                     if let Some(alerts) = &mut alerts {
+                                         alerts.tick(true);
+@@ -5790,6 +5806,11 @@ fn spawn_events_with_alerts(
+                 if stop.load(Ordering::Relaxed) {
+                     return;
+                 }
++                #[cfg(target_os = "android")]
++                if way.news() != crate::android::way::News::Nothing {
++                    failures = 0;
++                    break;
++                }
+                 if let Some(alerts) = &mut alerts {
+                     alerts.tick(false);
+                 }
+diff --git a/crates/relay-client/src/network_host_resume.rs b/crates/relay-client/src/network_host_resume.rs
+index 2f434675539c0d45f45579a53a8e803ecd952139..86a857ecadf47284c344381715fea7f0170e74e8 100644
+--- a/crates/relay-client/src/network_host_resume.rs
++++ b/crates/relay-client/src/network_host_resume.rs
+@@ -136,9 +136,12 @@ impl Worker {
+             .map(|saved| &saved.connection)
+             .or(self.connection.as_ref().filter(|c| c.url == url))
+             .filter(|c| c.server_id == bootstrap.server_id && c.session.user.id == session.user.id)
+-            .map_or(bootstrap.latest_change_sequence, |c| {
+-                c.change_cursor.min(bootstrap.latest_change_sequence)
+-            });
++            .map(|c| c.change_cursor.min(bootstrap.latest_change_sequence));
++        #[cfg(target_os = "android")]
++        let seen = seen.or_else(|| {
++            Some(crate::fluxer_bridge::alerts::start_from(&url, bootstrap.latest_change_sequence))
++        });
++        let seen = seen.unwrap_or(bootstrap.latest_change_sequence);
+         self.park_connection(&url);
+         self.chat_media_epoch.fetch_add(1, Ordering::SeqCst);
+         self.chat_media_workers = None;
+diff --git a/crates/relay-client/src/network_idle.rs b/crates/relay-client/src/network_idle.rs
+index 213ba34a9d1e5d034bfe5c47c326441bd8de1691..73ca729ab610a776dc37cc78a8f13c10caf1a15f 100644
+--- a/crates/relay-client/src/network_idle.rs
++++ b/crates/relay-client/src/network_idle.rs
+@@ -60,6 +60,14 @@ impl<T> Sender<T> {
+     }
+ }
+ 
++/// Nobody looks at Relay on this phone.
++fn resting() -> bool {
++    #[cfg(target_os = "android")]
++    return crate::android::way::resting();
++    #[cfg(not(target_os = "android"))]
++    false
++}
++
+ impl super::Worker {
+     pub(super) fn refresh_interval(&self) -> Duration {
+         // The call has one short admission window. Keep normal idle polling
+@@ -71,6 +79,9 @@ impl super::Worker {
+             .is_some_and(|c| c.voice_recovery.is_some() || c.crypto_pending_join.is_some())
+         {
+             Duration::from_secs(1)
++        } else if resting() {
++            // The event connection says what is new.
++            Duration::from_secs(60)
+         } else {
+             Duration::from_secs(5)
+         }
+diff --git a/crates/relay-client/src/network_reopen.rs b/crates/relay-client/src/network_reopen.rs
+index 1a9df19fb86d39c527871a458f67b419cadeae07..a49789a573134223342454321fa1b9cf6bcb59b0 100644
+--- a/crates/relay-client/src/network_reopen.rs
++++ b/crates/relay-client/src/network_reopen.rs
+@@ -157,8 +157,15 @@ impl Worker {
+             host_key,
+             host_resume::aliases(&remembered),
+         );
++        #[cfg(target_os = "android")]
++        let connection = Connection {
++            change_cursor: crate::fluxer_bridge::alerts::start_from(&url, bootstrap.latest_change_sequence),
++            ..connection
++        };
+         let stop = Arc::new(AtomicBool::new(false));
+-        let dirty = Arc::new(AtomicBool::new(false));
++        let dirty = Arc::new(AtomicBool::new(
++            connection.change_cursor < bootstrap.latest_change_sequence,
++        ));
+         spawn_events_with_alerts(
+             url.clone(),
+             session.token.clone(),
+diff --git a/crates/relay-client/src/notifications.rs b/crates/relay-client/src/notifications.rs
+index b1bc9a3a94c076c76114adbcc18fa7560486dd7e..f381bfcaab6c2f51e2f8868bb9a5f9ea95e4a903 100644
+--- a/crates/relay-client/src/notifications.rs
++++ b/crates/relay-client/src/notifications.rs
+@@ -266,7 +266,7 @@ impl Notifications {
+         }
+         #[cfg(not(windows))]
+         {
+-            self.ctx.input(|input| input.focused)
++            crate::web_shell::window::focused()
+         }
+     }
+     pub fn clicked(&self) -> Vec<NotificationClick> {
+diff --git a/crates/relay-client/src/sound_customization.rs b/crates/relay-client/src/sound_customization.rs
+index fcf2c63afa19d0c8b9f0e91381bac11d37f511a4..3f48f0c1d123615be0c791fd66a715b2b2057819 100644
+--- a/crates/relay-client/src/sound_customization.rs
++++ b/crates/relay-client/src/sound_customization.rs
+@@ -160,7 +160,7 @@ fn local_unredirected(path: &Path) -> Result<(), String> {
+     }
+     // Inspect ancestors from the root before touching a descendant, so a
+     // junction cannot redirect an apparently local library/file elsewhere.
+-    let ancestors: Vec<_> = path.ancestors().collect();
++    let ancestors: Vec<_> = crate::own_files::parents(path).collect();
+     for ancestor in ancestors.into_iter().rev() {
+         let metadata = match std::fs::symlink_metadata(ancestor) {
+             Ok(metadata) => metadata,
+diff --git a/crates/relay-client/src/web_shell.rs b/crates/relay-client/src/web_shell.rs
+index 83c22f75ca804cf8707469b0848082ed53133aa6..364493f00ca3a81ca7344cfcb43b62f320cc201b 100644
+--- a/crates/relay-client/src/web_shell.rs
++++ b/crates/relay-client/src/web_shell.rs
+@@ -29,6 +29,8 @@ enum ClientFiles {
+ /// every click wait.
+ struct Archive {
+     path: PathBuf,
++    /// Where the interface lies in the archive: Android's is the app itself.
++    folder: &'static str,
+     idle: std::sync::Mutex<Vec<zip::ZipArchive<std::fs::File>>>,
+     kept: std::sync::Mutex<Kept>,
+ }
+@@ -42,7 +44,7 @@ struct Kept {
+ impl Kept {
+     /// Memory for unpacked files. The interface's ordinary files are a few
+     /// tens of MB.
+-    const BUDGET: usize = 160 * 1024 * 1024;
++    const BUDGET: usize = if cfg!(target_os = "android") { 32 } else { 160 } * 1024 * 1024;
+     const LARGEST: usize = 8 * 1024 * 1024;
+ }
+ 
+@@ -53,6 +55,7 @@ impl Archive {
+         let first = zip::ZipArchive::new(std::fs::File::open(path).ok()?).ok()?;
+         Some(Self {
+             path: path.to_owned(),
++            folder: if cfg!(target_os = "android") { "assets/web/" } else { "" },
+             idle: std::sync::Mutex::new(vec![first]),
+             kept: std::sync::Mutex::new(Kept::default()),
+         })
+@@ -72,7 +75,7 @@ impl Archive {
+             Some(reader) => reader,
+             None => zip::ZipArchive::new(std::fs::File::open(&self.path).ok()?).ok()?,
+         };
+-        let unpacked = Self::unpack(&mut reader, name);
++        let unpacked = Self::unpack(&mut reader, &format!("{}{name}", self.folder));
+         if let Ok(mut idle) = self.idle.lock() {
+             if idle.len() < Self::IDLE_READERS {
+                 idle.push(reader);
+@@ -496,7 +499,7 @@ fn first_start_link(
+ // Default to visible for loopback runs without a native window.
+ static VIDEO_VISIBLE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+ 
+-#[cfg(all(windows, feature = "native-rtc"))]
++#[cfg(all(any(windows, target_os = "android"), feature = "native-rtc"))]
+ pub(crate) fn video_visible() -> bool {
+     VIDEO_VISIBLE.load(std::sync::atomic::Ordering::Relaxed)
+ }
+@@ -516,7 +519,7 @@ pub(crate) fn set_close_to_tray(enabled: bool) {
+ pub(crate) fn set_unread(count: u64) {
+     let prev = UNREAD_COUNT.swap(count, std::sync::atomic::Ordering::Relaxed);
+     if prev != count {
+-        #[cfg(windows)]
++        #[cfg(any(windows, target_os = "android"))]
+         window::request_repaint();
+     }
+ }
+@@ -706,7 +709,12 @@ pub(crate) fn run(launch: crate::invitation_launch::Launch, previous: crate::cli
+             launch.inbox,
+             previous,
+         ),
+-        #[cfg(not(windows))]
++        #[cfg(target_os = "android")]
++        None => {
++            let _ = previous;
++            window::run(options.client, config, events, inbox, wake, start)
++        }
++        #[cfg(not(any(windows, target_os = "android")))]
+         None => {
+             let _ = (inbox, wake, start, config, events, previous);
+             eprintln!("The Relay window needs Windows. Use --loopback in a developer build.");
+@@ -735,10 +743,14 @@ fn saved_page_token(config: &std::path::Path) -> String {
+ }
+ 
+ // For the areas (voice hands video frames to the WebView); no caller yet.
+-#[cfg(windows)]
++#[cfg(any(windows, target_os = "android"))]
+ #[allow(unused_imports)]
+ pub(crate) use window::with_webview;
+ 
++#[cfg(target_os = "android")]
++#[path = "android/window.rs"]
++pub(crate) mod window;
++
+ #[cfg(windows)]
+ mod window {
+     //! The window: an eframe window whose whole client area is one WebView2

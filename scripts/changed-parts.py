@@ -95,6 +95,9 @@ PLACES: tuple[tuple[str, tuple[str, ...]], ...] = (
     # The Linux app has its own workflow.
     ('linux/', ()),
     ('.github/workflows/linux-app.yml', ()),
+    # The Android app has its own workflow.
+    ('android/', ()),
+    ('.github/workflows/android-app.yml', ()),
     ('.github/workflows/update-metadata-watch.yml', ()),
     ('THIRD_PARTY_NOTICES.txt', ('docker',)),
     ('LICENSE', ('docker',)),

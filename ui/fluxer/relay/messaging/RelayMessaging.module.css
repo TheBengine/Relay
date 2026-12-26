@@ -105,3 +105,26 @@
 	flex: 1;
 	min-width: 0;
 }
+
+/* On a phone the words get the whole width and the buttons a line of their own. */
+:global(html[data-relay-phone]) .notices {
+	margin: 0 0.75rem 0.5rem;
+}
+
+:global(html[data-relay-phone]) .bar {
+	flex-wrap: wrap;
+}
+
+:global(html[data-relay-phone]) .barActions {
+	flex: 1 0 100%;
+}
+
+/* The reminder stays one short line; Review says the rest. */
+:global(html[data-relay-phone]) .lineText {
+	display: none;
+}
+
+:global(html[data-relay-phone]) .lineTitle {
+	flex: 1;
+	min-width: 0;
+}

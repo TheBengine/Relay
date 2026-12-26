@@ -7,6 +7,7 @@
 // keeps no copy (state is cleared after each call). Rust opens the Windows
 // save/open dialog for the backup file.
 
+import {phoneWords} from '../../host/RelayPhoneWords';
 import {SettingsSection} from '@app/features/app/components/dialogs/shared/SettingsSection';
 import {Button} from '@app/features/ui/button/Button';
 import * as ModalCommands from '@app/features/ui/commands/ModalCommands';
@@ -77,8 +78,8 @@ const TransferPart = observer(() => {
 					</div>
 					<Input
 						type="password"
-						label="On the original PC: paste the code from your new PC"
-						placeholder="Transfer code from your new PC"
+						label={phoneWords('On the original PC: paste the code from your new PC')}
+						placeholder={phoneWords('Transfer code from your new PC')}
 						value={entered}
 						maxLength={128}
 						disabled={busy}

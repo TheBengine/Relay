@@ -16,6 +16,8 @@ import type React from 'react';
 import {useEffect, useState} from 'react';
 import {ChoiceRow, FieldError, formatNumber, LevelMeter, Note, SliderRow} from '../../components/RelayControls';
 import styles from '../../components/RelaySettings.module.css';
+import {onPhone} from '../../host/RelayPhone';
+import {phoneWords} from '../../host/RelayPhoneWords';
 import {RelayHost} from '../../host/RelayHost';
 import {savedDeviceId} from '../../voice/RelayDevices';
 import type {AudioCatalog, AudioPatch, AudioSettings, AudioSnapshot, VoiceChainSettings} from '../../state/AudioTypes';
@@ -107,7 +109,7 @@ export const InputOutputSection = observer(({snapshot, catalog}: SectionProps) =
 	const input = chosen(devices?.inputs, draft.input_device);
 	const output = chosen(devices?.outputs, draft.output_device);
 	const deviceOptions = (list: DeviceList['inputs'] | undefined, saved: string | null) => {
-		const options = [{value: '', label: 'Windows default'}];
+		const options = [{value: '', label: phoneWords('Windows default')}];
 		for (const device of list ?? []) options.push({value: device.name, label: device.label ?? device.name});
 		if (saved && !options.some((o) => o.value === saved)) {
 			const legacy = options.some((o) => o.label === saved);
@@ -232,7 +234,7 @@ export const InputModeSection = observer(({snapshot, catalog}: SectionProps) => 
 	return (
 		<SettingsSection id="relay-input-mode" title={<Trans>Input mode</Trans>} data-flx="relay.voice.input-mode">
 			<RadioGroup
-				options={catalog.transmission.map((o) => ({value: o.value, name: o.label, desc: o.description}))}
+				options={catalog.transmission.filter((o) => !onPhone || o.value !== 'push_to_talk').map((o) => ({value: o.value, name: o.label, desc: o.description}))}
 				value={draft.transmission}
 				onChange={(value) => set({transmission: value})}
 				data-flx="relay.voice.input-mode.radio"

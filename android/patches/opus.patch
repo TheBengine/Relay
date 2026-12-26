@@ -1,0 +1,18 @@
+diff --git a/vendor/audiopus_sys/build.rs b/vendor/audiopus_sys/build.rs
+index 3c2b5260b7a835889c5ec26280d660e3ebdee2d5..ea1a6f89963eb356d59dbbfcab2b7f641cc76263 100644
+--- a/vendor/audiopus_sys/build.rs
++++ b/vendor/audiopus_sys/build.rs
+@@ -128,10 +128,9 @@ fn main() {
+     // duplicate definitions in optimized builds. All other builds retain the
+     // upstream library discovery/CMake behavior below.
+     if cfg!(feature = "livekit-opus") {
+-        assert_eq!(
+-            env::var("CARGO_CFG_TARGET_OS").as_deref(),
+-            Ok("windows"),
+-            "livekit-opus is only supported by Relay's Windows native-rtc build"
++        assert!(
++            matches!(env::var("CARGO_CFG_TARGET_OS").as_deref(), Ok("windows" | "android")),
++            "livekit-opus is only supported by Relay's Windows and Android native-rtc builds"
+         );
+         println!("cargo:info=Using the single Opus implementation in LiveKit webrtc.lib");
+         return;

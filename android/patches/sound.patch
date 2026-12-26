@@ -1,0 +1,105 @@
+diff --git a/vendor/cpal-0.15.3/src/host/oboe/mod.rs b/vendor/cpal-0.15.3/src/host/oboe/mod.rs
+index e2acb520813c659c22c7eb6e3bf7aaacd4225f77..3fbc5a9f628b331a6dde611a59b48a9e54d27676 100644
+--- a/vendor/cpal-0.15.3/src/host/oboe/mod.rs
++++ b/vendor/cpal-0.15.3/src/host/oboe/mod.rs
+@@ -22,7 +22,7 @@ mod output_callback;
+ 
+ use self::android_media::{get_audio_record_min_buffer_size, get_audio_track_min_buffer_size};
+ use self::input_callback::CpalInputCallback;
+-use self::oboe::{AudioInputStream, AudioOutputStream};
++use self::oboe::{AudioInputStream, AudioOutputStream, AudioStreamSafe};
+ use self::output_callback::CpalOutputCallback;
+ 
+ // Android Java API supports up to 8 channels, but oboe API
+@@ -104,6 +104,17 @@ fn buffer_size_range_for_params(
+     }
+ }
+ 
++/// Relay: what is asked of the phone's own choice of device. Android converts
++/// where the device differs, and 48 kHz spares Relay a conversion of its own.
++fn phone_config(channels: u16) -> SupportedStreamConfig {
++    SupportedStreamConfig {
++        channels,
++        sample_rate: SampleRate(48_000),
++        buffer_size: SupportedBufferSize::Unknown,
++        sample_format: SampleFormat::F32,
++    }
++}
++
+ fn default_supported_configs(is_output: bool) -> VecIntoIter<SupportedStreamConfigRange> {
+     // Have to "brute force" the parameter combinations with getMinBufferSize
+     const FORMATS: [SampleFormat; 2] = [SampleFormat::I16, SampleFormat::F32];
+@@ -212,6 +223,20 @@ fn configure_for_device<D, C, I>(
+     } else {
+         builder
+     };
++    // Relay: the phone's own echo and noise removal listens to the microphone of
++    // a call, and Android plays the sound of a call where the person holds it.
++    // Outside a call Relay's sounds are ordinary ones, or they would come out of
++    // the earpiece.
++    let (usage, content) = if crate::IN_CALL.load(std::sync::atomic::Ordering::Acquire) {
++        (oboe::Usage::VoiceCommunication, oboe::ContentType::Speech)
++    } else {
++        (oboe::Usage::AssistanceSonification, oboe::ContentType::Sonification)
++    };
++    builder = builder
++        .set_performance_mode(oboe::PerformanceMode::LowLatency)
++        .set_usage(usage)
++        .set_content_type(content)
++        .set_input_preset(oboe::InputPreset::VoiceCommunication);
+     builder = builder.set_sample_rate(config.sample_rate.0.try_into().unwrap());
+     match &config.buffer_size {
+         BufferSize::Default => builder,
+@@ -258,12 +283,16 @@ where
+     E: FnMut(StreamError) + Send + 'static,
+ {
+     let builder = configure_for_device(builder, device, config);
+-    let stream = builder
++    let mut stream = builder
+         .set_callback(CpalOutputCallback::<T, C>::new(
+             data_callback,
+             error_callback,
+         ))
+         .open_stream()?;
++    // Relay: two turns of the device wait at a time, at least 10 ms; Android's
++    // own choice may be many times that.
++    let turn = stream.get_frames_per_burst();
++    let _ = stream.set_buffer_size_in_frames((turn * 2).max(480));
+     Ok(Stream::Output(Box::new(RefCell::new(stream))))
+ }
+ 
+@@ -300,6 +329,9 @@ impl DeviceTrait for Device {
+     }
+ 
+     fn default_input_config(&self) -> Result<SupportedStreamConfig, DefaultStreamConfigError> {
++        if self.0.is_none() {
++            return Ok(phone_config(1));
++        }
+         let mut configs: Vec<_> = self.supported_input_configs().unwrap().collect();
+         configs.sort_by(|a, b| b.cmp_default_heuristics(a));
+         let config = configs
+@@ -311,6 +343,9 @@ impl DeviceTrait for Device {
+     }
+ 
+     fn default_output_config(&self) -> Result<SupportedStreamConfig, DefaultStreamConfigError> {
++        if self.0.is_none() {
++            return Ok(phone_config(2));
++        }
+         let mut configs: Vec<_> = self.supported_output_configs().unwrap().collect();
+         configs.sort_by(|a, b| b.cmp_default_heuristics(a));
+         let config = configs
+diff --git a/vendor/cpal-0.15.3/src/lib.rs b/vendor/cpal-0.15.3/src/lib.rs
+index 74405a4a2972c02ec36ad70206ab194f7c915469..6fe6452bcd5699042c12592f68160bd8cdb89e48 100644
+--- a/vendor/cpal-0.15.3/src/lib.rs
++++ b/vendor/cpal-0.15.3/src/lib.rs
+@@ -164,6 +164,10 @@ extern crate js_sys;
+ #[cfg(target_os = "emscripten")]
+ extern crate web_sys;
+ 
++/// Relay on Android: a call is on, so new streams are streams of a call.
++#[cfg(target_os = "android")]
++pub static IN_CALL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
++
+ pub use error::*;
+ pub use platform::{
+     available_hosts, default_host, host_from_id, Device, Devices, Host, HostId, Stream,

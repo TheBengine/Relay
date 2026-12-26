@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# The linker for Relay's core. Java finds WebRTC's own functions by name, but
+# rustc hides everything that is not Rust, so their names are kept here.
+#
+# NDK_CLANG names the NDK's compiler for the phone.
+set -euo pipefail
+extra=()
+for argument in "$@"; do
+    case $argument in
+        -Wl,--version-script=*)
+            script=${argument#-Wl,--version-script=}
+            grep -q Java_livekit_ "$script" || sed -i '0,/global:/s//global:\n    Java_livekit_org_webrtc_*;/' "$script"
+            extra=(-Wl,--undefined-glob=Java_livekit_org_webrtc_\*)
+            ;;
+    esac
+done
+# Phones with pages of 16 KB refuse libraries laid out for 4 KB.
+exec "$NDK_CLANG" "$@" "${extra[@]}" -Wl,-z,max-page-size=16384
