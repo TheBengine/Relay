@@ -165,7 +165,9 @@ Move the backup away from that PC, and its code to another place than the backup
          --package SIGNED/package.json --installer SIGNED/Relay-Android.apk \
          --notes update-notes.txt --output STAGED
 
-3. Put `SIGNED/Relay-Android.apk` on the GitHub release under that name.
+3. Make a GitHub release of its own, `android-vX.Y.Z-experimental.N`, marked as a
+   prerelease so that the links for Windows stay, and put `SIGNED/Relay-Android.apk`
+   on it under that name.
 4. On `gh-pages`: the files of `STAGED/repository` without the package under
    `updates/android/`, and a line for the package in `.github/large-targets.json`.
    `materialize-targets.py` there must know the feed for phones first; the change is
