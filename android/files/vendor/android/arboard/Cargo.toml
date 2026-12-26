@@ -1,0 +1,10 @@
+[package]
+name = "arboard"
+version = "3.6.1"
+edition = "2021"
+license = "AGPL-3.0-or-later"
+publish = false
+description = "Stands in for arboard: the phone's clipboard"
+
+[dependencies]
+phone = { path = "../phone" }

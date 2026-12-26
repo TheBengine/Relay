@@ -1,0 +1,11 @@
+[package]
+name = "rfd"
+version = "0.14.1"
+edition = "2021"
+license = "AGPL-3.0-or-later"
+publish = false
+description = "Stands in for rfd: the phone's file picker"
+
+[dependencies]
+phone = { path = "../phone" }
+serde_json = "1"

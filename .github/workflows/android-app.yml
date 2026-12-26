@@ -1,0 +1,183 @@
+name: Relay for Android
+
+# Builds the Android app (android/) and starts it on an emulator with a server of
+# its own. The package for a phone is kept with the run for a week; nothing is
+# published.
+on:
+  pull_request:
+    paths: ['android/**', '.github/workflows/android-app.yml']
+  workflow_dispatch:
+
+concurrency:
+  group: android-app-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  web:
+    name: Build the interface
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      # The interface changes seldom; its result is kept.
+      - id: ready
+        uses: actions/cache@v4
+        with:
+          path: web.zip
+          key: android-web-zip-${{ hashFiles('ui/fluxer*/**', 'scripts/build-web-ui.sh') }}
+      - if: steps.ready.outputs.cache-hit != 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - if: steps.ready.outputs.cache-hit != 'true'
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.100.1"
+          targets: wasm32-unknown-unknown
+      - if: steps.ready.outputs.cache-hit != 'true'
+        run: |
+          corepack enable pnpm
+          scripts/build-web-ui.sh --previous-only --out "$RUNNER_TEMP/web" --archive "$PWD/web.zip" --work "$RUNNER_TEMP/relay-web-ui"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web
+          path: web.zip
+          compression-level: 0
+          retention-days: 1
+
+  phone:
+    name: Build for phones
+    needs: web
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps: &build
+      - uses: actions/checkout@v4
+      # A change of the test alone uses the package made before.
+      - id: ready
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/build/packages
+          key: android-${{ github.job }}-${{ hashFiles('android/app/**', 'android/files/**', 'android/patches/**', 'android/scripts/*.py', 'android/scripts/build.sh', 'android/scripts/assemble.sh', 'android/scripts/patch-webrtc.sh', 'android/scripts/relay-clang', 'Cargo.toml', 'Cargo.lock', 'crates/**', 'vendor/**', 'iroh-helper/**', 'ui/fluxer*/**', 'scripts/build-web-ui.sh') }}
+      - if: steps.ready.outputs.cache-hit != 'true'
+        uses: actions/download-artifact@v4
+        with:
+          name: web
+          path: ${{ runner.temp }}/web
+      - if: steps.ready.outputs.cache-hit != 'true'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - if: steps.ready.outputs.cache-hit != 'true'
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.14.3"
+      - if: steps.ready.outputs.cache-hit != 'true'
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.97.0"
+          targets: aarch64-linux-android,x86_64-linux-android
+      - if: steps.ready.outputs.cache-hit != 'true'
+        name: Android's tools
+        run: |
+          # Google's server now and then breaks off the large one.
+          for _ in 1 2 3; do
+            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358" > /dev/null || true
+            [ -e "$ANDROID_HOME/ndk/28.2.13676358/source.properties" ] && exit 0
+          done
+          exit 1
+      - if: steps.ready.outputs.cache-hit != 'true'
+        name: Build
+        env:
+          ANDROID_NDK_HOME: ""
+          RELAY_KIND: ${{ github.job == 'phone' && 'tryout' || 'debug' }}
+          RELAY_PROFILE: ${{ github.job == 'phone' && 'release' || 'dev' }}
+          RELAY_VERSION_CODE: ${{ github.run_number }}
+        run: android/scripts/build.sh "$RUNNER_TEMP/build" "$RUNNER_TEMP/web/web.zip" ${{ github.job == 'phone' && 'arm64' || 'x64' }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: relay-android-${{ github.job }}
+          path: ${{ runner.temp }}/build/packages/*.apk
+          compression-level: 0
+          retention-days: 7
+
+  emulator:
+    name: Build for the emulator
+    needs: web
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps: *build
+
+  server:
+    name: Build the server for the test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - id: ready
+        uses: actions/cache@v4
+        with:
+          path: relay-server
+          key: android-test-server-${{ hashFiles('crates/relay-server/**', 'crates/relay-protocol/**', 'Cargo.lock') }}
+      - if: steps.ready.outputs.cache-hit != 'true'
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.97.0"
+      - if: steps.ready.outputs.cache-hit != 'true'
+        run: |
+          cargo build --locked -p relay-server --features relay-server/qa-loopback-identity
+          strip -o relay-server target/debug/relay-server
+      - uses: actions/upload-artifact@v4
+        with:
+          name: server
+          path: relay-server
+          retention-days: 1
+
+  try:
+    name: Start the app on Android ${{ matrix.android }}
+    needs: [emulator, server]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { android: 15, api: 35 }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: ${{ runner.temp }}/made
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Let the emulator use the machine's own processor
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - run: |
+          sudo apt-get install -y -qq imagemagick > /dev/null
+          npm install --prefix android/scripts --no-save --no-package-lock playwright@1.66.1
+          chmod +x "$RUNNER_TEMP/made/server/relay-server"
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_7
+          ram-size: 4096M
+          disk-size: 6G
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: android/scripts/try.sh "$RUNNER_TEMP/made/relay-android-emulator/relay-android-debug.apk" "$RUNNER_TEMP/made/server/relay-server" "$RUNNER_TEMP/shots"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pictures-android-${{ matrix.android }}
+          path: ${{ runner.temp }}/shots
+          if-no-files-found: ignore
+          retention-days: 7

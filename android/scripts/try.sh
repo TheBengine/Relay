@@ -1,0 +1,77 @@
+#!/usr/bin/env bash
+# Start Relay on a running emulator (or a phone allowed for testing), sign in to a
+# server on this PC, read and write a message, and take pictures of each step.
+#
+#   android/scripts/try.sh APK SERVER OUT
+#
+# APK is a debug build, SERVER is relay-server from this repository, OUT gets the
+# pictures and the logs. Needs adb, Node and Playwright.
+set -euo pipefail
+apk=$(realpath "$1") server=$(realpath "$2")
+mkdir -p "$3"
+out=$(cd "$3" && pwd)
+here=$(cd "$(dirname "$0")" && pwd)
+app=io.github.thebengine.relay.debug
+
+data=$(mktemp -d)
+"$server" --bind 127.0.0.1 --port 4700 --udp-port 0 --data "$data" --name "The Commons" > "$out/server.log" 2>&1 &
+running=$!
+finish() {
+    kill $running 2>/dev/null || true
+    adb exec-out screencap -p > "$out/last.png" || true
+    adb logcat -d > "$out/phone.log" || true
+    adb exec-out run-as $app sh -c 'cat files/data/*/logs/*' > "$out/relay.log" 2>/dev/null || true
+    rm -rf "$data"
+    if [ "${GITHUB_ACTIONS:-}" ]; then
+        echo "::group::What Relay and Android wrote"
+        tail -60 "$out/relay.log" || true
+        grep -E ' [EF] |relay' "$out/phone.log" | grep -v -E 'gfxstream|EGL|OpenGL|AppsFilter|NetworkFactory' | tail -80 | cut -c1-300 || true
+        echo "::endgroup::"
+        # Small copies in the log, for whoever cannot fetch the run's files.
+        echo "::group::Pictures"
+        for one in "$out"/*.png; do
+            convert "$one" -resize 420x -quality 60 "$data.jpg" 2>/dev/null || continue
+            echo "picture-start $(basename "$one" .png)"; base64 -w 4000 "$data.jpg"; echo picture-end
+        done
+        rm -f "$data.jpg"
+        echo "::endgroup::"
+    fi
+}
+trap finish EXIT
+for _ in $(seq 50); do curl -fs http://127.0.0.1:4700/api/health > /dev/null && break; sleep 0.2; done
+python3 - "$here/../../scripts/test-web-ui.py" <<'END'
+import importlib.util, sys
+place, sys.argv = sys.argv[1], ["test-web-ui.py"]
+spec = importlib.util.spec_from_file_location("web_ui", place)
+web_ui = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(web_ui)
+server = web_ui.Server(4700)
+server.seed()
+server.say("Hello from the server side.")
+END
+
+adb logcat -c || true
+adb install -r -g "$apk"
+adb reverse tcp:4700 tcp:4700
+adb shell am start -W -n "$app/io.github.thebengine.relay.MainActivity"
+node "$here/try.mjs" "$app" http://127.0.0.1:4700 "$out"
+
+# The connection between homes, run by the app's own user: it must reach a relay on
+# the internet, or nobody could join a friend's server at home.
+libraries=$(adb shell dumpsys package $app | tr -d '\r' | sed -n 's/^ *legacyNativeLibraryDir=//p' | head -1)
+libraries=$libraries/$(adb shell getprop ro.product.cpu.abi | tr -d '\r' | sed 's/arm64-v8a/arm64/')
+token=$(head -c 24 /dev/urandom | base64 | tr -d '/+=')only-for-this-test
+adb shell "run-as $app sh -c 'RELAY_IROH_CONTROL_TOKEN=$token exec $libraries/librelay_iroh.so --state-dir /data/data/$app/files/try-iroh'" \
+    > "$out/iroh.log" 2>&1 &
+for _ in $(seq 50); do grep -q control_url "$out/iroh.log" && break; sleep 0.2; done
+cat "$out/iroh.log"
+port=$(sed -n 's/.*127.0.0.1:\([0-9]*\).*/\1/p' "$out/iroh.log" | head -1)
+adb forward tcp:4711 "tcp:$port"
+curl -sS --max-time 60 -H "Authorization: Bearer $token" -H 'Content-Type: application/json' \
+    -d '{"peer_port":4700,"udp_port":4701,"ingress_token":"'"$token"'"}' http://127.0.0.1:4711/host > "$out/iroh.json"
+python3 - "$out/iroh.json" <<'END'
+import json, sys
+answer = json.load(open(sys.argv[1]))
+print("the phone's way in:", answer.get("relay_url"), "and", len(answer.get("direct", [])), "direct addresses", answer.get("error", ""))
+sys.exit(not answer.get("relay_url"))
+END
