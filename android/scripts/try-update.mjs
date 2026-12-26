@@ -1,10 +1,10 @@
 // Somebody signs in with a Relay account through the phone's browser, and Relay
-// updates itself (see try.sh): try-update.mjs APP OUT CONTROL_PORT
+// updates itself (see try.sh): try-update.mjs APP OUT
 import { execFileSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { _android as android } from 'playwright';
 
-const [app, out, control] = process.argv.slice(2);
+const [app, out] = process.argv.slice(2);
 const adb = (...words) => execFileSync('adb', words, { maxBuffer: 1 << 26 });
 const shell = (words) => adb('shell', words).toString().replaceAll('\r', '');
 let count = 60;
@@ -40,8 +40,9 @@ const open = async () => {
 const press = (...words) => {
   shell('uiautomator dump /sdcard/screen.xml');
   const screen = shell('cat /sdcard/screen.xml');
-  for (const [, text, x1, y1, x2, y2] of screen.matchAll(/ text="([^"]*)"[^>]*? bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/g)) {
-    if (!words.includes(text)) continue;
+  for (const [, said, also, x1, y1, x2, y2] of screen.matchAll(/ text="([^"]*)"[^>]*? content-desc="([^"]*)"[^>]*? bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/g)) {
+    const text = [said, also].find((one) => words.includes(one));
+    if (!text) continue;
     shell(`input tap ${(+x1 + +x2) >> 1} ${(+y1 + +y2) >> 1}`);
     return text;
   }
@@ -49,23 +50,19 @@ const press = (...words) => {
 
 let [device, page] = await open();
 await page.getByText('Sign in to Relay', { exact: true }).last().click();
-let read = 0;
-const opened = async () => {
-  const pages = shell(`run-as ${app} sh -c 'cat files/opened 2>/dev/null; true'`).split('\n').filter(Boolean);
-  return pages.length > read && pages[read++];
-};
-// Relay's own sign-in, then the Friends service's.
-for (const which of ['the sign-in page', "the Friends service's page"]) {
-  const address = await until(which, opened);
-  await until('the browser over Relay', () => inFront() !== app, 20);
-  picture('browser');
-  // As long as a password takes to type: Relay must still be there to answer.
-  await pause(read === 1 ? 75_000 : 2000);
-  const answer = await fetch(`http://127.0.0.1:${control}/visit?${new URLSearchParams({ name: 'noor', page: address })}`);
-  if (!answer.ok) throw new Error('Relay did not take the answer of the browser');
-}
-await until('Relay in front again', () => inFront() === app, 20);
-await until('Relay open and signed in', () => new URL(page.url()).pathname.startsWith('/channels'), 60);
+await until('the browser over Relay', () => inFront() !== app, 30);
+// As long as a password takes to type: Relay must still be there to answer.
+await pause(75_000);
+picture('browser');
+await until('the sign-in on the page', () => press('Sign in as noor'), 30);
+// Relay asks a second time for the Friends service, which the browser answers itself.
+const inside = () => inFront() === app && new URL(page.url()).pathname.startsWith('/channels');
+await until('Relay in front and signed in', async () => {
+  if (inside()) return true;
+  await pause(3000);
+  if (!inside() && inFront() !== app && press('Return to Relay')) console.log('pressed Return to Relay');
+  return inside();
+}, 90);
 await pause(2000);
 picture('signed-in');
 

@@ -115,7 +115,7 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         web?.onResume()
         Core.happened("focus", true)
-        ConnectionService.backFromBrowser(this)
+        Phone.back(this)
         askToStay()
         // A call that rings is shown by the page from here on.
         root.post(Ringing::look)

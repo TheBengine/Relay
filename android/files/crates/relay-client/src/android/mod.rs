@@ -95,6 +95,12 @@ pub(crate) fn open(address: &str) -> Result<(), String> {
     tell("open", address.into()).then_some(()).ok_or_else(|| "The phone could not open this address.".into())
 }
 
+/// The name of this app; its folder is called so.
+pub(crate) fn package() -> String {
+    let own = std::env::var_os("HOME").map(std::path::PathBuf::from).unwrap_or_default();
+    own.parent().and_then(|own| own.file_name()).unwrap_or_default().to_string_lossy().into_owned()
+}
+
 /// The key everything secret is locked with. The app takes it out of the
 /// phone's key store at each start.
 pub(crate) static MASTER_KEY: OnceLock<Zeroizing<[u8; 32]>> = OnceLock::new();

@@ -101,7 +101,7 @@ node "$here/try-call.mjs" "$app" http://127.0.0.1:4700 "$out" "$data/people.json
 # Signing in with a Relay account, and an update, on a Relay that starts afresh.
 adb shell pm uninstall "${app%.debug}.friend" > /dev/null
 version=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' "$here/../../Cargo.toml")
-python3 "$here/update-services.py" "$data/update" "$(dirname "$apk")/relay-android-newer.apk" "$version" 4720 4721 \
+python3 "$here/update-services.py" "$data/update" "$(dirname "$apk")/relay-android-newer.apk" "$version" 4720 \
     > "$out/services.log" 2>&1 &
 services=$!
 for _ in $(seq 100); do [ -s "$data/update/issuer" ] && break; sleep 0.2; done
@@ -113,7 +113,10 @@ friends=$!
 adb shell pm clear $app
 adb shell pm grant $app android.permission.POST_NOTIFICATIONS
 for port in 4710 4720 "$(sed 's/.*:\([0-9]*\).*/\1/' <<< "$issuer")"; do adb reverse "tcp:$port" "tcp:$port"; done
-adb forward tcp:4583 tcp:4583
+# The browser as somebody has it who used it before.
+adb shell "echo '_ --disable-fre --no-first-run --no-default-browser-check' > /data/local/tmp/chrome-command-line"
+adb shell am set-debug-app --persistent com.android.chrome
+adb shell am force-stop com.android.chrome
 own=/data/data/$app/files
 adb shell "run-as $app mkdir -p $own/test-feed"
 put() { adb shell "run-as $app sh -c 'cat > $own/$1'" < "$2"; }
@@ -127,7 +130,7 @@ RELAY_TEST_FEED=$own/test-feed
 END
 put test-env "$data/test-env"
 adb shell am start -W -n "$app/io.github.thebengine.relay.MainActivity"
-node "$here/try-update.mjs" "$app" "$out" 4721 || { cat "$out/services.log"; exit 1; }
+node "$here/try-update.mjs" "$app" "$out" || { cat "$out/services.log"; exit 1; }
 
 # The connection between homes, run by the app's own user: it must reach a relay on
 # the internet, or nobody could join a friend's server at home.

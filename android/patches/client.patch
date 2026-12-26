@@ -2620,19 +2620,23 @@ index 576a587a30b97b66d11b85129e52349341c7918f..bb1152afa847028a65e517e6077ca464
              let _ = (tx, generation, source, options);
              Err("Camera capture requires this app's Windows build".into())
 diff --git a/crates/relay-client/src/central_account.rs b/crates/relay-client/src/central_account.rs
-index b81d1bbdb6e36c785809d2fbf56f5643d0c277c2..f974986aedfd807d3eb28699b17fe574f0962655 100644
+index b81d1bbdb6e36c785809d2fbf56f5643d0c277c2..72c63d1179cf1dbf6e43c33e82f6d97abc32138d 100644
 --- a/crates/relay-client/src/central_account.rs
 +++ b/crates/relay-client/src/central_account.rs
-@@ -372,7 +372,7 @@ fn parse_callback(
+@@ -371,8 +371,11 @@ fn parse_callback(
+ }
  
  fn reply(stream: &mut TcpStream, accepted: bool) {
++    // Relay comes back by itself where Android and the browser allow it.
++    let back = format!("intent://back#Intent;scheme=relay;package={};end", crate::android::package());
++    let accepted_page = format!("<!doctype html><title>Relay account</title><meta name=viewport content='width=device-width'><meta http-equiv=refresh content='0;url={back}'><h1><a href='{back}'>Return to Relay</a></h1><p>Relay will check the sign-in result.</p>");
      let body = if accepted {
 -        "<!doctype html><title>Relay account</title><h1>Return to Relay</h1><p>You can close this tab. Relay will check the sign-in result.</p>"
-+        "<!doctype html><title>Relay account</title><meta name=viewport content='width=device-width'><h1><a href='relay://back'>Return to Relay</a></h1><p>Relay will check the sign-in result.</p>"
++        accepted_page.as_str()
      } else {
          "<!doctype html><title>Relay account</title><h1>Sign-in request not accepted</h1><p>Return to Relay and continue the sign-in you started there.</p>"
      };
-@@ -382,6 +382,11 @@ fn reply(stream: &mut TcpStream, accepted: bool) {
+@@ -382,6 +385,11 @@ fn reply(stream: &mut TcpStream, accepted: bool) {
          "400 Bad Request"
      };
      let _ = write!(stream, "HTTP/1.1 {status}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nCache-Control: no-store\r\nContent-Security-Policy: default-src 'none'; frame-ancestors 'none'\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\nConnection: close\r\n\r\n{body}", body.len());

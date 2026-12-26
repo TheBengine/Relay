@@ -1,27 +1,28 @@
 #!/usr/bin/env python3
 """What the update test (try-update.mjs) needs on this machine:
 
-  update-services.py OUT NEWER_APK VERSION FEED_PORT CONTROL_PORT
+  update-services.py OUT NEWER_APK VERSION FEED_PORT
 
-An account service of its own, a signed feed that offers NEWER_APK, and
-/visit?name=…&page=… for "NAME signs in on that page in the browser". The
-account service's address and the feed's public files end up in OUT.
+A signed feed that offers NEWER_APK, and an account service of its own
+where noor signs in with one press, and is known the second time as in a real
+browser. The service's address and the feed's public files end up in OUT.
 """
 import datetime as dt
 import functools
+import html
 import http.server
 import importlib.util
 import json
 import pathlib
+import secrets
 import shutil
 import sys
-import threading
 import urllib.parse
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 out, newer, version = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2]), sys.argv[3]
-feed_port, control_port = map(int, sys.argv[4:6])
+feed_port = int(sys.argv[4])
 scripts = pathlib.Path(__file__).resolve().parents[2] / "scripts"
 sys.path.insert(0, str(scripts))
 
@@ -68,23 +69,29 @@ here = f"http://127.0.0.1:{feed_port}"
 service = accounts.AccountService(str(out))
 
 
-class Control(http.server.BaseHTTPRequestHandler):
+class Pages(service.http.RequestHandlerClass):
     def do_GET(self):
-        asked = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(self.path).query))
-        try:
-            service.visit(asked["page"], asked["name"])
-            status = 200
-        except Exception as error:
-            print("the visit failed:", error, flush=True)
-            status = 500
-        self.send_response(status)
-        self.send_header("Content-Length", "0")
+        place = urllib.parse.urlsplit(self.path)
+        if not place.path.endswith("/auth"):
+            return super().do_GET()
+        asked = dict(urllib.parse.parse_qsl(place.query))
+        code = secrets.token_urlsafe(16)
+        service.waiting[code] = (asked, "noor")
+        back = asked["redirect_uri"] + "?" + urllib.parse.urlencode({"state": asked["state"], "code": code})
+        known = "noor" in self.headers.get("Cookie", "")
+        page = f"<!doctype html><meta name=viewport content='width=device-width'><h1><a href='{html.escape(back)}'>Sign in as noor</a></h1>"
+        self.send_response(302 if known else 200)
+        if known:
+            self.send_header("Location", back)
+        self.send_header("Set-Cookie", "who=noor; Path=/")
+        self.send_header("Content-Type", "text/html")
+        self.send_header("Content-Length", str(len(page)))
         self.end_headers()
+        self.wfile.write(page.encode())
 
 
+service.http.RequestHandlerClass = Pages
 files = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(site))
 feed = http.server.ThreadingHTTPServer(("127.0.0.1", feed_port), files)
-threading.Thread(target=feed.serve_forever, daemon=True).start()
-control = http.server.ThreadingHTTPServer(("127.0.0.1", control_port), Control)
 (out / "issuer").write_text(service.issuer)
-control.serve_forever()
+feed.serve_forever()
