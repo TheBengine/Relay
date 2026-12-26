@@ -55,6 +55,8 @@ adb install -r -g "$apk"
 adb reverse tcp:4700 tcp:4700
 adb shell am start -W -n "$app/io.github.thebengine.relay.MainActivity"
 node "$here/try.mjs" "$app" http://127.0.0.1:4700 "$out"
+python3 "$here/away.py" "$app" "$out"
+adb shell am start -W -n "$app/io.github.thebengine.relay.MainActivity"
 
 # The connection between homes, run by the app's own user: it must reach a relay on
 # the internet, or nobody could join a friend's server at home.

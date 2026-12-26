@@ -10,6 +10,18 @@
   };
   Object.defineProperty(window, 'ipc', { value: Object.freeze({ postMessage: (text) => host.postMessage(text) }) });
 
+  // While Relay is away the core decides what to tell. The person's switch for
+  // notifications is the page's; the core hears of it when the page goes away.
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) return;
+    for (const name of Object.keys(localStorage).filter((name) => name.endsWith('Notification'))) {
+      try {
+        const on = JSON.parse(localStorage.getItem(name)).relayNotificationsEnabled;
+        if (typeof on === 'boolean') host.postMessage(`notifications ${on ? 'on' : 'off'}`);
+      } catch { /* not the switch */ }
+    }
+  });
+
   // Android shows the app a request without its body. The body goes ahead over
   // the message channel, and the request names it.
   const NAME = 'X-Relay-Body';

@@ -5,7 +5,7 @@
 //! The app calls the functions at the end, the core asks the app through
 //! `phone::ask`. Nothing here listens on a port.
 
-pub(crate) mod notify;
+pub(crate) mod way;
 
 use jni::objects::{GlobalRef, JByteArray, JClass, JObject, JString, JValue};
 use jni::sys::{jboolean, jbyteArray};
@@ -205,13 +205,6 @@ extern "system" fn Java_io_github_thebengine_relay_Core_happened<'a>(
     let (what, with) = (text(&mut env, &what), text(&mut env, &with));
     guarded((), || {
         let with: Value = serde_json::from_str(&with).unwrap_or_default();
-        match what.as_str() {
-            "notification" => {
-                if let Some(id) = with.as_u64() {
-                    notify::clicked(id);
-                }
-            }
-            _ => crate::web_shell::window::happened(&what, &with),
-        }
+        crate::web_shell::window::happened(&what, &with);
     });
 }
