@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Relay
+Comment=Talk, call and share your screen with friends
+Exec=/opt/relay/relay
+TryExec=/opt/relay/relay
+Icon=relay
+Categories=Network;InstantMessaging;AudioVideo;
+StartupWMClass=relay
+StartupNotify=true

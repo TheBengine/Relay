@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Relay
+Comment=Open an invitation to Relay
+Exec=/opt/relay/relay --open-invitation %u
+TryExec=/opt/relay/relay
+Icon=relay
+MimeType=x-scheme-handler/relay;
+NoDisplay=true
