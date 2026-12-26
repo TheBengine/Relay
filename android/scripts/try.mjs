@@ -12,7 +12,7 @@ const picture = (name) => {
 };
 const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 
-const [device] = await android.devices();
+let [device] = await android.devices();
 const page = await (await device.webView({ pkg: app }, { timeout: 90_000 })).page();
 page.setDefaultTimeout(45_000);
 const faults = [];
@@ -52,8 +52,12 @@ try {
   picture('sent');
 
   // The same after Android ended the app: still signed in.
+  // A new connection, or Playwright hands out the page of the ended app.
+  await device.close();
   adb('shell', 'am', 'force-stop', app);
   adb('shell', 'am', 'start', '-W', '-n', `${app}/io.github.thebengine.relay.MainActivity`);
+  await pause(3000);
+  [device] = await android.devices();
   const again = await (await device.webView({ pkg: app }, { timeout: 90_000 })).page();
   // Relay opens where the person was: in the channel, or at the list of communities.
   const inside = again.getByText('Hello from a phone').or(again.locator('[aria-label*="The Commons"]'));

@@ -25,7 +25,7 @@ finish() {
     if [ "${GITHUB_ACTIONS:-}" ]; then
         echo "::group::What Relay and Android wrote"
         tail -60 "$out/relay.log" || true
-        grep -E ' [EF] |relay' "$out/phone.log" | grep -v -E 'gfxstream|EGL|OpenGL' | tail -80 | cut -c1-300 || true
+        grep -E ' [EF] |relay' "$out/phone.log" | grep -v -E 'gfxstream|EGL|OpenGL|AppsFilter|NetworkFactory' | tail -80 | cut -c1-300 || true
         echo "::endgroup::"
         # Small copies in the log, for whoever cannot fetch the run's files.
         echo "::group::Pictures"
