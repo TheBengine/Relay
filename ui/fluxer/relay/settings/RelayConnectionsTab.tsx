@@ -20,6 +20,8 @@ import {createElement, useCallback, useEffect, useState} from 'react';
 import {FieldError, Note} from '../components/RelayControls';
 import styles from '../components/RelaySettings.module.css';
 import {RelayError, RelayHost} from '../host/RelayHost';
+import {onPhone} from '../host/RelayPhone';
+import {phoneWords} from '../host/RelayPhoneWords';
 import type {RelayMethod} from '../host/methods';
 import {TypedConfirmModal} from '../modals/TypedConfirmModal';
 import {RelayScreens} from '../screens';
@@ -83,19 +85,19 @@ const RelayConnectionsTab: React.FC = observer(() => {
 		ModalCommands.push(
 			modal(() =>
 				createElement(TypedConfirmModal, {
-					title: remove ? `Remove ${name} from this PC?` : `Sign out of ${name}?`,
-					body: community.guest
+					title: remove ? phoneWords(`Remove ${name} from this PC?`) : `Sign out of ${name}?`,
+					body: phoneWords(community.guest
 						? guestBody
 						: remove
 						? 'This signs you out here and removes the saved connection. Your server, account, messages and encryption keys are kept. You can add the community again later with an invitation.'
-						: 'Relay forgets the saved sign-in for this community on this PC. The community stays in your list, and you can sign in again with your password.',
+						: 'Relay forgets the saved sign-in for this community on this PC. The community stays in your list, and you can sign in again with your password.'),
 					expected: null,
 					confirmLabel: community.guest
 						? remove
 							? 'Remove anyway'
 							: 'Sign out anyway'
 						: remove
-						? 'Remove from this PC'
+						? phoneWords('Remove from this PC')
 						: 'Sign out',
 					run: () =>
 						RelayHost.call(remove ? 'communities.remove' : 'communities.sign_out', {url: community.url}).then(reload),
@@ -186,9 +188,11 @@ const RelayConnectionsTab: React.FC = observer(() => {
 							<Button small onClick={() => void RelayScreens.openFlow('join')} data-flx="relay.connections.add">
 								<Trans>Add a community</Trans>
 							</Button>
-							<Button small variant="secondary" onClick={() => void RelayScreens.openFlow('host_setup')} data-flx="relay.connections.host">
-								<Trans>Host a server on this PC</Trans>
-							</Button>
+							{!onPhone && (
+								<Button small variant="secondary" onClick={() => void RelayScreens.openFlow('host_setup')} data-flx="relay.connections.host">
+									<Trans>Host a server on this PC</Trans>
+								</Button>
+							)}
 						</div>
 					</div>
 				</SettingsSection>

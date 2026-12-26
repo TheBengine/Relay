@@ -10,6 +10,8 @@ import {http} from '@app/features/platform/transport/RestTransport';
 import * as ToastCommands from '@app/features/ui/commands/ToastCommands';
 import {Permissions} from '@fluxer/constants/src/ChannelConstants';
 import {ThreadPermissionFlags} from '@fluxer/constants/src/ThreadPermissionUtils';
+import {phoneHidesTab} from '../host/RelayPhone';
+import {phoneWords} from '../host/RelayPhoneWords';
 
 /** Guild features the bridge sets (`guild_admin::caps`). */
 export const RELAY_FEATURE_ENCRYPTED = 'RELAY_ENCRYPTED';
@@ -139,7 +141,7 @@ const RELAY_HIDDEN_GUILD_TABS = new Set<string>([
 ]);
 
 export function relayHidesGuildTab(tabType: string): boolean {
-	return RELAY_HIDDEN_GUILD_TABS.has(tabType);
+	return RELAY_HIDDEN_GUILD_TABS.has(tabType) || phoneHidesTab(tabType);
 }
 
 /**
@@ -260,11 +262,11 @@ function relayDuration(seconds: number): string {
  * the Network tab's "Remove from this PC".
  */
 export const RELAY_LEAVE = {
-	menu: 'Remove from this PC',
-	title: (name: string) => (name ? `Remove ${name} from this PC?` : 'Remove this community from this PC?'),
+	menu: phoneWords('Remove from this PC'),
+	title: (name: string) => phoneWords(name ? `Remove ${name} from this PC?` : 'Remove this community from this PC?'),
 	body:
 		'This signs you out here and removes the saved connection. You stay a member: the people who run the community still see you in its member list. Your account, messages and encryption keys are kept, and you can add the community again later with an invitation.',
-	toast: 'Removed from this PC',
+	toast: phoneWords('Removed from this PC'),
 	failedTitle: 'Could not remove the community',
 	failedBody:
 		'If this is the only community you are signed in to here, use Log out in your account menu instead. Otherwise try again in a moment.',
@@ -278,8 +280,9 @@ export const RELAY_LEAVE = {
  */
 export const RELAY_WEBHOOK = {
 	addressLabel: 'Webhook address',
-	addressNote:
+	addressNote: phoneWords(
 		'The address contains a secret, so Relay only keeps it on this PC until you close Relay. Copy it into the service that should post here. If it is lost, make a new secret: you get a new address and the old one stops working.',
+	),
 	copy: 'Copy address',
 	renew: 'New secret',
 	renewConfirm: 'Make new secret',

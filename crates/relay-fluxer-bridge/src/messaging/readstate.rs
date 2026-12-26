@@ -7,15 +7,24 @@ use relay_protocol::{Message, ReadState};
 use serde_json::{json, Value};
 
 /// The last message read, among the messages the bridge holds for that
-/// conversation: the one with the highest sequence at or below Relay's mark.
+/// conversation: the one with the highest sequence at or below Relay's mark,
+/// or the person's own messages right after it. Relay's mark stays where it was
+/// when somebody writes, and nobody's own message is new to them.
 pub fn last_read<'a>(
     state: &ReadState,
+    own_user_id: &str,
     known: impl IntoIterator<Item = &'a Message>,
 ) -> Option<&'a Message> {
-    known
-        .into_iter()
-        .filter(|m| m.sequence > 0 && m.sequence <= state.last_read_sequence)
-        .max_by_key(|m| m.sequence)
+    let mut known: Vec<_> = known.into_iter().filter(|m| m.sequence > 0).collect();
+    known.sort_by_key(|m| m.sequence);
+    let after = known.partition_point(|m| m.sequence <= state.last_read_sequence);
+    let read = known[..after].last().copied();
+    // Somebody else's unread message can be missing here, before the first known one.
+    if read.is_none() && state.unread_count > 0 {
+        return None;
+    }
+    let own = known[after..].iter().take_while(|m| m.author.id == own_user_id);
+    own.last().copied().or(read)
 }
 
 /// Older than every message. It stands for a conversation with unread messages
@@ -143,14 +152,29 @@ mod tests {
     fn last_read_is_the_highest_sequence_at_the_mark() {
         let known = [msg("a", 1), msg("b", 3), msg("c", 5), msg("x", 0)];
         assert_eq!(
-            last_read(&state(Some("c"), None, 4, 1), &known).unwrap().id,
+            last_read(&state(Some("c"), None, 4, 1), "u-me", &known).unwrap().id,
             "b"
         );
         assert_eq!(
-            last_read(&state(Some("c"), None, 5, 0), &known).unwrap().id,
+            last_read(&state(Some("c"), None, 5, 0), "u-me", &known).unwrap().id,
             "c"
         );
-        assert!(last_read(&state(Some("c"), None, 0, 3), &known).is_none());
+        assert!(last_read(&state(Some("c"), None, 0, 3), "u-me", &known).is_none());
+    }
+
+    #[test]
+    fn own_messages_after_the_mark_are_read() {
+        let mine = |id: &str, sequence| Message { author: person("u-me", "me"), ..msg(id, sequence) };
+        let last = |read, unread, known: &[Message]| {
+            last_read(&state(Some("c"), None, read, unread), "u-me", known).map(|m| m.id.clone())
+        };
+        assert_eq!(last(1, 0, &[msg("a", 1), mine("b", 2), mine("c", 3)]).as_deref(), Some("c"));
+        // Only up to somebody else's unread message.
+        assert_eq!(last(1, 1, &[msg("a", 1), mine("b", 2), msg("c", 3), mine("d", 4)]).as_deref(), Some("b"));
+        assert_eq!(last(1, 1, &[msg("a", 1), msg("b", 2), mine("c", 3)]).as_deref(), Some("a"));
+        // The first message of a channel, and one after messages not known here.
+        assert_eq!(last(0, 0, &[mine("a", 1)]).as_deref(), Some("a"));
+        assert_eq!(last(1, 2, &[mine("d", 4)]), None);
     }
 
     #[test]
