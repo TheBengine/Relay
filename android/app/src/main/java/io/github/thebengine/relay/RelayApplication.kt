@@ -17,7 +17,11 @@ class RelayApplication : Application() {
                     enableVibration(false)
                     lockscreenVisibility = Notification.VISIBILITY_PUBLIC
                 },
-                NotificationChannel(CALL, "Ongoing call", NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) },
+                // Not lower, or Android folds the button that hangs up away.
+                NotificationChannel(CALL, "Ongoing call", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                    setSound(null, null)
+                    setShowBadge(false)
+                },
                 NotificationChannel(CONNECTION, "Connection", NotificationManager.IMPORTANCE_MIN).apply {
                     description = "Keeps Relay connected so that messages and calls reach this phone."
                     setShowBadge(false)

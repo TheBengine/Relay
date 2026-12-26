@@ -83,10 +83,7 @@ await part('into a room', async () => {
   // Relay opens in the channel it was left in, which lies over the list.
   if (await room.evaluate((one) => Boolean(one.closest('[inert]')))) shell('input', 'keyevent', 'BACK');
   await room.click();
-  await pause(1500);
-  picture('room');
-  await flx('voice.voice-lobby-bottom-sheet.full-width.connect').click();
-  await pause(2500);
+  await pause(4000);
   picture('microphone-question');
   await pressOnPhone(/while using the app/i);
   await until('Alex in the room', seat);
@@ -98,10 +95,6 @@ await part('into a room', async () => {
 
 await part('camera', async () => {
   // The camera, shown to the person as the others get it.
-  const enter = flx('voice.voice-lobby-bottom-sheet.full-width.enter-call');
-  if (await enter.isVisible()) await enter.click();
-  await pause(1500);
-  picture('call-view');
   await page.locator('button[aria-label*="camera" i]').locator('visible=true').first().click();
   await pause(1000);
   picture('camera-choice');
@@ -112,6 +105,12 @@ await part('camera', async () => {
   console.log('own camera:', await until('a picture of the camera', moving, 40));
   await pause(2000);
   picture('camera');
+});
+
+await part('sharing the screen', async () => {
+  await page.locator('button[aria-label*="share" i]').locator('visible=true').first().click();
+  await pause(1500);
+  picture('share');
 });
 
 await part('in the background', async () => {

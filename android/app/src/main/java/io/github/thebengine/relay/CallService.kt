@@ -54,6 +54,8 @@ class CallService : Service() {
             .setWhen(call?.since ?: System.currentTimeMillis())
             .setUsesChronometer(true)
             .setOngoing(true)
+            // Else Android puts it together with "Relay is connected".
+            .setGroup("call")
             .build()
         val listen = if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK else 0
         var all = listen
