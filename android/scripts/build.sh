@@ -66,6 +66,10 @@ for phone in "$@"; do
     mkdir "$made/lib/$abi"
     "$tools/llvm-strip" -o "$made/lib/$abi/librelay_android.so" \
         "$build/target/$target/${profile/#dev/debug}/librelay_android.so"
+    echo "== the connection between homes ($phone)"
+    cargo build --release --locked --manifest-path "$work/iroh-helper/Cargo.toml" --target "$target" --target-dir "$build/target-iroh"
+    # A program, but Android unpacks and runs only what is named like a library.
+    cp "$build/target-iroh/$target/release/relay-iroh" "$made/lib/$abi/librelay_iroh.so"
     cp "$build/rtc-$phone/libwebrtc.jar" "$made/webrtc.jar"
 done
 

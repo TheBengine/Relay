@@ -41,3 +41,23 @@ adb install -r -g "$apk"
 adb reverse tcp:4700 tcp:4700
 adb shell am start -W -n "$app/io.github.thebengine.relay.MainActivity"
 node "$here/try.mjs" "$app" http://127.0.0.1:4700 "$out"
+
+# The connection between homes, run by the app's own user: it must reach a relay on
+# the internet, or nobody could join a friend's server at home.
+libraries=$(adb shell dumpsys package $app | tr -d '\r' | sed -n 's/^ *legacyNativeLibraryDir=//p' | head -1)
+libraries=$libraries/$(adb shell getprop ro.product.cpu.abi | tr -d '\r' | sed 's/arm64-v8a/arm64/')
+token=$(head -c 24 /dev/urandom | base64 | tr -d '/+=')only-for-this-test
+adb shell "run-as $app sh -c 'RELAY_IROH_CONTROL_TOKEN=$token exec $libraries/librelay_iroh.so --state-dir files/try-iroh'" \
+    > "$out/iroh.log" 2>&1 &
+for _ in $(seq 50); do grep -q control_url "$out/iroh.log" && break; sleep 0.2; done
+cat "$out/iroh.log"
+port=$(sed -n 's/.*127.0.0.1:\([0-9]*\).*/\1/p' "$out/iroh.log" | head -1)
+adb forward tcp:4711 "tcp:$port"
+curl -sS --max-time 60 -H "Authorization: Bearer $token" -H 'Content-Type: application/json' \
+    -d '{"peer_port":4700,"udp_port":4701,"ingress_token":"'"$token"'"}' http://127.0.0.1:4711/host > "$out/iroh.json"
+python3 - "$out/iroh.json" <<'END'
+import json, sys
+answer = json.load(open(sys.argv[1]))
+print("the phone's way in:", answer.get("relay_url"), "and", len(answer.get("direct", [])), "direct addresses", answer.get("error", ""))
+sys.exit(not answer.get("relay_url"))
+END

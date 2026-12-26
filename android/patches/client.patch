@@ -2625,6 +2625,55 @@ index 44e849b85eb2ec06a77a4fc037898ba2a7a0b54b..186a90cfb1a9c842d58161e53f352cba
          Ok(())
      }
  }
+diff --git a/crates/relay-client/src/helper_liveness.rs b/crates/relay-client/src/helper_liveness.rs
+index 7fa16c43198851ce3f2cf4694a65291d1a5efbb8..725b083fda20ea7c01954baf07478be99a803283 100644
+--- a/crates/relay-client/src/helper_liveness.rs
++++ b/crates/relay-client/src/helper_liveness.rs
+@@ -9,12 +9,12 @@ struct Process {
+     #[cfg(windows)]
+     handle: std::os::windows::io::OwnedHandle,
+     /// Developer runs and tests: the start time keeps a reused id apart.
+-    #[cfg(target_os = "linux")]
++    #[cfg(any(target_os = "linux", target_os = "android"))]
+     started: (u32, String),
+ }
+ 
+ /// The start time of a process that has not ended, from `/proc/<id>/stat`.
+-#[cfg(target_os = "linux")]
++#[cfg(any(target_os = "linux", target_os = "android"))]
+ fn started(id: u32) -> Option<String> {
+     let stat = std::fs::read_to_string(format!("/proc/{id}/stat")).ok()?;
+     // The name in parentheses may itself hold spaces; the state follows it.
+@@ -34,13 +34,13 @@ impl Process {
+                     .map_err(|_| "Cannot observe the private connection process.")?,
+             })
+         }
+-        #[cfg(target_os = "linux")]
++        #[cfg(any(target_os = "linux", target_os = "android"))]
+         {
+             let id = child.id();
+             let time = started(id).ok_or("Cannot observe the private connection process.")?;
+             Ok(Self { started: (id, time) })
+         }
+-        #[cfg(not(any(windows, target_os = "linux")))]
++        #[cfg(not(any(windows, target_os = "linux", target_os = "android")))]
+         {
+             let _ = child;
+             Err("Private helper process observation requires Windows.".into())
+@@ -56,11 +56,11 @@ impl Process {
+             };
+             unsafe { WaitForSingleObject(HANDLE(self.handle.as_raw_handle()), 0) == WAIT_TIMEOUT }
+         }
+-        #[cfg(target_os = "linux")]
++        #[cfg(any(target_os = "linux", target_os = "android"))]
+         {
+             started(self.started.0).as_ref() == Some(&self.started.1)
+         }
+-        #[cfg(not(any(windows, target_os = "linux")))]
++        #[cfg(not(any(windows, target_os = "linux", target_os = "android")))]
+         {
+             false
+         }
 diff --git a/crates/relay-client/src/iroh_route.rs b/crates/relay-client/src/iroh_route.rs
 index 6be6856403cb660c06b389e732a4875b70755459..6848cbe678dd632b5fd856373185fde23cbd2488 100644
 --- a/crates/relay-client/src/iroh_route.rs
