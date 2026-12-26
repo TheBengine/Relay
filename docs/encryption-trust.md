@@ -51,7 +51,7 @@ A listing without a KeyPackage (an existing member whose spare package was used)
 
 **Worker (`network_e2ee.rs`, `network_background_crypto.rs`).** The same trust pass also runs when a parked community catches up in the background. The key manager adds every trusted device automatically. Members no longer wait for the key manager to finish adding other people's new devices: such a device reads along from the epoch that adds it, as any later member does. Waits that remain:
 
-- `DeviceApproval`: this device is not in the group yet. The key manager adds it automatically while online.
+- `DeviceApproval`: this device is not in the group yet. The key manager adds it automatically while online. Its Relay looks for waiting devices in every text conversation it manages and in every open community, not only in the conversation on the screen (`network_admissions.rs`): about a second after somebody joins or gets access, and every ten minutes.
 - `PeerUnavailable`: the other person in a DM has no device ready yet (usually never opened Relay since).
 - `KeyChangeReview`: a verified person's new device or code holds this conversation.
 - `KeyRotation`, `KeyUpdates`: unchanged.

@@ -291,7 +291,7 @@ impl Worker {
         }
         Ok(())
     }
-    fn publish_crypto_pool(&mut self) -> Result<(), String> {
+    pub(super) fn publish_crypto_pool(&mut self) -> Result<(), String> {
         let device_id = self.crypto()?.device.identity().device_id.clone();
         let status: CryptoKeyPackageStatus = parse(
             self.request(reqwest::Method::GET, "/api/e2ee/key-packages")?
@@ -504,7 +504,7 @@ impl Worker {
             &format!("{name}'s security code changed. Accept the new code in Encryption settings to keep using this conversation."),
         )
     }
-    fn publish_crypto_status(&self) {
+    pub(super) fn publish_crypto_status(&self) {
         let status = self
             .connection
             .as_ref()
@@ -832,6 +832,11 @@ impl Worker {
                     "Device check updated. Conversation access is checked separately."
                 };
                 crypto.finish_problem_action(&source, generation, success);
+            }
+            if source != CryptoProblemSource::Directory {
+                if let Some(c) = self.connection.as_mut() {
+                    c.admissions.decided();
+                }
             }
             self.publish_crypto_status();
         }
@@ -1239,7 +1244,7 @@ impl Worker {
         message.to_owned()
     }
 
-    fn prepare_crypto_conversation(&mut self, target: &Target) -> Result<CryptoContext, String> {
+    pub(super) fn prepare_crypto_conversation(&mut self, target: &Target) -> Result<CryptoContext, String> {
         self.ensure_crypto()?;
         let scope = self.crypto_scope(target)?;
         // Welcomes consume one-time KeyPackages. An already registered device

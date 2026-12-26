@@ -109,6 +109,9 @@ impl super::Worker {
         if !self.background_pending.is_empty() {
             schedule(now);
         }
+        if let Some(at) = self.next_admissions(now) {
+            schedule(at);
+        }
         if let Some(at) = self.legacy_reactions.next_deadline() {
             schedule(at);
         }

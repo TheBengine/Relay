@@ -362,6 +362,7 @@ impl TestWorker {
             open_call_context: None,
             crypto_pending_join: None,
             room_wait: None,
+            admissions: Default::default(),
             call_rotation: Default::default(),
         });
     }
