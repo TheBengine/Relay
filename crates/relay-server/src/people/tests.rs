@@ -662,3 +662,29 @@ mod groups;
 mod host_locator;
 #[path = "security_review_tests.rs"]
 mod security_review;
+
+/// Friends hands out the TURN station's sign-ins, so its own list of addresses
+/// must let the request through.
+#[tokio::test]
+async fn friends_hands_a_station_sign_in_to_signed_in_people_only() {
+    let station = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
+    let address = station.local_addr().unwrap().to_string();
+    tokio::spawn(async move {
+        let mut packet = [0; 100];
+        while let Ok((size, from)) = station.recv_from(&mut packet).await {
+            packet[..2].copy_from_slice(&[1, 1]);
+            station.send_to(&packet[..size], from).await.unwrap();
+        }
+    });
+    let data = tempfile::tempdir().unwrap();
+    let turn = crate::TurnAccess::own(&address, &"s".repeat(64), 1, "*");
+    assert!(turn.is_some());
+    let state = AppState::open_with_config(data.path(), "Station test", 0, ServerConfig { turn, ..config() }).unwrap();
+    let alice = account(&state, "alice");
+    let app = router(state);
+    let path = relay_protocol::TURN_PATH;
+    assert_eq!(request(&app, "POST", path, None, json!({})).await.0, StatusCode::UNAUTHORIZED);
+    let (status, answer) = request(&app, "POST", path, Some(&alice.token), json!({})).await;
+    assert_eq!(status, StatusCode::OK, "{answer}");
+    assert_eq!(answer["server"]["address"], json!(address));
+}
