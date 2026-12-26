@@ -19,6 +19,7 @@ import {useCallback, useEffect, useRef, useState} from 'react';
 import {createPortal} from 'react-dom';
 import {setStartLoginCompleter} from '../RelayStartup';
 import {RelayHost} from '../host/RelayHost';
+import {onPhone, onPhoneBack} from '../host/RelayPhone';
 import type {PanelView} from '../state/FlowTypes';
 import styles from './RelayAccountStart.module.css';
 import {when} from 'mobx';
@@ -133,6 +134,15 @@ export const RelayAccountStart = observer(function RelayAccountStart({
 		return () => setStartLoginCompleter(null);
 	}, [finish]);
 
+	useEffect(() => {
+		if (!guest) return undefined;
+		return onPhoneBack(() => {
+			if (Modal.hasModalOpen()) return false;
+			setGuest(false);
+			return true;
+		});
+	}, [guest]);
+
 	if (!RelayHost.connected) return null;
 
 	const changeGuestMode = (enabled: boolean) => {
@@ -185,7 +195,7 @@ export const RelayAccountStart = observer(function RelayAccountStart({
 			<Trans>Join with an invitation</Trans>
 		</Button>
 	);
-	const host = (
+	const host = !onPhone && (
 		<Button type="button" variant="secondary" fitContainer onClick={() => open('host_setup')} data-flx="relay.start.host">
 			<Trans>Host a server on this PC</Trans>
 		</Button>
@@ -210,7 +220,7 @@ export const RelayAccountStart = observer(function RelayAccountStart({
 					</header>
 					<div className={styles.empty}>
 						<h1><Trans>Welcome to Relay</Trans></h1>
-						<p><Trans>Use the + button to join a server whenever you have an invitation.</Trans></p>
+						<p className={styles.railHint}><Trans>Use the + button to join a server whenever you have an invitation.</Trans></p>
 						{join}
 						{host}
 						<details className={styles.more}>

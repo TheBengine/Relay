@@ -1,0 +1,140 @@
+diff --git a/fluxer_app/src/app/I18n.ts b/fluxer_app/src/app/I18n.ts
+index 25b67978..5aa2d628 100644
+--- a/fluxer_app/src/app/I18n.ts
++++ b/fluxer_app/src/app/I18n.ts
+@@ -10,6 +10,8 @@ import {noteLocale} from '@app/features/theme/fonts/ScriptFontLoader';
+ import {AllLocales, type LocaleCode, resolveFormattingLocale} from '@fluxer/constants/src/Locales';
+ import {type I18n, i18n, type Messages} from '@lingui/core';
+ import {createAtom, runInAction} from 'mobx';
++import {onPhone, PHONE_LOCALE} from '@app/relay/host/RelayPhone'; // relay-patch
++import {phoneMessages} from '@app/relay/host/RelayPhoneWords'; // relay-patch
+ 
+ const DEFAULT_LOCALE: LocaleCode = 'en-US';
+ const supportedLocaleSet = new Set<LocaleCode>(AllLocales);
+@@ -146,6 +148,8 @@ export function normalizeLocale(value?: string | null): LocaleCode {
+ }
+ 
+ function detectBrowserLocale(): LocaleCode | null {
++	// relay-patch: Relay is English everywhere; on a PC the window itself asks for it.
++	if (onPhone) return PHONE_LOCALE;
+ 	const preferredLanguages = navigator.languages?.length ? navigator.languages : [navigator.language];
+ 	for (const language of preferredLanguages) {
+ 		const locale = resolveLocale(language);
+@@ -186,7 +190,7 @@ function applyDocumentLocale(localeCode: LocaleCode): void {
+ let loadedLocale: LocaleCode | null = null;
+ 
+ function activateLocale(localeCode: LocaleCode, messages: Messages): void {
+-	i18n.loadAndActivate({locale: localeCode, locales: resolveFormattingLocale(localeCode), messages});
++	i18n.loadAndActivate({locale: localeCode, locales: resolveFormattingLocale(localeCode), messages: phoneMessages(messages)}); // relay-patch
+ 	loadedLocale = localeCode;
+ 	applyDocumentLocale(localeCode);
+ 	noteLocale(localeCode);
+diff --git a/fluxer_app/src/features/app/components/dialogs/Modal.module.css b/fluxer_app/src/features/app/components/dialogs/Modal.module.css
+index a8aa75de..e62ef10c 100644
+--- a/fluxer_app/src/features/app/components/dialogs/Modal.module.css
++++ b/fluxer_app/src/features/app/components/dialogs/Modal.module.css
+@@ -495,3 +495,10 @@
+ :global(html.mobile-layout) .formFooter button {
+ 	width: 100% !important;
+ }
++
++/* relay-patch: a phone on its side, or with the keyboard up, is lower than these dialogs */
++@media (max-height: 28rem) {
++	:global(html[data-relay-phone]) .root:is(.small, .medium, .large) {
++		min-height: 0;
++	}
++}
+diff --git a/fluxer_app/src/features/app/components/dialogs/components/MobileSettingsView.tsx b/fluxer_app/src/features/app/components/dialogs/components/MobileSettingsView.tsx
+index bf31327d..30f7cc36 100644
+--- a/fluxer_app/src/features/app/components/dialogs/components/MobileSettingsView.tsx
++++ b/fluxer_app/src/features/app/components/dialogs/components/MobileSettingsView.tsx
+@@ -1,5 +1,6 @@
+ // SPDX-License-Identifier: AGPL-3.0-or-later
+ 
++import {onPhone} from '@app/relay/host/RelayPhone'; // relay-patch
+ import {Routes} from '@app/app/Routes';
+ import {ClientInfo} from '@app/features/app/components/dialogs/components/ClientInfo';
+ import {LogoutModal} from '@app/features/app/components/dialogs/components/LogoutModal';
+@@ -546,7 +547,8 @@ const MobileSettingsList = observer(
+ 						</div>
+ 					</div>
+ 				))}
+-				<div
++				{/* relay-patch: the app has no service worker to update */}
++				{!onPhone && <div
+ 					className={styles.categorySection}
+ 					data-flx="app.mobile-settings-view.mobile-settings-list.category-section--2"
+ 				>
+@@ -562,7 +564,7 @@ const MobileSettingsList = observer(
+ 					>
+ 						<ServiceWorkerUpdateButton data-flx="app.mobile-settings-view.mobile-settings-list.service-worker-update-button" />
+ 					</div>
+-				</div>
++				</div>}
+ 				<div
+ 					className={styles.clientInfoContainer}
+ 					data-flx="app.mobile-settings-view.mobile-settings-list.client-info-container"
+diff --git a/fluxer_app/src/features/app/components/pages/YouPage.tsx b/fluxer_app/src/features/app/components/pages/YouPage.tsx
+index 24b8d0a3..3d1c17c8 100644
+--- a/fluxer_app/src/features/app/components/pages/YouPage.tsx
++++ b/fluxer_app/src/features/app/components/pages/YouPage.tsx
+@@ -179,7 +179,8 @@ export const YouPage = observer(({onAvatarClick}: YouPageProps) => {
+ 										</span>
+ 									</button>
+ 								)}
+-								{(profile?.userProfile.bio || profile) && (
++								{/* relay-patch: Relay shows no member dates, so without a text the card is empty */}
++								{profile?.userProfile.bio && (
+ 									<div className={styles.section} data-flx="app.you-page.section">
+ 										{profile?.userProfile.bio && (
+ 											<div className={styles.sectionHeader} data-flx="app.you-page.section-header">
+diff --git a/fluxer_app/src/features/guild/components/modals/add_guild_modal/LandingView.tsx b/fluxer_app/src/features/guild/components/modals/add_guild_modal/LandingView.tsx
+index d37f6996..32b4e5fd 100644
+--- a/fluxer_app/src/features/guild/components/modals/add_guild_modal/LandingView.tsx
++++ b/fluxer_app/src/features/guild/components/modals/add_guild_modal/LandingView.tsx
+@@ -10,6 +10,7 @@ import {
+ } from '@app/features/i18n/utils/CommonMessageDescriptors';
+ import {remFromPx} from '@app/features/theme/layout/RemFromPx';
+ import * as ModalCommands from '@app/features/ui/commands/ModalCommands'; // relay-patch
++import {onPhone} from '@app/relay/host/RelayPhone'; // relay-patch
+ import {RelayScreens} from '@app/relay/screens'; // relay-patch
+ import {Trans, useLingui} from '@lingui/react/macro';
+ import {HouseIcon, LinkIcon} from '@phosphor-icons/react';
+@@ -57,12 +58,15 @@ export const LandingView = observer(({onViewChange: _onViewChange}: {onViewChang
+ 			</Modal.Description>
+ 			<div className={styles.actionButtonsGroup} data-flx="guild.add-guild-modal.landing-view.action-buttons-group">
+ 				<div className={styles.actionButtons} data-flx="guild.add-guild-modal.landing-view.action-buttons">
+-					<ActionButton
+-						onClick={() => openRelayFlow('host_setup')}
+-						icon={<HouseIcon size={remFromPx(24)} data-flx="guild.add-guild-modal.landing-view.house-icon" />}
+-						label={i18n._(CREATE_COMMUNITY_DESCRIPTOR)}
+-						data-flx="guild.add-guild-modal.landing-view.action-button.view-change"
+-					/>
++					{/* relay-patch: a phone cannot host a server */}
++					{!onPhone && (
++						<ActionButton
++							onClick={() => openRelayFlow('host_setup')}
++							icon={<HouseIcon size={remFromPx(24)} data-flx="guild.add-guild-modal.landing-view.house-icon" />}
++							label={i18n._(CREATE_COMMUNITY_DESCRIPTOR)}
++							data-flx="guild.add-guild-modal.landing-view.action-button.view-change"
++						/>
++					)}
+ 					<ActionButton
+ 						onClick={() => openRelayFlow('join')}
+ 						icon={
+diff --git a/fluxer_app/src/features/notification/components/pages/NotificationsPage.module.css b/fluxer_app/src/features/notification/components/pages/NotificationsPage.module.css
+index fc2ce3b0..d342aebc 100644
+--- a/fluxer_app/src/features/notification/components/pages/NotificationsPage.module.css
++++ b/fluxer_app/src/features/notification/components/pages/NotificationsPage.module.css
+@@ -32,6 +32,11 @@
+ 	min-width: 6.5rem;
+ }
+ 
++/* relay-patch: on a phone the box took the room of the title beside it */
++:global(html[data-relay-phone]) .filterTrigger {
++	width: 9rem;
++}
++
+ .title {
+ 	font-weight: 600;
+ 	font-size: 1.125rem;

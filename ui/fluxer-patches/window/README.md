@@ -14,6 +14,7 @@ may touch lines the other areas changed. Each place is marked
 | `007-drafts-stay.patch` | Fluxer's one-time clean-up of old storage deleted the drafts of every channel that was not known yet, so all of them when a server was slow at that start |
 | `008-notifications-and-start.patch` | Notifications are on until somebody switches them off (they were off, and nothing said so); the start screen no longer shows the page's own address inside the PC |
 | `006-files-on-a-slow-connection.patch` | The window has no time limit of its own for a file Relay is still sending or loading, and shows Relay's reason when a file is refused instead of sending it a second time |
+| `009-phone.patch` | Only on a phone (`relay/host/RelayPhone.ts`): the language, no way to make a server, no empty cards, room for titles and low dialogs. The window on a PC stays as it is |
 
 **Hidden features** go through `relayOffers('<name>')` in
 `ui/fluxer/relay/guild_admin/RelayGuildAdmin.ts`. It always answers no; the names

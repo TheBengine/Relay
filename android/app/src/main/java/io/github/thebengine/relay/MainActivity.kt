@@ -3,6 +3,7 @@ package io.github.thebengine.relay
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Intent
+import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -21,8 +22,10 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.graphics.ColorUtils
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.webkit.JavaScriptReplyProxy
@@ -52,8 +55,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
-        enableEdgeToEdge()
         root = FrameLayout(this)
+        surround(getColor(R.color.background))
         setContentView(root)
         // The page keeps clear of the clock, the camera, the bar and the keyboard.
         ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
@@ -66,8 +69,15 @@ class MainActivity : ComponentActivity() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 val web = web
-                // Out of Relay, but it stays connected.
-                if (web == null || !web.canGoBack()) moveTaskToBack(true) else web.goBack()
+                if (web == null) {
+                    moveTaskToBack(true)
+                    return
+                }
+                // The page knows what lies on top (relay/screens/phoneBackSteps.ts).
+                web.evaluateJavascript("!!window.__relayBack && window.__relayBack()") { went ->
+                    // Out of Relay, but it stays connected.
+                    if (went != "true") moveTaskToBack(true)
+                }
             }
         })
         Phone.window = this
@@ -78,6 +88,14 @@ class MainActivity : ComponentActivity() {
         // A window that Android makes again has its old intent, already answered.
         if (state == null) tapped(intent)
         if (Core.origin != null) load()
+    }
+
+    /** The strips behind the clock and the bar below, and signs on them that can be seen. */
+    private fun surround(color: Int) {
+        root.setBackgroundColor(color)
+        val light = ColorUtils.calculateLuminance(color) > 0.5
+        val style = if (light) SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT) else SystemBarStyle.dark(Color.TRANSPARENT)
+        enableEdgeToEdge(style, style)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -172,7 +190,12 @@ class MainActivity : ComponentActivity() {
             WebViewCompat.addWebMessageListener(this, "relayHost", setOf(origin)) { _, message, _, mainFrame, reply ->
                 if (mainFrame) {
                     toPage = reply
-                    message.data?.let(page::heard)
+                    val said = message.data ?: return@addWebMessageListener
+                    if (said.startsWith(SURROUND)) {
+                        runCatching { surround(Color.parseColor(said.removePrefix(SURROUND))) }
+                    } else {
+                        page.heard(said)
+                    }
                 }
             }
             root.addView(this, 0, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
@@ -241,5 +264,6 @@ class MainActivity : ComponentActivity() {
 
         /** Other apps can start this window too: only a chat inside Relay. */
         private val CHAT = Regex("/channels/@?[A-Za-z0-9]{1,24}(/[0-9]{1,24}){0,2}/?")
+        private const val SURROUND = "surround "
     }
 }

@@ -59,6 +59,23 @@ the rest of that interface.
   each wakes the phone. Some makers' phones stop apps whatever they ask for.
 - Somebody who stops Relay under Android's settings gets nothing until they open it.
 
+## The screens
+
+The interface is the same as in the window on a PC. It knows that it is on a
+phone because only the app gives its page `relayHost`; `ui/fluxer/relay/host/RelayPhone.ts`
+turns that into `onPhone` and, for styles, `html[data-relay-phone]`. Without it
+nothing here has any effect.
+
+- **Words.** `RelayPhoneWords.ts` says phone where Relay's texts say PC or
+  Windows, and leaves out parts of panels that need a PC. It never touches what
+  a person wrote. Whole settings tabs are left out in `RelayPhone.ts`, sections in
+  `RelayHidden.ts`. Updates is one of them until the app can update itself.
+- **Back button.** `MainActivity` asks the page (`__relayBack`, `phoneBackSteps.ts`):
+  it closes what lies on top, then goes to the list of channels, then to the first
+  screen. With nothing left to go back from, Relay leaves the screen but runs on.
+- **Status bar.** The page sends its colour (`phoneSurround.ts`, `surround #rrggbb`);
+  the app fills the strips above and below with it and picks light or dark icons.
+
 ## What Android refuses an app
 
 Hard links, file locks through Rust's standard library, and looking at the folders
