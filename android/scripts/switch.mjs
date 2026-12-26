@@ -10,7 +10,8 @@ try {
     const frame = document.body.appendChild(document.createElement('iframe'));
     const wait = (request) => new Promise((done, failed) => { request.onsuccess = () => done(request.result); request.onerror = () => failed(request.error); });
     const base = await wait(frame.contentWindow.indexedDB.open('fluxer-app-storage'));
-    const store = base.transaction('entries', 'readwrite').objectStore('entries');
+    const work = base.transaction('entries', 'readwrite');
+    const store = work.objectStore('entries');
     const all = await wait(store.getAll());
     // Nothing is kept while the switch stands as it came; then it is made like the
     // person's other settings.
@@ -22,7 +23,12 @@ try {
     const text = typeof entry.value === 'string';
     const value = text ? JSON.parse(entry.value) : { ...entry.value };
     value.relayNotificationsEnabled = on;
-    await wait(store.put({ ...entry, value: text ? JSON.stringify(value) : value }));
+    // The frame must not go before the change is kept.
+    await new Promise((done, failed) => {
+      work.oncomplete = done;
+      work.onabort = () => failed(work.error);
+      store.put({ ...entry, value: text ? JSON.stringify(value) : value });
+    });
     base.close();
     frame.remove();
     return { ...entry, value };
