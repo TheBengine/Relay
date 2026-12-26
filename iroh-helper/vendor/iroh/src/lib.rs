@@ -269,6 +269,8 @@
 
 mod socket;
 pub mod tls;
+/// Relay's addition: see RELAY.md.
+pub mod outside;
 
 pub(crate) mod portmapper;
 pub(crate) mod runtime;

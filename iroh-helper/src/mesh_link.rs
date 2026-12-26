@@ -199,7 +199,7 @@ impl MeshLinks {
         let slot = peer.connection.lock().await;
         slot.as_ref()
             .filter(|c| c.close_reason().is_none())
-            .map(crate::path::of)
+            .map(|connection| crate::path::of(connection, &crate::path::Borrowed::default()))
     }
 
     pub async fn close(self) {

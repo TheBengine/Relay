@@ -21,6 +21,7 @@ pub mod protocol;
 pub mod prepared_route;
 pub mod route_proof;
 pub mod token;
+pub mod turn;
 
 use anyhow::Result;
 use iroh::{
@@ -46,13 +47,14 @@ pub(crate) async fn bind(
     network: &Network,
     key: Option<SecretKey>,
     host: bool,
+    turn: Option<turn::Turn>,
 ) -> Result<Endpoint> {
     let alpns = if host {
         vec![protocol::ALPN.to_vec()]
     } else {
         Vec::new()
     };
-    bind_alpns(network, key, alpns).await
+    bind_all(network, key, alpns, turn).await
 }
 
 /// Binds one endpoint that accepts exactly these protocols.
@@ -60,6 +62,15 @@ pub(crate) async fn bind_alpns(
     network: &Network,
     key: Option<SecretKey>,
     alpns: Vec<Vec<u8>>,
+) -> Result<Endpoint> {
+    bind_all(network, key, alpns, None).await
+}
+
+async fn bind_all(
+    network: &Network,
+    key: Option<SecretKey>,
+    alpns: Vec<Vec<u8>>,
+    turn: Option<turn::Turn>,
 ) -> Result<Endpoint> {
     let mut builder = match network {
         Network::Internet => Endpoint::builder(presets::N0),
@@ -80,6 +91,9 @@ pub(crate) async fn bind_alpns(
     .transport_config(host::transport());
     if let Some(key) = key {
         builder = builder.secret_key(key);
+    }
+    if let Some(turn) = turn {
+        builder = builder.add_custom_transport(std::sync::Arc::new(turn));
     }
     Ok(builder.bind().await?)
 }

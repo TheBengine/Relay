@@ -71,8 +71,38 @@ pub async fn run(network: Network) -> Result<()> {
     };
     writeln!(std::io::stdout(), "{ready}")?;
     std::io::stdout().flush()?;
+    let turn = host.turn().cloned();
+    let asking = turn.clone().map(|turn| {
+        tokio::spawn(async move {
+            loop {
+                tokio::time::sleep(Duration::from_secs(1)).await;
+                if turn.missing() {
+                    let _ = writeln!(std::io::stdout(), "{}", serde_json::json!({"turn_missing":true}));
+                    // Time for an answer, so that one need is one request.
+                    tokio::time::sleep(Duration::from_secs(20)).await;
+                }
+            }
+        })
+    });
+    // The parent may name a TURN server, one line for each or `null` for none.
     // Losing the parent must not leave the endpoint running.
-    let _ = tokio::task::spawn_blocking(|| std::io::stdin().read(&mut [0u8])).await;
+    let _ = tokio::task::spawn_blocking(move || {
+        let mut input = std::io::stdin().lock();
+        loop {
+            let mut line = Vec::new();
+            if !matches!(input.by_ref().take(4096).read_until(b'\n', &mut line), Ok(size) if size > 0) {
+                return;
+            }
+            let Ok(server) = serde_json::from_slice::<Option<relay_iroh::turn::Server>>(&line) else { continue };
+            if let Some(turn) = turn.as_ref().filter(|_| server.as_ref().is_none_or(|server| server.valid())) {
+                turn.set_server(server);
+            }
+        }
+    })
+    .await;
+    if let Some(asking) = asking {
+        asking.abort();
+    }
     let _ = tokio::time::timeout(Duration::from_secs(3), host.stop()).await;
     Ok(())
 }

@@ -7,7 +7,7 @@
 //! assigned, exactly as it does for Tailscale.
 use crate::{
     media::{Framing, ShortBacklog},
-    policy, protocol, Network,
+    policy, protocol, turn::Turn, Network,
 };
 use anyhow::Result;
 use bytes::Bytes;
@@ -64,6 +64,8 @@ pub struct HostConfig {
 pub struct HostService {
     endpoint: Endpoint,
     accept: JoinHandle<()>,
+    turn: Option<Turn>,
+    turning: Option<JoinHandle<()>>,
     shared: Arc<Shared>,
 }
 
@@ -92,7 +94,9 @@ impl HostService {
         );
         let ingress_token = HeaderValue::from_str(&config.ingress_token)
             .map_err(|_| anyhow::anyhow!("the ingress capability is not valid"))?;
-        let endpoint = crate::bind(&config.network, Some(config.secret_key), true).await?;
+        // A test on one computer has no two homes.
+        let turn = (config.network != Network::Loopback).then(Turn::default);
+        let endpoint = crate::bind(&config.network, Some(config.secret_key), true, turn.clone()).await?;
         let mut connector = HttpConnector::new();
         connector.set_connect_timeout(Some(Duration::from_secs(5)));
         connector.set_nodelay(true);
@@ -112,12 +116,20 @@ impl HostService {
             client,
             reports,
         });
-        let accept = tokio::spawn(accept_loop(endpoint.clone(), shared.clone()));
+        let accept = tokio::spawn(accept_loop(endpoint.clone(), shared.clone(), turn.clone()));
+        let turning = turn.clone().map(|turn| tokio::spawn(turn.run(endpoint.clone())));
         Ok(Self {
             endpoint,
             accept,
+            turn,
+            turning,
             shared,
         })
+    }
+
+    /// The way for friends who are stuck on iroh's relay.
+    pub fn turn(&self) -> Option<&Turn> {
+        self.turn.as_ref()
     }
 
     pub fn endpoint_id(&self) -> EndpointId {
@@ -155,22 +167,25 @@ impl HostService {
 
     pub async fn stop(self) {
         self.accept.abort();
+        if let Some(turning) = &self.turning {
+            turning.abort();
+        }
         self.endpoint.close().await;
     }
 }
 
-async fn accept_loop(endpoint: Endpoint, shared: Arc<Shared>) {
+async fn accept_loop(endpoint: Endpoint, shared: Arc<Shared>, turn: Option<Turn>) {
     while let Some(incoming) = endpoint.accept().await {
         let Ok(permit) = shared.connections.clone().try_acquire_owned() else {
             incoming.refuse();
             continue;
         };
-        let shared = shared.clone();
+        let (shared, turn) = (shared.clone(), turn.clone());
         tokio::spawn(async move {
             let _permit = permit;
             if let Ok(accepting) = incoming.accept() {
                 if let Ok(connection) = accepting.await {
-                    let _ = serve_connection(connection, shared).await;
+                    let _ = serve_connection(connection, shared, turn).await;
                 }
             }
         });
@@ -194,7 +209,7 @@ fn note_failure(shared: &Shared, id: EndpointId) {
     entry.0 += 1;
 }
 
-async fn serve_connection(connection: Connection, shared: Arc<Shared>) -> Result<()> {
+async fn serve_connection(connection: Connection, shared: Arc<Shared>, turn: Option<Turn>) -> Result<()> {
     let id = connection.remote_id();
     if blocked(&shared, &id) {
         connection.close(2u32.into(), b"too many wrong tokens");
@@ -220,6 +235,9 @@ async fn serve_connection(connection: Connection, shared: Arc<Shared>) -> Result
     }
     let peer_ip = policy::synthetic_peer_ip(id.as_bytes());
     let voice = tokio::spawn(voice_bridge(connection.clone(), shared.udp_port));
+    if let Some(turn) = turn {
+        tokio::spawn(crate::turn::watch(connection.clone(), turn));
+    }
     let streams = Arc::new(Semaphore::new(MAX_STREAMS_PER_CONNECTION as usize));
     loop {
         let (send, recv) = match connection.accept_bi().await {

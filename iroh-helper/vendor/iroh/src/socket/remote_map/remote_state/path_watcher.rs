@@ -490,6 +490,14 @@ impl<'conn> Path<'conn> {
         self.data.upgrade(self.conn).stats()
     }
 
+    /// Relay's addition: closes the path, so that both ends move to another at once.
+    /// Does nothing to the last open one.
+    pub fn close(&self) {
+        if let Some(path) = self.conn.path(self.id()) {
+            let _ = path.close();
+        }
+    }
+
     /// Returns the path's round-trip time estimate.
     pub fn rtt(&self) -> Duration {
         self.stats().rtt

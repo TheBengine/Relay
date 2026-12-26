@@ -194,7 +194,7 @@ impl Drop for Own {
 async fn run(network: &Network, spec: &RouteSpec, challenge: &str, own: &mut Own) -> Result<Bytes> {
     let request = request(challenge)?;
     // A fresh key and no stored state: the host sees an unknown, one-off visitor.
-    let endpoint = crate::bind(network, None, false).await?;
+    let endpoint = crate::bind(network, None, false, None).await?;
     own.endpoint = Some(endpoint.clone());
     let connection = endpoint
         .connect(addr(spec), ALPN)
