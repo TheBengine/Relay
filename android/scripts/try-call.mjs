@@ -188,6 +188,11 @@ await part('a friend with a camera', async () => {
   picture('friend');
   shell('am', 'start', '-W', '-n', `${app}/io.github.thebengine.relay.MainActivity`);
   await pause(1500);
+  // From the conversation with Mira to the community's rooms.
+  shell('input', 'keyevent', 'BACK');
+  await pause(1500);
+  await page.locator('[aria-label*="The Commons"]').first().click();
+  await pause(1500);
   const room = page.getByText(roomName, { exact: true }).last();
   if (await room.evaluate((one) => Boolean(one.closest('[inert]')))) shell('input', 'keyevent', 'BACK');
   await room.click();
