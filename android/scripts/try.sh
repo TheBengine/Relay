@@ -81,6 +81,8 @@ json.dump({"mira": server.mira, "alexId": who[alex], "room": server.voice}, open
 END
 
 adb logcat -c || true
+# A slow emulator's own complaints would cover Relay.
+adb shell settings put global hide_error_dialogs 1
 adb install -r -g "$apk"
 # A person is asked for these; the test looks at that too.
 for one in RECORD_AUDIO CAMERA; do adb shell pm revoke $app android.permission.$one; done
