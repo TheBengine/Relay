@@ -21,6 +21,8 @@ mod discord_live;
 mod e2ee;
 mod gifs;
 pub use gifs::GifProxy;
+mod turn;
+pub use turn::TurnAccess;
 mod gateway_admission;
 mod group_invites;
 mod guests;
@@ -902,6 +904,7 @@ pub fn router(state: AppState) -> Router {
             get(account_identity::status).post(account_identity::change),
         )
         .route("/api/gifs", get(gifs::browse))
+        .route(relay_protocol::TURN_PATH, post(turn::access))
         .route("/api/gifs/media", get(gifs::media))
         .route("/api/gifs/{id}", get(gifs::by_id))
         .route("/api/assets", get(assets::get_assets))
@@ -2258,6 +2261,9 @@ async fn bootstrap(
     }
     if state.0.iroh_host.get().is_some() {
         result.capabilities.push("iroh-host-v1".into());
+    }
+    if state.0.config.turn.is_some() {
+        result.capabilities.push(relay_protocol::TURN_CAPABILITY.into());
     }
     Ok(([(unchanged::TIME, result.social.server_time.to_string())], Json(result)))
 }

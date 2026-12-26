@@ -6,7 +6,7 @@
 //! friend may reach.
 use crate::{
     media::{Framing, ShortBacklog},
-    path::{self, PathInfo},
+    path::{self, Borrowed, PathInfo},
     protocol::{self, ALPN},
     Network,
 };
@@ -81,6 +81,14 @@ struct Link {
     /// Where the application's voice packets come from, learned from the first one.
     voice_app: Arc<Mutex<Option<SocketAddr>>>,
     reconnecting: Arc<AtomicBool>,
+    /// What the host says of the present connection's way.
+    borrowed: Arc<Mutex<Borrowed>>,
+}
+
+impl Link {
+    fn borrowed(&self) -> Borrowed {
+        self.borrowed.lock().unwrap().clone()
+    }
 }
 
 struct Route {
@@ -92,7 +100,7 @@ struct Route {
 impl Client {
     pub async fn new(network: Network) -> Result<Self> {
         Ok(Self {
-            endpoint: crate::bind(&network, None, false).await?,
+            endpoint: crate::bind(&network, None, false, None).await?,
             routes: Mutex::new(HashMap::new()),
         })
     }
@@ -102,7 +110,7 @@ impl Client {
     pub async fn probe(&self, spec: RouteSpec) -> Result<f64> {
         let route = self.route_for(spec).await?;
         let connection = ensure_connection(&route.link).await?;
-        let path = path::of(&connection);
+        let path = path::of(&connection, &route.link.borrowed());
         if path.rtt_ms > 0.0 {
             return Ok(path.rtt_ms);
         }
@@ -130,7 +138,7 @@ impl Client {
         };
         let slot = route.link.connection.lock().await;
         match slot.as_ref() {
-            Some(connection) if connection.close_reason().is_none() => path::of(connection),
+            Some(connection) if connection.close_reason().is_none() => path::of(connection, &route.link.borrowed()),
             _ => path::unknown(),
         }
     }
@@ -252,6 +260,7 @@ impl Route {
             voice_socket,
             voice_app: Arc::new(Mutex::new(None)),
             reconnecting: Arc::new(AtomicBool::new(false)),
+            borrowed: Arc::default(),
         };
         let gateway = tokio::spawn(gateway_loop(listener, link.clone()));
         let voice = tokio::spawn(voice_out_loop(link.clone()));
@@ -312,6 +321,9 @@ async fn ensure_connection(link: &Link) -> Result<Connection> {
         bail!("the host did not accept this invitation");
     }
     tokio::spawn(voice_in_loop(connection.clone(), link.clone()));
+    let borrowed = Borrowed::default();
+    *link.borrowed.lock().unwrap() = borrowed.clone();
+    tokio::spawn(borrowed.listen(connection.clone()));
     *slot = Some(connection.clone());
     Ok(connection)
 }

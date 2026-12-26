@@ -24,6 +24,16 @@ fn state_dir(args: &[String]) -> Result<PathBuf, &'static str> {
     Ok(dir)
 }
 
+/// A test build may run without relays, or with only one of its own; a release
+/// build never does.
+fn network() -> Network {
+    match std::env::var("RELAY_IROH_NETWORK").ok().filter(|_| cfg!(debug_assertions)).as_deref() {
+        Some("loopback") => Network::Loopback,
+        Some(url) if url.starts_with("http://127.0.0.1:") => Network::OnlyRelay(url.parse().expect("a relay's address")),
+        _ => Network::Internet,
+    }
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     if args.len() == 2 && args[1] == "--server-host" {
@@ -32,13 +42,7 @@ fn main() {
             .enable_all()
             .build()
             .expect("start host runtime");
-        let network = if cfg!(debug_assertions)
-            && std::env::var("RELAY_IROH_NETWORK").as_deref() == Ok("loopback")
-        {
-            Network::Loopback
-        } else {
-            Network::Internet
-        };
+        let network = network();
         if runtime.block_on(server_host::run(network)).is_err() {
             eprintln!("Could not start the Relay Iroh host");
             std::process::exit(2);
@@ -63,14 +67,7 @@ fn main() {
         eprintln!("The state folder could not be created");
         std::process::exit(2);
     }
-    // A test build may run without relays; a release build never does.
-    let network = if cfg!(debug_assertions)
-        && std::env::var("RELAY_IROH_NETWORK").as_deref() == Ok("loopback")
-    {
-        Network::Loopback
-    } else {
-        Network::Internet
-    };
+    let network = network();
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(2)
         .enable_all()

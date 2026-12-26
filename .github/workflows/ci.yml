@@ -242,8 +242,13 @@ jobs:
       # and does the voice get through where none is possible?
       - name: Two homes reach each other
         run: |
+          sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends coturn
+          sudo systemctl disable --now coturn || true
           cargo build --locked --manifest-path iroh-helper/Cargo.toml --example two_homes
           sudo python3 scripts/test-two-homes.py --program iroh-helper/target/debug/examples/two_homes
+      # The whole setup of our own TURN station, on this throwaway machine.
+      - name: Our TURN station installs, counts and stops
+        run: sudo python3 scripts/test-turn-station.py --yes-change-this-machine
       - name: Updater, protocol and encryption tests
         run: |
           export RELAY_TEST_WORK_ROOT="$RUNNER_TEMP/relay-work"
@@ -374,9 +379,9 @@ jobs:
           . work/rtc-tools/env.sh
           mkdir -p "$RUNNER_TEMP/bin"
           cargo build --locked -p relay-server --bin relay-server
-          cargo build --locked --manifest-path iroh-helper/Cargo.toml --target-dir target --example slow_home
+          cargo build --locked --manifest-path iroh-helper/Cargo.toml --target-dir target --bin relay-iroh --example slow_home --example stuck_friend
           tests=$(cargo test --locked --no-run -p relay-client --bin relay --message-format json | jq -r 'select(.executable and .profile.test) | .executable')
-          cp target/debug/relay-server target/debug/examples/slow_home "$RUNNER_TEMP/bin/"
+          cp target/debug/relay-server target/debug/relay-iroh target/debug/examples/{slow_home,stuck_friend} "$RUNNER_TEMP/bin/"
           cp "$tests" "$RUNNER_TEMP/bin/relay-tests"
       - name: Save the libraries
         if: steps.rust.outputs.save == 'true'
@@ -389,6 +394,11 @@ jobs:
             ~/.cargo/git
             target
           key: ${{ steps.rust.outputs.key }}
+      - name: A hosting app takes a TURN sign-in for a stuck friend
+        run: |
+          export RELAY_PROFILE_DIR="$RUNNER_TEMP/turn-profile" RELAY_IROH_HELPER="$RUNNER_TEMP/bin/relay-iroh" RELAY_STUCK_FRIEND="$RUNNER_TEMP/bin/stuck_friend"
+          "$RUNNER_TEMP/bin/relay-tests" --ignored --exact iroh_route::tests::a_hosting_app_takes_a_turn_sign_in_for_a_stuck_friend | tee "$RUNNER_TEMP/turn.log"
+          grep -q "1 passed" "$RUNNER_TEMP/turn.log"
       - name: Share, talk and watch
         run: >
           sudo unshare -n python3 scripts/test-rtc-linux.py --server "$RUNNER_TEMP/bin/relay-server"

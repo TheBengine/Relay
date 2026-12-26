@@ -339,6 +339,7 @@ impl IpSender {
             segment_size: transmit.segment_size,
             src_ip: src,
         };
+        crate::outside::sending(destination);
         match first_packets::send(destination) {
             first_packets::Send::Usual => {}
             first_packets::Send::Not => return Poll::Ready(Ok(())),

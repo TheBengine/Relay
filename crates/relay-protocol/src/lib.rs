@@ -1316,3 +1316,33 @@ mod guest_tests {
         assert!(keep.contains("ann") && !keep.contains("SECRET"), "{keep}");
     }
 }
+
+/// A host asks the Friends service here for a TURN server: an address on the
+/// internet for friends who cannot reach the host directly.
+pub const TURN_PATH: &str = "/api/turn";
+pub const TURN_CAPABILITY: &str = "turn-v1";
+
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub struct TurnRequest {}
+
+/// The sign-in for a TURN server. A secret, so it has no `Debug`.
+#[derive(Clone, Serialize, Deserialize)]
+pub struct TurnServer {
+    /// `host:port` over UDP.
+    pub address: String,
+    pub username: String,
+    pub password: String,
+    pub valid_secs: u64,
+    /// The host may carry this much more, and stops by itself. The service has
+    /// counted all of it already, so a host which vanishes costs nothing extra.
+    pub most_bytes: u64,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+pub struct TurnAnswer {
+    /// The free amount is spent. What was handed out before may still be used.
+    #[serde(default)]
+    pub spent: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub server: Option<TurnServer>,
+}

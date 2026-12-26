@@ -91,6 +91,7 @@ pub(crate) fn prefer(
     session: &str,
     bootstrap: &relay_protocol::Bootstrap,
 ) -> Result<(), String> {
+    crate::turn_access::signed_in(origin, session, bootstrap);
     if !origin.starts_with("https://")
         || !PREFER.load(Ordering::Acquire)
         || !bootstrap.capabilities.iter().any(|c| c == "iroh-host-v1")

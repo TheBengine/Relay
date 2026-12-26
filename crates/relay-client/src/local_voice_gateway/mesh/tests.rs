@@ -902,6 +902,16 @@ fn udp_workers_fan_out_between_two_homes_over_real_sockets() {
             MeshClient::new(&binding(), stream, worker.address, node, grant(n), now, now).unwrap();
         people.push((stream, socket, client));
     }
+    // The workers take their plan and their people on threads of their own,
+    // which a busy PC may start late.
+    let ready = |worker: &MeshWorker, node| {
+        let until = Instant::now() + Duration::from_secs(5);
+        while worker.status().node != Some(node) && Instant::now() < until {
+            thread::sleep(Duration::from_millis(5));
+        }
+    };
+    ready(&home_a, A);
+    ready(&home_b, B);
     thread::sleep(Duration::from_millis(30));
     assert_eq!(home_a.status().node, Some(A));
     assert_eq!(home_a.status().applied_epoch, Some(plan.epoch));
