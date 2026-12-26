@@ -8,7 +8,8 @@
 # phone sold for years; x64 is only for an emulator.
 #
 # RELAY_KIND is the build type of app/build.gradle.kts: tryout (the default),
-# debug or release. The package ends up in BUILD/packages.
+# debug or release. The package ends up in BUILD/packages. A release is not signed
+# yet and has a package.json beside it (see "Giving out a version" in README.md).
 #
 # Needs Rust 1.97 with the targets aarch64-linux-android and x86_64-linux-android,
 # JDK 17 or newer, Gradle 8.14, curl, unzip, python3, cmake, and ANDROID_HOME with
@@ -30,6 +31,17 @@ rm -rf "$build/work"
 work=$build/work
 version=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' "$work/Cargo.toml")
 RELAY_BUILD_SEQUENCE=${RELAY_BUILD_SEQUENCE:-$(date -u +%Y%m%d%H%M%S)}
+# Android installs only a higher number over a lower one: minutes since 2026 began.
+s=$RELAY_BUILD_SEQUENCE
+code=${RELAY_VERSION_CODE:-$((($(date -u -d "${s:0:8} ${s:8:2}:${s:10:2}:${s:12:2}" +%s) - 1767225600) / 60))}
+case $kind in
+    release) features=released ;;
+    debug) features=android-test ;;
+    *) features= ;;
+esac
+# Relay's account service, as in a release for a PC. Not a secret.
+export RELAY_ACCOUNT_ISSUER=${RELAY_ACCOUNT_ISSUER:-https://relay-accounts.tail787aee.ts.net/realms/relay-accounts}
+export RELAY_ACCOUNT_CLIENT_ID=${RELAY_ACCOUNT_CLIENT_ID:-relay-desktop}
 
 made=$build/made
 rm -rf "$made"
@@ -62,7 +74,7 @@ for phone in "$@"; do
     export "CARGO_TARGET_${upper}_LINKER=$work/android/scripts/relay-clang"
     export "CC_$lower=$NDK_CLANG" "CXX_$lower=$NDK_CLANG++" "AR_$lower=$tools/llvm-ar" "RANLIB_$lower=$tools/llvm-ranlib"
     profile=${RELAY_PROFILE:-release}
-    (cd "$work" && cargo build --profile "$profile" --locked --target "$target" --target-dir "$build/target" -p relay-client --lib)
+    (cd "$work" && cargo build --profile "$profile" --locked --target "$target" --target-dir "$build/target" -p relay-client --lib --features "$features")
     mkdir "$made/lib/$abi"
     "$tools/llvm-strip" -o "$made/lib/$abi/librelay_android.so" \
         "$build/target/$target/${profile/#dev/debug}/librelay_android.so"
@@ -78,9 +90,19 @@ unzip -q "$web" -d "$made/assets/web"
 # Relay's newer window has no layout for a phone yet; the previous one has.
 "$android/scripts/phone-web.py" "$made/assets/web"
 (cd "$work/android" && gradle --no-daemon -q "-Prelay.made=$made" "-Prelay.version=$version" \
-    "-Prelay.build=${RELAY_VERSION_CODE:-1}" ":app:assemble${kind^}" $([ "$kind" != debug ] || echo :app:assembleFriend))
+    "-Prelay.build=$code" ":app:assemble${kind^}" $([ "$kind" != debug ] || echo :app:assembleFriend :app:assembleNewer))
 rm -rf "$build/packages"
 mkdir "$build/packages"
 cp "$work/android/app/build/outputs/apk/$kind/"*.apk "$build/packages/relay-android-$kind.apk"
-[ "$kind" != debug ] || cp "$work/android/app/build/outputs/apk/friend/"*.apk "$build/packages/relay-android-friend.apk"
+if [ "$kind" = debug ]; then
+    for one in friend newer; do
+        cp "$work/android/app/build/outputs/apk/$one/"*.apk "$build/packages/relay-android-$one.apk"
+    done
+fi
+if [ "$kind" = release ]; then
+    revision=$(git -C "$android" rev-parse HEAD)
+    changed=$([ -z "$(git -C "$android/.." status --porcelain)" ] && echo false || echo true)
+    printf '{"client_build": {"version": "%s", "sequence": "%s", "git_revision": "%s", "git_dirty": %s}, "assets": {}}\n' \
+        "$version" "$RELAY_BUILD_SEQUENCE" "$revision" "$changed" > "$build/packages/package.json"
+fi
 ls -l "$build/packages"

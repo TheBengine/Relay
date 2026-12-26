@@ -31,7 +31,7 @@ class ConnectionService : Service() {
         // Android may have ended the process and started only this again.
         Core.start(this, null)
         lookLater(this)
-        return START_STICKY
+        return if (SignedIn.saved(this)) START_STICKY else START_NOT_STICKY
     }
 
     override fun onDestroy() {
@@ -47,7 +47,13 @@ class ConnectionService : Service() {
             // Or Android folds it together with the messages.
             .setGroup("connection")
             .setSmallIcon(R.drawable.notification)
-            .setContentTitle(if (away) "Relay is waiting for a connection" else "Relay is connected")
+            .setContentTitle(
+                when {
+                    inBrowser && !SignedIn.saved(this) -> "Relay is waiting for your sign-in"
+                    away -> "Relay is waiting for a connection"
+                    else -> "Relay is connected"
+                },
+            )
             .setContentIntent(open)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
@@ -63,6 +69,7 @@ class ConnectionService : Service() {
      */
     class Wake : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) Installer.updated(context)
             if (!SignedIn.saved(context)) return
             if (running == null) return start(context)
             Awake.hold(context, 10)
@@ -77,6 +84,22 @@ class ConnectionService : Service() {
         // For the main thread only.
         private var running: ConnectionService? = null
         private var away = false
+        private var inBrowser = false
+
+        /**
+         * The person signs in in the browser, which then asks the core on this
+         * phone. Android would soon make a Relay out of sight stand still.
+         */
+        fun toBrowser(context: Context) {
+            inBrowser = true
+            if (running == null) start(context)
+        }
+
+        fun backFromBrowser(context: Context) {
+            if (!inBrowser) return
+            inBrowser = false
+            if (!SignedIn.saved(context)) context.stopService(Intent(context, ConnectionService::class.java))
+        }
 
         fun start(context: Context) {
             try {
@@ -92,9 +115,10 @@ class ConnectionService : Service() {
             val changed = away != (all > 0 && silent == all)
             away = all > 0 && silent == all
             when {
+                all == 0 && inBrowser -> {}
                 all == 0 -> context.stopService(Intent(context, ConnectionService::class.java))
                 running == null -> start(context)
-                changed -> running?.showAgain()
+                changed || inBrowser -> running?.showAgain()
             }
         }
 

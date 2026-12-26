@@ -55,6 +55,7 @@ jobs:
       - run: python3 scripts/check-no-console.py
       # The publishing tools: a mistake here stops updates for everyone.
       - run: python3 scripts/test_publish_updates.py
+      - run: python3 scripts/test-sign-android.py
       - run: python3 scripts/test-refresh-update-metadata.py
       - run: python3 scripts/test-check-update-expiry.py
       - run: python3 scripts/test_friends_backup_crypto.py

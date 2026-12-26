@@ -29,3 +29,23 @@
 	background: #b6c8be;
 	cursor: default;
 }
+
+/* On a phone the step can be put off; the two lie below the page's heading. */
+.beside,
+.later {
+	inset-block-start: 3.75rem;
+	padding: 0.75rem 1.125rem;
+}
+
+.beside {
+	left: auto;
+	right: calc(50% - 3rem);
+	transform: none;
+}
+
+.later {
+	left: calc(50% + 3.5rem);
+	transform: none;
+	background: var(--background-tertiary, #2b2d31);
+	color: var(--text-primary, white);
+}

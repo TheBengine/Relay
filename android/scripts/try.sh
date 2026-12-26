@@ -40,7 +40,7 @@ mkdir "$data/server"
 "$server" --bind 127.0.0.1 --port 4700 --udp-port 0 --data "$data/server" --name "The Commons" > "$out/server.log" 2>&1 &
 running=$!
 finish() {
-    kill $running $pictures 2>/dev/null || true
+    kill $running $pictures ${friends:-} ${services:-} 2>/dev/null || true
     adb exec-out screencap -p > "$out/last.png" || true
     adb logcat -d > "$out/phone.log" || true
     adb exec-out run-as $app sh -c 'cat files/data/*/logs/*' > "$out/relay.log" 2>/dev/null || true
@@ -101,6 +101,40 @@ python3 "$here/away.py" "$app" "$out"
 for port in 4700 4703; do adb reverse tcp:$port tcp:$port; done
 adb shell am start -W -n "$app/io.github.thebengine.relay.MainActivity"
 node "$here/try-call.mjs" "$app" http://127.0.0.1:4700 "$out" "$data/people.json" "${app%.debug}.friend"
+
+# Signing in with a Relay account, and an update, on a Relay that starts afresh.
+adb shell pm uninstall "${app%.debug}.friend" > /dev/null
+version=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' "$here/../../Cargo.toml")
+python3 "$here/update-services.py" "$data/update" "$(dirname "$apk")/relay-android-newer.apk" "$version" 4720 \
+    > "$out/services.log" 2>&1 &
+services=$!
+for _ in $(seq 100); do [ -s "$data/update/issuer" ] && break; sleep 0.2; done
+issuer=$(cat "$data/update/issuer")
+mkdir "$data/friends"
+RELAY_ACCOUNT_ISSUER=$issuer RELAY_ACCOUNT_COMMUNITY_URL=http://127.0.0.1:4710 "$server" --bind 127.0.0.1 --port 4710 \
+    --udp-port 0 --data "$data/friends" --name Friends --people > "$out/friends.log" 2>&1 &
+friends=$!
+adb shell pm clear $app
+adb shell pm grant $app android.permission.POST_NOTIFICATIONS
+for port in 4710 4720 "$(sed 's/.*:\([0-9]*\).*/\1/' <<< "$issuer")"; do adb reverse "tcp:$port" "tcp:$port"; done
+# The browser as somebody has it who used it before.
+adb shell "echo '_ --disable-fre --no-first-run --no-default-browser-check' > /data/local/tmp/chrome-command-line"
+adb shell am set-debug-app --persistent com.android.chrome
+adb shell am force-stop com.android.chrome
+own=/data/data/$app/files
+adb shell "run-as $app mkdir -p $own/test-feed"
+put() { adb shell "run-as $app sh -c 'cat > $own/$1'" < "$2"; }
+put test-feed/root.json "$data/update/root.json"
+put test-feed/policy.json "$data/update/policy.json"
+cat > "$data/test-env" <<END
+RELAY_ACCOUNT_ISSUER=$issuer
+RELAY_PEOPLE_URL=http://127.0.0.1:4710
+RELAY_DEV_BROWSER=$own/opened
+RELAY_TEST_FEED=$own/test-feed
+END
+put test-env "$data/test-env"
+adb shell am start -W -n "$app/io.github.thebengine.relay.MainActivity"
+node "$here/try-update.mjs" "$app" "$out" || { cat "$out/services.log"; exit 1; }
 
 # The connection between homes, run by the app's own user: it must reach a relay on
 # the internet, or nobody could join a friend's server at home.

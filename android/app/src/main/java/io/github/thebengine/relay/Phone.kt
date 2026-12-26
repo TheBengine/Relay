@@ -15,6 +15,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import androidx.browser.customtabs.CustomTabsIntent
 import androidx.core.app.NotificationCompat
 import androidx.core.app.Person
 import androidx.lifecycle.Lifecycle
@@ -56,6 +57,7 @@ object Phone {
             "close" -> window { it.finishAndRemoveTask() }
             "ended" -> done { main.post { ended() } }
             "open" -> done { open(value as String) }
+            "install" -> Installer.install(app, value as JSONObject).toString()
             "badge" -> done {}
             "notify" -> notify(value as JSONObject)
             "notify.cancel" -> done { manager().cancel(value as String, MESSAGE) }
@@ -119,7 +121,37 @@ object Phone {
         val uri = Uri.parse(address)
         // Never one of the phone's own functions on a page's word.
         require(uri.scheme in setOf("http", "https", "mailto"))
-        app.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        val signIn = uri.isHierarchical && uri.getQueryParameter("redirect_uri")?.startsWith("http://127.0.0.1:") == true
+        main.post { if (signIn) signIn(uri) else show(uri) }
+    }
+
+    /** A second sign-in page that came while the browser still covered Relay. */
+    private var nextPage: Uri? = null
+
+    /**
+     * The browser brings the answer of a sign-in to the core. It lies over Relay's
+     * window for that, so that Relay can come back by itself.
+     */
+    private fun signIn(page: Uri) {
+        ConnectionService.toBrowser(app)
+        // Android lets only an app that is seen open something.
+        if (seen()) show(page) else nextPage = page
+    }
+
+    /** Relay's window is on the screen again. */
+    fun back(window: MainActivity) {
+        val page = nextPage.also { nextPage = null } ?: return ConnectionService.backFromBrowser(window)
+        show(page, window)
+    }
+
+    private fun show(page: Uri, over: MainActivity? = window.takeIf { seen() }) = try {
+        if (over != null && page.scheme != "mailto") {
+            CustomTabsIntent.Builder().build().launchUrl(over, page)
+        } else {
+            app.startActivity(Intent(Intent.ACTION_VIEW, page).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+    } catch (error: android.content.ActivityNotFoundException) {
+        Log.e(Core.TAG, "nothing on this phone opens the address", error)
     }
 
     // Android gives the text only to the app on the screen.

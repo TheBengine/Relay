@@ -52,6 +52,8 @@ android {
             initWith(getByName("debug"))
             applicationIdSuffix = ".friend"
         }
+        // The same as debug with a higher number, to update to.
+        create("newer") { initWith(getByName("debug")) }
     }
 
     sourceSets["main"].jniLibs.srcDir(made.resolve("lib"))
@@ -72,11 +74,17 @@ android {
     buildFeatures { buildConfig = true }
 }
 
+androidComponents.onVariants(androidComponents.selector().withBuildType("newer")) { variant ->
+    variant.outputs.forEach { it.versionCode.set(relayBuild + 1) }
+}
+
 kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
 
 dependencies {
     implementation("androidx.webkit:webkit:1.14.0")
     implementation("androidx.activity:activity-ktx:1.10.1")
     implementation("androidx.core:core-ktx:1.16.0")
+    // The browser over Relay's window while somebody signs in.
+    implementation("androidx.browser:browser:1.8.0")
     implementation(files(made.resolve("webrtc.jar")))
 }

@@ -32,6 +32,11 @@ class RefreshTests(unittest.TestCase):
         self.assertEqual(package['client_build'], {'version': '0.10.0', 'sequence': '20261121202926'})
         self.assertEqual(package['assets']['Relay-Setup.exe'], {'sha256': 'a' * 64, 'bytes': 114054845})
 
+    def test_the_phones_feed_names_its_own_file(self):
+        package = refresh.package_for({**RELEASE, 'channel': 'android'})
+        self.assertEqual(list(package['assets']), ['Relay-Android.apk'])
+        self.assertEqual(refresh.PLATFORMS['android'], 'android-arm64')
+
     def test_tag_must_match_the_live_installer_exactly(self):
         row = {'tag': 'v0.10.0-preview.20261121.2', 'sha256': 'a' * 64, 'bytes': 114054845,
                'path': 'updates/beta/targets/' + RELEASE['installer_target']}

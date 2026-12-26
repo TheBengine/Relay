@@ -93,6 +93,7 @@ class MainActivity : ComponentActivity() {
             }
         })
         Phone.window = this
+        Installer.seen(this)
         val problem = Core.start(this, invitation(intent))
         if (problem != null) return tell(problem, "Try again") { recreate() }
         if (SignedIn.saved(this)) ConnectionService.start(this)
@@ -120,6 +121,7 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         web?.onResume()
         Core.happened("focus", true)
+        Phone.back(this)
         askToStay()
         // A call that rings is shown by the page from here on.
         root.post(Ringing::look)
@@ -141,7 +143,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun invitation(intent: Intent?): String? =
-        intent?.takeIf { it.action == Intent.ACTION_VIEW }?.data?.takeIf { it.scheme == "relay" }?.toString()
+        intent?.takeIf { it.action == Intent.ACTION_VIEW }?.data?.takeIf { it.scheme == "relay" && it.host != "back" }?.toString()
 
     /** A notification was tapped: its chat opens, now or with the page. */
     private fun tapped(intent: Intent?) {
