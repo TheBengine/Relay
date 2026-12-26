@@ -142,7 +142,10 @@ await part('a call on a locked phone', async () => {
   picture('answered');
   shell('wm', 'dismiss-keyguard');
   shell('am', 'start', '-W', '-n', `${app}/io.github.thebengine.relay.MainActivity`);
-  await flx('voice.voice-control-bar.voice-control-bar-inner.button.disconnect').click();
+  await flx('channel.channel-view.dm-channel-view.button.open-call-sheet').click();
+  await pause(2000);
+  picture('private-call');
+  await page.evaluate(() => window.__relayHangUp());
   await until('the end of the call', async () => !(await seat()) && !inCall());
 });
 
@@ -166,6 +169,9 @@ await part('a friend with a camera', async () => {
   await pause(6000);
   picture('friend-enters');
   console.log('the friend sees:', (await hers.locator('body').innerText()).slice(-500));
+  const accept = hers.getByText('Accept and continue').locator('visible=true').first();
+  if (await accept.isVisible()) await accept.click();
+  await pause(3000);
   const join = hers.getByText('Join voice channel').locator('visible=true').first();
   if (await join.isVisible()) await join.click();
   await pause(3000);

@@ -42,9 +42,11 @@
   };
   Object.defineProperty(window, 'ipc', { value: Object.freeze({ postMessage: (text) => host.postMessage(text) }) });
 
-  // Relay cannot share the phone's screen, so a call has no button for it.
+  // Relay cannot share the phone's screen, so a call has no button for it. And
+  // a private call's strip begins below the bar with the name, not behind it.
   const looks = new CSSStyleSheet();
-  looks.replaceSync(`[data-flx$="button-container.screen-share-settings"], [data-flx$="stage-control-slot.screen-share"] { display: none !important }`);
+  looks.replaceSync(`[data-flx="channel.channel-view.dm-channel-view.div--3"] { padding-top: 4.75rem !important }
+    [data-flx$="button-container.screen-share-settings"], [data-flx$="stage-control-slot.screen-share"] { display: none !important }`);
   document.adoptedStyleSheets = [...document.adoptedStyleSheets, looks];
 
   // Android shows the app a request without its body. The body goes ahead over
