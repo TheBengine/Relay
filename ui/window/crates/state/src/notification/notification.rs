@@ -48,7 +48,7 @@ pub struct NotificationStore {
 }
 
 rx::store!(pub fn notification() -> NotificationStore = NotificationStore {
-    browser_notifications_enabled: Obs::default(),
+    browser_notifications_enabled: Obs::new(true),
     unread_message_badge_enabled: Obs::new(true),
     tts_notification_mode: Obs::new(tts_notification_mode::NEVER),
     notified: RefCell::new(Lru::new(CACHE_SIZE, u64::MAX)),
@@ -292,7 +292,8 @@ impl NotificationStore {
 pub fn start() {
     let store = notification();
     host::storage::persist("Notification")
-        .field("browserNotificationsEnabled", &store.browser_notifications_enabled)
+        // A name of its own: under Fluxer's, every profile has kept "off", which nobody had chosen.
+        .field("relayNotificationsEnabled", &store.browser_notifications_enabled)
         .field("unreadMessageBadgeEnabled", &store.unread_message_badge_enabled)
         .field("ttsNotificationMode", &store.tts_notification_mode)
         .start();

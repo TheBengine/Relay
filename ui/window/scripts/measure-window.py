@@ -43,7 +43,6 @@ SWITCH = """(name => new Promise(done => {
   for (const kind of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click'])
     hit.dispatchEvent(new (kind[0] === 'p' ? PointerEvent : MouseEvent)(kind, at));
   const look = () => {
-  if (at.frames.length < 60) at.frames.push(Math.round(performance.now()));
     if (document.querySelector(`[role=list][aria-label="Messages in ${name}"] [role=article]`)) requestAnimationFrame(() => {
       const after = new MessageChannel(); after.port1.onmessage = () => done(performance.now() - begin); after.port2.postMessage(0);
     });

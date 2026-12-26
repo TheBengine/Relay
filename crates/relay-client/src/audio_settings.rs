@@ -23,7 +23,9 @@ pub enum TransmissionMode {
 
 /// Enhanced adds click removal and voice isolation to RNNoise; Standard is
 /// RNNoise alone, as before; Studio is DPDFNet, which also removes music and
-/// other voices at 60 ms (`docs/audio-studio-level-20261030.md`).
+/// other voices at 60 ms (`docs/audio-studio-level-20261030.md`). Quality and
+/// Balanced are FastEnhancer, Benjamin's picks in a blind listening test
+/// (`docs/audio-low-delay-models-20261225.md`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[repr(u32)]
@@ -41,6 +43,8 @@ pub enum NoiseModel {
     RnNoiseNew = 9,
     DpdfNet8 = 10,
     DpdfNet2 = 11,
+    Quality = 12,
+    Balanced = 13,
 }
 
 impl NoiseModel {
@@ -57,6 +61,8 @@ impl NoiseModel {
             9 => Self::RnNoiseNew,
             10 => Self::DpdfNet8,
             11 => Self::DpdfNet2,
+            12 => Self::Quality,
+            13 => Self::Balanced,
             _ => Self::Enhanced,
         }
     }
@@ -69,6 +75,8 @@ impl NoiseModel {
         let samples = match self {
             Self::Enhanced | Self::Standard => nnnoiseless::DenoiseState::FRAME_SIZE,
             Self::Studio => crate::dpdfnet::DELAY_SAMPLES,
+            Self::Quality => crate::fastenhancer::Variant::Quality.delay_samples(),
+            Self::Balanced => crate::fastenhancer::Variant::Balanced.delay_samples(),
             Self::WebRtc => 335,
             Self::RnNoiseThenWebRtc | Self::WebRtcThenRnNoise => 815,
             _ => unreachable!("comparison models handled above"),
@@ -77,7 +85,7 @@ impl NoiseModel {
     }
 
     pub(crate) const RECOMMENDED: Self = Self::Enhanced;
-    pub(crate) const ALL: [Self; 12] = [Self::Enhanced, Self::Standard, Self::Studio,
+    pub(crate) const ALL: [Self; 14] = [Self::Enhanced, Self::Balanced, Self::Quality, Self::Standard, Self::Studio,
         Self::WebRtc, Self::RnNoiseThenWebRtc, Self::WebRtcThenRnNoise,
         Self::DeepFilter3, Self::DeepFilter3LowLatency, Self::Gtcrn, Self::RnNoiseNew,
         Self::DpdfNet8, Self::DpdfNet2];
@@ -85,6 +93,8 @@ impl NoiseModel {
     pub(crate) fn label(self) -> &'static str {
         match self {
             Self::Enhanced => "Enhanced · Recommended",
+            Self::Balanced => "Balanced · FastEnhancer small",
+            Self::Quality => "Quality · FastEnhancer mix90",
             Self::Standard => "RNNoise · Standard",
             Self::Studio => "Studio · Automatic",
             Self::WebRtc => "WebRTC noise suppression",
@@ -101,6 +111,8 @@ impl NoiseModel {
     pub(crate) fn description(self) -> &'static str {
         match self {
             Self::Enhanced => "The current recommended sound: RNNoise with Relay's click removal and voice isolation.",
+            Self::Balanced => "Between Enhanced and Quality: a clearer voice than Enhanced, with less processor power than Quality. Switches to RNNoise if this PC cannot keep up.",
+            Self::Quality => "The cleanest voice of the choices with a short delay. Switches to Balanced, then RNNoise, if this PC cannot keep up.",
             Self::Standard => "RNNoise alone, without Relay's extra click removal.",
             Self::Studio => "Automatically switches between DPDFNet 8, DPDFNet 2 and RNNoise if this PC cannot keep up. Use an exact model below for comparisons.",
             Self::WebRtc => "WebRTC's high-strength noise filter, without extra gain or echo processing.",

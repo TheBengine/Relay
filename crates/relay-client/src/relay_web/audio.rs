@@ -292,6 +292,8 @@ fn chain_preset_from(name: &str) -> Result<VoiceChainPreset, ApiError> {
 fn noise_model_name(model: NoiseModel) -> &'static str {
     match model {
         NoiseModel::Enhanced => "enhanced",
+        NoiseModel::Balanced => "balanced",
+        NoiseModel::Quality => "quality",
         NoiseModel::Standard => "standard",
         NoiseModel::Studio => "studio",
         NoiseModel::WebRtc => "web_rtc",
@@ -331,6 +333,9 @@ pub(crate) fn catalog(packet_samples: usize) -> Value {
             })
         })
         .collect();
+    let extra_ms = |model: NoiseModel| {
+        model.suppression_ms_for(packet_samples) - NoiseModel::Enhanced.suppression_ms_for(packet_samples)
+    };
     json!({
         "transmission": [
             {"value": "voice_activation", "label": "Voice Activity", "description": "Automatically transmit while you are speaking."},
@@ -339,7 +344,9 @@ pub(crate) fn catalog(packet_samples: usize) -> Value {
         ],
         "noise": {
             "simple": [
-                {"value": "enhanced", "label": "Enhanced (recommended)", "description": "Reduce background noise and keyboard clicks while keeping your voice clear."},
+                {"value": "enhanced", "label": "Enhanced (recommended)", "description": "Reduce background noise and keyboard clicks while keeping your voice clear. The shortest delay and the lightest on your PC."},
+                {"value": "balanced", "label": "Balanced", "description": format!("A clearer voice than Enhanced when there is noise. Adds about {} ms of delay and uses more processor power.", extra_ms(NoiseModel::Balanced))},
+                {"value": "quality", "label": "Quality", "description": format!("The cleanest voice. Adds about {} ms of delay and uses the most processor power. If your PC cannot keep up, Relay switches to a lighter filter by itself.", extra_ms(NoiseModel::Quality))},
                 {"value": "none", "label": "None", "description": "No noise filter. Other microphone settings still apply."},
             ],
             "models": noise_models,

@@ -209,20 +209,21 @@ pub fn RelaySharePicker(mode: PickerMode) -> Node {
                         on_windows.set(next == "apps");
                         selected.set(None);
                     }} />
+                // Above the pictures, because a click on one starts the share.
+                <Switch label={tr!("Share application sound")}
+                    description={tr!("Only the sound of the window you share. Your voice and other apps are not included.")}
+                    value={audio_allowed && application_audio.get()} disabled={!audio_allowed}
+                    onChange={move |on: bool| application_audio.set(on)} data-flx="relay.share-picker.application-audio" />
                 {if failed.get() {
                     alert(tr!("Relay could not list your screens and windows."), "relay.share-picker.error")
                 } else {
                     jsx! { <div className={styles::grid} data-flx="voice.screen-share-picker-modal.grid">{cards()}</div> }
                 }}
-                <Switch label={tr!("Share application sound")}
-                    description={tr!("Only the sound of the window you share. Your voice and other apps are not included.")}
-                    value={audio_allowed && application_audio.get()} disabled={!audio_allowed}
-                    onChange={move |on: bool| application_audio.set(on)} data-flx="relay.share-picker.application-audio" />
-                <Switch label={tr!("Layered video (VP9)")}
+                <Switch label={tr!("Adapt to slow connections")}
                     description={if hardware {
-                        tr!("Choose Automatic encoding in Voice & Video to enable VP9 layers.")
+                        tr!("Needs Automatic encoding, which you choose in Voice & video.")
                     } else {
-                        tr!("Viewers on slow connections get a smaller picture instead of stutter. Uses the software encoder.")
+                        tr!("Viewers on slow connections get a smaller picture instead of stutter. Uses more of this PC's processor.")
                     }}
                     disabled={hardware} value={!hardware && layered.get()} onChange={move |on: bool| layered.set(on)}
                     data-flx="relay.share-picker.layered" />

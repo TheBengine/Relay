@@ -72,3 +72,8 @@ the reply mention preference across a reload.
 | `window/005`, `RelayCallAttempt.ts`, `RelayDevices.ts`, `VoiceSections.tsx`: a private call may ring to its end, ends at once when it is declined, hanging up and muting reach Relay while it rings, a friend in another call is said to be busy, a device saved by name is listed once (PR 128) | found by the call test of this window and written here first: `area-calls/src/engine/{connection,media_engine,local_audio}.rs`, `commands/call_utils.rs`, `voice_sections.rs`; `scripts/test-accounts-and-servers.py groups` tries both windows |
 | `RelayRestart.ts`: only errors, notes and texts are repeated (PR 122) | the same from the beginning |
 | `relay_only/017`, `RelayRoute.ts`, `RelayRouteSign.tsx`: the line above the person's name says which way Relay reaches the server on screen | `area-relay/src/relay/{state/relay_route,components/relay_route_sign}.rs`, slot `RELAY_ROUTE_SIGN` |
+| `window/008`, `RelaySharePicker.tsx`: notifications are on until switched off, no address of the page on the start screen, the sound of a shared window is chosen above the pictures | the same: `state/src/notification`, `area-relay/src/layout/auth_layout.rs`, `area-calls/src/relay/share_picker.rs` |
+
+Only in ours, on purpose: plain words and a button in an empty friends list, "Friend's username" in the field for adding
+one, "Send this link to a friend" when no friend is listed, no "mobile push notifications" for a folder, and no
+"Refresh and try again", as the window has nothing to refresh.

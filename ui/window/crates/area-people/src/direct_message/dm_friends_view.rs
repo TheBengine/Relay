@@ -116,11 +116,12 @@ pub fn DMFriendsView() -> Node {
     });
     use_document_title(vec![tr!("My friends")]);
     let tab = active.get();
+    let on_add = Callback::new(move |()| active.set(FriendsTab::Add));
     let content = match tab {
         FriendsTab::Add => jsx! { <AddFriendView /> },
         FriendsTab::Pending => jsx! { <PendingFriendsView searchQuery={search_query.get()} /> },
-        FriendsTab::Online => jsx! { <FriendsList key="online" showOnlineOnly={true} searchQuery={search_query.get()} /> },
-        FriendsTab::All => jsx! { <FriendsList key="all" showOnlineOnly={false} searchQuery={search_query.get()} /> },
+        FriendsTab::Online => jsx! { <FriendsList key="online" onAdd={on_add} showOnlineOnly={true} searchQuery={search_query.get()} /> },
+        FriendsTab::All => jsx! { <FriendsList key="all" onAdd={on_add} showOnlineOnly={false} searchQuery={search_query.get()} /> },
     };
     let placeholder = match tab {
         FriendsTab::Online => tr!("Search online friends"),

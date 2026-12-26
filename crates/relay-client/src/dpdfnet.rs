@@ -463,7 +463,7 @@ fn energy(block: &[f32; BLOCK]) -> f32 {
     block.iter().map(|v| v * v).sum::<f32>() / BLOCK as f32
 }
 
-fn crossfade(from: &[f32; BLOCK], to: &[f32; BLOCK]) -> [f32; BLOCK] {
+pub(crate) fn crossfade(from: &[f32; BLOCK], to: &[f32; BLOCK]) -> [f32; BLOCK] {
     let mut out = [0.0; BLOCK];
     for (n, sample) in out.iter_mut().enumerate() {
         let w = (n + 1) as f32 / BLOCK as f32;

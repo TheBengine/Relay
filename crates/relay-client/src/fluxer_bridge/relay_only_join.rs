@@ -170,6 +170,11 @@ fn parse_server_address(raw: &str) -> Result<(String, Option<String>), String> {
     if has_scheme {
         return normalize_url(trimmed).map(|url| (url, None));
     }
+    // One word is no address people give each other. Trying it would only end
+    // in "check your firewall" for somebody who pasted the wrong thing.
+    if !trimmed.contains(['.', ':']) && !trimmed.eq_ignore_ascii_case("localhost") {
+        return Err("That isn't a server address. It looks like myserver.example or 1.2.3.4:4580.".into());
+    }
     let https = normalize_url(&format!("https://{trimmed}"))?;
     let http = normalize_url(&format!("http://{trimmed}")).ok();
     Ok((https, http))
@@ -453,7 +458,14 @@ pub(super) fn action(core: &mut Core, join: &mut Join, action: &str) -> Result<b
                     check(core, join, false);
                 }
                 Err(addr_error) => {
-                    join.error = Some(if join.direct_sign_in { addr_error } else { invite_error });
+                    let one_word = !join.text.trim().contains(['.', ':', '/']);
+                    join.error = Some(if join.direct_sign_in {
+                        addr_error
+                    } else if one_word {
+                        "That isn't an invitation or a server address. Copy the whole link your friend sent you and paste it here.".into()
+                    } else {
+                        invite_error
+                    });
                 }
             },
         },
@@ -684,8 +696,9 @@ fn guests_welcome(join: &Join) -> bool {
         && matches!(&join.form.setup.result, Some(Ok(server)) if server.guest_join)
 }
 
-/// A refused guest join: a guest has no password, so say what is missing.
-const GUEST_REFUSED: &str = "This server lets guests in only with an invitation. Ask a member for an invitation link, or sign in with an account.";
+/// A refused join by somebody who came with an invitation: the server takes
+/// each one once and for a limited time, and says no more than "Access denied".
+const INVITATION_REFUSED: &str = "This invitation has already been used or has expired. Ask your friend for a new one.";
 
 /// Whether the account step shows the only-a-name form (egui `guest_join::Form`).
 fn only_a_name(join: &Join) -> bool {
@@ -864,7 +877,9 @@ fn refused_attempt(join: &mut Join, error: &str) {
     }
     join.factor_required |= error == relay_protocol::AUTHENTICATOR_REQUIRED || error == relay_protocol::AUTHENTICATOR_INVALID;
     join.error = Some(if was_guest && error.trim() == "Access denied" {
-        GUEST_REFUSED.into()
+        INVITATION_REFUSED.into()
+    } else if join.form.registering && !join.form.invite.trim().is_empty() && error.trim() == "Access denied" {
+        format!("{INVITATION_REFUSED} If you already have an account here, sign in.")
     } else {
         friendly(error, join.form.registering)
     });
@@ -1397,7 +1412,12 @@ fn account_view_for(join: &Join, view: &mut FlowView, signed_in: bool) {
         Variant::Secondary,
     );
     switch.enabled = !signing;
-    view.actions.push(switch);
+    // Nobody has an account on a server that waits for its first one.
+    let first = join.own_server && registering
+        && matches!(&join.form.setup.result, Some(Ok(server)) if server.setup_required == Some(true));
+    if !first {
+        view.actions.push(switch);
+    }
     if guests_welcome(join) && join.use_account && !join.own_server && super::super::account::relay_account().is_none() {
         let mut guest = Action::new("only_a_name", "Join with only a name", Variant::Secondary);
         guest.enabled = !signing;
@@ -1684,6 +1704,8 @@ mod tests {
         assert!(fallback.is_none());
 
         assert!(parse_server_address("has space").is_err());
+        assert!(parse_server_address("hello").is_err());
+        assert!(parse_server_address("localhost").is_ok());
     }
 
     #[test]

@@ -216,25 +216,8 @@ if [ -z "$previous_only" ]; then
 	"$repo/ui/window/scripts/ship.sh" "$out" "$work"
 	[ -f "$out/index-rust.html" ] || { echo "the build left no index-rust.html" >&2; exit 1; }
 fi
+python3 "$repo/ui/pack.py" trim "$out"
 echo "interface files written to $out"
 if [ -n "$archive" ]; then
-	# Fixed order and dates, so the same input gives the same file.
-	python3 - "$out" "$archive" <<'PY'
-import os, sys, zipfile
-folder, archive = sys.argv[1], sys.argv[2]
-names = sorted(
-    os.path.relpath(os.path.join(base, name), folder).replace(os.sep, "/")
-    for base, _, files in os.walk(folder)
-    for name in files
-)
-stored = (".woff2", ".png", ".webp", ".avif", ".mp3", ".ogg", ".gz", ".jpg")
-with zipfile.ZipFile(archive, "w") as out:
-    for name in names:
-        info = zipfile.ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))
-        info.external_attr = 0o644 << 16
-        info.compress_type = zipfile.ZIP_STORED if name.endswith(stored) else zipfile.ZIP_DEFLATED
-        with open(os.path.join(folder, name), "rb") as file:
-            out.writestr(info, file.read(), compresslevel=9)
-print(f"{len(names)} files packed into {archive}")
-PY
+	python3 "$repo/ui/pack.py" archive "$out" "$archive"
 fi

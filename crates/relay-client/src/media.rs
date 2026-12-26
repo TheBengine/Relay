@@ -3679,11 +3679,18 @@ fn capture_processing_samples(packet_samples: usize, controls: &AudioControls) -
     }
 }
 
-/// Studio's model takes up to a second to build: start it as soon as the
-/// setting is chosen, so a call does not begin on the stand-in.
+/// Some models take up to a second to build: start as soon as the setting is
+/// chosen, so a call does not begin on the stand-in.
 fn prepare_noise_model(settings: &AudioSettings) {
-    if settings.noise_suppression && settings.noise_model == crate::audio_settings::NoiseModel::Studio {
-        crate::dpdfnet::prepare();
+    use crate::audio_settings::NoiseModel;
+    if !settings.noise_suppression {
+        return;
+    }
+    match settings.noise_model {
+        NoiseModel::Studio => crate::dpdfnet::prepare(),
+        NoiseModel::Quality => crate::fastenhancer::prepare(crate::fastenhancer::Variant::Quality),
+        NoiseModel::Balanced => crate::fastenhancer::prepare(crate::fastenhancer::Variant::Balanced),
+        _ => {}
     }
 }
 

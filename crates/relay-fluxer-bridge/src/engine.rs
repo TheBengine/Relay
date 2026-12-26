@@ -139,6 +139,31 @@ pub struct Engine {
     tickets: HashMap<u64, u64>,
     next_ticket: u64,
     effects: Vec<Effect>,
+    /// How many events went to the page.
+    sent: u64,
+    /// The last snapshot of each guild the page got.
+    snapshots: HashMap<String, Snapshot>,
+}
+
+/// Relay's core looks at the server every few seconds, mostly to find that
+/// nothing happened. The page then need not go through the whole community
+/// again.
+struct Snapshot {
+    print: u64,
+    /// `Engine::sent` right after it. A later event may have changed what the
+    /// page knows, so the next snapshot goes out even if it is the same.
+    sent: u64,
+    at_ms: u64,
+}
+
+/// An unchanged snapshot still goes out this often.
+const SNAPSHOT_AGAIN_MS: u64 = 60_000;
+
+fn print_of(value: &Value) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut hasher = std::hash::DefaultHasher::new();
+    value.to_string().hash(&mut hasher);
+    hasher.finish()
 }
 
 impl Engine {
@@ -153,6 +178,8 @@ impl Engine {
             tickets: HashMap::new(),
             next_ticket: 1,
             effects: Vec::new(),
+            sent: 0,
+            snapshots: HashMap::new(),
         }
     }
 
@@ -300,14 +327,23 @@ impl Engine {
         online: &dyn Fn(&str, &str) -> bool,
     ) {
         let guild_id = guild["id"].as_str().unwrap_or_default().to_owned();
-        self.dispatch(&Dispatch {
-            event: if initial {
-                "GUILD_CREATE"
-            } else {
-                "GUILD_SYNC"
-            },
-            data: guild,
-        });
+        let print = print_of(&guild);
+        let known = !initial
+            && self.snapshots.get(&guild_id).is_some_and(|last| {
+                last.print == print
+                    && last.sent == self.sent
+                    && now_ms.saturating_sub(last.at_ms) < SNAPSHOT_AGAIN_MS
+            });
+        if !known {
+            self.dispatch(&Dispatch {
+                event: if initial {
+                    "GUILD_CREATE"
+                } else {
+                    "GUILD_SYNC"
+                },
+                data: guild,
+            });
+        }
         let mut updates = Vec::new();
         for (&conn, connection) in &mut self.connections {
             let Some(view) = &mut connection.members else {
@@ -356,6 +392,16 @@ impl Engine {
         }
         for (conn, page) in updates {
             self.dispatch_to(conn, &page);
+        }
+        // The list of members is not part of the snapshot.
+        if known {
+            if let Some(last) = self.snapshots.get_mut(&guild_id) {
+                last.sent = self.sent;
+            }
+        } else {
+            let sent = self.sent;
+            self.snapshots
+                .insert(guild_id, Snapshot { print, sent, at_ms: now_ms });
         }
     }
 
@@ -493,6 +539,7 @@ impl Engine {
             return;
         };
         let outs = connection.session.dispatch(dispatch);
+        self.sent += 1;
         self.put(conn, outs, 0, &|_, _| true)
             .into_iter()
             .for_each(drop);

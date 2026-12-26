@@ -72,7 +72,7 @@ pub fn show_voice_member_moderation_failed_modal(error: &Error, fallback_title: 
             (tr!("They left the call"), tr!("This member isn't connected to voice any more."))
         }
         Some(api_error_codes::UNKNOWN_MEMBER) => {
-            (tr!("Member not found"), tr!("This member is no longer in the community. Refresh and try again."))
+            (tr!("Member not found"), tr!("This member is no longer in the community."))
         }
         _ => (fallback_title, tr!("Something went wrong. Please try again in a moment.")),
     };
