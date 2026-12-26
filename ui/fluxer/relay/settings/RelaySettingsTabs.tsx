@@ -26,6 +26,7 @@ import type React from 'react';
 import {createElement} from 'react';
 import {RELAY_ADMIN_GUILD_TABS, type RelayAdminGuildTabType} from '../guild_admin/RelayAdminTabs';
 import type {RelayPanel as PanelId} from '../host/methods';
+import {phoneHidesTab} from '../host/RelayPhone';
 import RelayConnectionsTab from './RelayConnectionsTab';
 import RelayEncryptionTab from './RelayEncryptionTab';
 import {RelayPanel} from './RelayPanel';
@@ -58,13 +59,14 @@ export interface RelayUserTab {
 }
 
 /** New user-settings tabs. */
-export const RELAY_USER_TABS: Array<RelayUserTab> = [
+const ALL_USER_TABS: Array<RelayUserTab> = [
 	{type: 'relay_encryption', category: 'user_settings', label: msg`Encryption`, icon: LockKeyIcon, after: 'privacy_safety', component: RelayEncryptionTab as TabComponent}, // R1-R9
 	{type: 'relay_connections', category: 'app_settings', label: msg`Network`, icon: ShareNetworkIcon, after: 'voice_video', component: RelayConnectionsTab as TabComponent}, // R37-R40
 	{type: 'relay_storage', category: 'app_settings', label: msg`Storage`, icon: DatabaseIcon, after: 'advanced_settings', component: panelTab('storage', 'relay_storage')}, // R52
 	{type: 'relay_updates', category: 'app_settings', label: msg`Updates`, icon: ArrowsClockwiseIcon, after: 'relay_storage', component: panelTab('updates', 'relay_updates')}, // R61
 	{type: 'relay_help', category: 'app_settings', label: msg`Help`, icon: LifebuoyIcon, after: 'relay_updates', component: panelTab('help', 'relay_help')}, // R62
 ];
+export const RELAY_USER_TABS = ALL_USER_TABS.filter((tab) => !phoneHidesTab(tab.type));
 
 /** Fluxer tabs whose content Relay replaces (same place in the list, same id). */
 /**
@@ -73,7 +75,12 @@ export const RELAY_USER_TABS: Array<RelayUserTab> = [
  * Fluxer's cloud; Relay's own connections are the Network tab. "Applications"
  * makes bots for Fluxer's API, which Relay does not have.
  */
-export const RELAY_HIDDEN_USER_TABS: ReadonlyArray<string> = ['linked_accounts', 'authorized_apps', 'applications'];
+export const RELAY_HIDDEN_USER_TABS: ReadonlyArray<string> = [
+	'linked_accounts',
+	'authorized_apps',
+	'applications',
+	...(phoneHidesTab('keybinds') ? ['keybinds'] : []),
+];
 
 export const RELAY_REPLACED_USER_TABS: Record<string, TabComponent> = {
 	voice_video: RelayVoiceVideoTab as TabComponent, // R13-R35
@@ -108,7 +115,7 @@ export interface RelayGuildTab {
 }
 
 /** New server-settings tabs (the admin thread agreed they go in GuildSettingsConstants first). */
-export const RELAY_GUILD_TABS: Array<RelayGuildTab> = [
+const ALL_GUILD_TABS: Array<RelayGuildTab> = [
 	{type: 'relay_hosting', category: 'guild_settings', label: msg`Hosting`, icon: HardDrivesIcon, adminOnly: true, component: panelTab('hosting', 'relay_hosting')}, // R42 R46
 	{type: 'relay_hosts', category: 'guild_settings', label: msg`Hosts`, icon: UsersThreeIcon, adminOnly: false, component: panelTab('hosts', 'relay_hosts')}, // R43-R45
 	{type: 'relay_backups', category: 'guild_settings', label: msg`Backups`, icon: CloudArrowUpIcon, adminOnly: true, component: panelTab('backups', 'relay_backups')}, // R47
@@ -118,6 +125,7 @@ export const RELAY_GUILD_TABS: Array<RelayGuildTab> = [
 	// The server admin thread's tabs (reports ...), filled in guild_admin/RelayAdminTabs.ts.
 	...RELAY_ADMIN_GUILD_TABS,
 ];
+export const RELAY_GUILD_TABS = ALL_GUILD_TABS.filter((tab) => !phoneHidesTab(tab.type));
 
 /** Entry points outside settings, for the patch list. */
 export const RELAY_ENTRY_POINTS = {

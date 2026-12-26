@@ -51,6 +51,36 @@ try {
   await pause(3000);
   picture('sent');
 
+  // A finger held on a message opens what can be done with it, and lifting it
+  // chooses nothing. The back button closes that, then goes to the channels.
+  // The page begins under the status bar, 24 points high on this phone.
+  const at = await page.locator('[data-message-id]').last().evaluate((message) => {
+    const place = message.getBoundingClientRect();
+    return { x: 150 * devicePixelRatio, y: (place.bottom - 12 + 24) * devicePixelRatio };
+  });
+  const point = [at.x, at.y].map((value) => String(Math.round(value)));
+  adb('shell', 'input', 'swipe', ...point, ...point, '900');
+  await pause(1000);
+  picture('held');
+  const copy = page.getByText('Copy message', { exact: true }).last();
+  await copy.waitFor();
+  const back = async () => {
+    adb('shell', 'input', 'keyevent', 'KEYCODE_BACK');
+    await pause(1500);
+  };
+  await back();
+  if (await copy.isVisible()) throw new Error('the back button did not close the sheet');
+  await back();
+  picture('back');
+  const place = new URL(page.url()).pathname.split('/').filter(Boolean);
+  if (place.length !== 2) throw new Error(`the back button led to ${place.join('/')}`);
+  await page.getByText('You', { exact: true }).last().click();
+  await page.getByRole('button', { name: /settings/i }).first().click();
+  await pause(1500);
+  picture('settings');
+  await back();
+  await back();
+
   // The same after Android ended the app: still signed in.
   // A new connection, or Playwright hands out the page of the ended app.
   await device.close();
@@ -69,6 +99,14 @@ try {
   } finally {
     picture('again');
   }
+  if (!(await again.getByText('Hello from a phone').last().isVisible())) {
+    await again.locator('[aria-label*="The Commons"]').first().click();
+    await again.getByText('general', { exact: true }).last().click();
+    await again.getByText('Hello from a phone').last().waitFor();
+  }
+  await pause(1500);
+  picture('channel-again');
+  if (await again.locator('[data-flx^="channel.divider.unread-line"], [data-flx^="channel.divider.unread-badge"]').count()) throw new Error('a message of their own is marked as new');
 } finally {
   if (faults.length) console.log('faults of the page:\n' + faults.join('\n'));
   await device.close();
