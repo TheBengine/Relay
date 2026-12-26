@@ -174,16 +174,15 @@ await part('a friend with a camera', async () => {
   await field.fill('Mira');
   await press('Sign in');
   await hers.locator('[aria-label*="The Commons"]').first().click();
+  // She has to say yes to a server without encryption before she can call there.
+  await press('general');
+  await press('Accept and continue');
+  await pause(1500);
+  shell('input', 'keyevent', 'BACK');
+  await pause(1500);
   await press(roomName);
   await pause(6000);
   picture('friend-enters');
-  console.log('the friend sees:', (await hers.locator('body').innerText()).slice(-500));
-  const accept = hers.getByText('Accept and continue').locator('visible=true').first();
-  if (await accept.isVisible()) await accept.click();
-  await pause(3000);
-  const join = hers.getByText('Join voice channel').locator('visible=true').first();
-  if (await join.isVisible()) await join.click();
-  await pause(3000);
   await hers.locator('button[aria-label*="camera" i]').locator('visible=true').first().click();
   await pause(8000);
   picture('friend');
