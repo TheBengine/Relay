@@ -52,6 +52,12 @@ class MainActivity : ComponentActivity() {
         attached?.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result.resultCode, result.data))
         attached = null
     }
+    private val screen = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        askingForScreen = false
+        Screen.answered(result.resultCode, result.data)
+    }
+    private var askingForScreen = false
+
     /** Android asks one thing at a time. */
     private val questions = ArrayDeque<Pair<String, (Boolean) -> Unit>>()
     private val permission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
@@ -206,6 +212,8 @@ class MainActivity : ComponentActivity() {
                     val said = message.data ?: return@addWebMessageListener
                     if (said.startsWith(SURROUND)) {
                         runCatching { surround(Color.parseColor(said.removePrefix(SURROUND))) }
+                    } else if (said == "screen") {
+                        askForScreen()
                     } else {
                         page.heard(said)
                     }
@@ -239,6 +247,13 @@ class MainActivity : ComponentActivity() {
     fun ask(what: String, answered: (Boolean) -> Unit) {
         questions.addLast(what to answered)
         if (questions.size == 1) askNow(what)
+    }
+
+    /** The person pressed the button that shares the screen. The core hears of a yes. */
+    private fun askForScreen() {
+        if (askingForScreen || Sound.call == null) return
+        askingForScreen = true
+        screen.launch(Screen.question())
     }
 
     private fun askNow(what: String) {

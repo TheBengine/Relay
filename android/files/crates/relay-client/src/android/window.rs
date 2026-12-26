@@ -143,7 +143,7 @@ pub(crate) fn with_webview(run: Box<dyn FnOnce(&()) + Send>) {
 
 pub(crate) fn happened(what: &str, with: &Value) {
     match what {
-        "decline" | "hangup" | "routes" => {
+        "decline" | "hangup" | "routes" | "screen" | "screen.failed" => {
             if let Some(window) = WINDOW.get() {
                 window.send(HostEvent::Phone { what: what.to_owned(), with: with.clone() });
             }
