@@ -3610,7 +3610,7 @@ index b1bc9a3a94c076c76114adbcc18fa7560486dd7e..f381bfcaab6c2f51e2f8868bb9a5f9ea
      }
      pub fn clicked(&self) -> Vec<NotificationClick> {
 diff --git a/crates/relay-client/src/rtc.rs b/crates/relay-client/src/rtc.rs
-index c31a2597bd644fc23ccc4fd165f826119094ca28..05058b7da630bdf7a0a30764187a1028df5d01ab 100644
+index c31a2597bd644fc23ccc4fd165f826119094ca28..4adfe6bd6e7c3c43807ea58cd414f44978562272 100644
 --- a/crates/relay-client/src/rtc.rs
 +++ b/crates/relay-client/src/rtc.rs
 @@ -10,6 +10,8 @@ use crate::e2ee::CallKeys;
@@ -3799,7 +3799,18 @@ index c31a2597bd644fc23ccc4fd165f826119094ca28..05058b7da630bdf7a0a30764187a1028
  async fn pump_application_audio(
      publication: &mut Publication,
      state: &WorkerState,
-@@ -3803,6 +3805,9 @@ async fn update_video_adaptation(publication: &mut Publication, state: &WorkerSt
+@@ -3460,7 +3462,9 @@ async fn pump_application_audio(
+         // The native source's extra20ms queue can time out during reconnect and
+         // retire healthy application audio. Its direct path accepts exact10ms
+         // stereo chunks; preserve every sample and the same40ms whole-frame limit.
+-        let deadline = tokio::time::Instant::now() + Duration::from_millis(40);
++        // A phone stands still for longer now and then, and goes on.
++        let longest = if cfg!(target_os = "android") { 1000 } else { 40 };
++        let deadline = tokio::time::Instant::now() + Duration::from_millis(longest);
+         for samples in frame.samples.chunks_exact(480 * 2) {
+             if !current_source(state, camera, publication.generation) {
+                 audio.source.clear_buffer();
+@@ -3803,6 +3807,9 @@ async fn update_video_adaptation(publication: &mut Publication, state: &WorkerSt
  /// ratio kept (rounded as `image` resizes), never enlarged, even for 4:2:0.
  fn profile_dimensions(width: u32, height: u32, profile: VideoProfile) -> (u32, u32) {
      let (max_width, max_height) = profile.quality.dimensions();
@@ -3809,7 +3820,7 @@ index c31a2597bd644fc23ccc4fd165f826119094ca28..05058b7da630bdf7a0a30764187a1028
      let (width, height) = if width <= max_width && height <= max_height {
          (width, height)
      } else {
-@@ -4054,7 +4059,9 @@ fn pump_video(
+@@ -4054,7 +4061,9 @@ fn pump_video(
          // Preview conversion competes with the encoder. Keep the published
          // stream at its negotiated rate and limit only the local thumbnail.
          let next_preview = preview_deadline(publication.next_preview_us, timestamp_us, camera);
