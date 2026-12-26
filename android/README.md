@@ -29,8 +29,18 @@ the rest of that interface.
   threads, never the window's.
 - Saved sign-ins and keys are files locked with a master key, which the phone's
   key store locks (`MasterKey.kt`, `vault.rs`).
+- The connection between homes (`iroh-helper/`) is the same separate program as on
+  Windows. Android runs a program only from the app's library folder, so it is
+  packed as `librelay_iroh.so`.
 - The core lives as long as the process. `ConnectionService` keeps the process
   while the window is away.
+
+## What Android refuses an app
+
+Hard links, file locks through Rust's standard library, and looking at the folders
+above the app's own (which hang below links). `own_files.rs` has the other way;
+use it when shared code does one of these. Programs outside the library folder do
+not start. The microphone and the camera need a question to the person first.
 
 ## Building
 
@@ -39,7 +49,8 @@ the rest of that interface.
     android/scripts/try.sh APK relay-server OUT       # on a running emulator
 
 `scripts/build.sh` names what it needs. The workflow "Relay for Android" does all
-of it and keeps the package and pictures of each step.
+of it and keeps the package and pictures of each step; the log of the test has small
+copies of the pictures. A change of the test alone uses the package made before.
 
 To change the shared source: `scripts/assemble.sh WORK` makes a work copy, edit
 there, `scripts/save.sh WORK` writes `patches/` and `files/` back. When shared
