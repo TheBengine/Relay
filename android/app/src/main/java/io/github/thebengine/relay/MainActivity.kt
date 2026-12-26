@@ -1,0 +1,214 @@
+package io.github.thebengine.relay
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient
+import android.webkit.WebView
+import android.widget.Button
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
+import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.webkit.JavaScriptReplyProxy
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
+
+/** Relay's window: the interface in a browser surface over the whole screen. */
+class MainActivity : ComponentActivity() {
+    private lateinit var root: FrameLayout
+    private var web: WebView? = null
+    private var toPage: JavaScriptReplyProxy? = null
+    private var notice: View? = null
+
+    private var chosen: ((Uri?) -> Unit)? = null
+    private val chooser = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        chosen.also { chosen = null }?.invoke(uri)
+    }
+    private var attached: ValueCallback<Array<Uri>>? = null
+    private val attachments = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        attached?.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result.resultCode, result.data))
+        attached = null
+    }
+    private val permission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
+
+    override fun onCreate(state: Bundle?) {
+        super.onCreate(state)
+        enableEdgeToEdge()
+        root = FrameLayout(this)
+        setContentView(root)
+        // The page keeps clear of the clock, the camera, the bar and the keyboard.
+        ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
+            val taken = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout() or WindowInsetsCompat.Type.ime(),
+            )
+            view.setPadding(taken.left, taken.top, taken.right, taken.bottom)
+            WindowInsetsCompat.CONSUMED
+        }
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                val web = web
+                // Out of Relay, but it stays connected.
+                if (web == null || !web.canGoBack()) moveTaskToBack(true) else web.goBack()
+            }
+        })
+        Phone.window = this
+        val problem = Core.start(this, invitation(intent))
+        if (problem != null) return tell(problem, "Try again") { recreate() }
+        ConnectionService.start(this)
+        if (Build.VERSION.SDK_INT >= 33) permission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        tapped(intent)
+        if (Core.origin != null) load()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        invitation(intent)?.let { Core.happened("invitation", it) }
+        tapped(intent)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        web?.onResume()
+        Core.happened("focus", true)
+    }
+
+    override fun onStop() {
+        Core.happened("focus", false)
+        super.onStop()
+    }
+
+    override fun onDestroy() {
+        if (Phone.window === this) Phone.window = null
+        dropPage()
+        super.onDestroy()
+    }
+
+    private fun invitation(intent: Intent?): String? =
+        intent?.takeIf { it.action == Intent.ACTION_VIEW }?.data?.takeIf { it.scheme == "relay" }?.toString()
+
+    private fun tapped(intent: Intent?) {
+        val id = intent?.getLongExtra(NOTIFICATION, 0) ?: 0
+        if (id > 0) Core.happened("notification", id)
+    }
+
+    private fun dropPage() {
+        toPage = null
+        web?.let {
+            root.removeView(it)
+            it.destroy()
+        }
+        web = null
+    }
+
+    @SuppressLint("SetJavaScriptEnabled", "RequiresFeature")
+    fun load() {
+        val origin = Core.origin ?: return
+        notice?.let(root::removeView)
+        notice = null
+        val address = "$origin/channels/@me"
+        web?.let { return it.loadUrl(address) }
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+            return tell("Relay needs a newer Android System WebView. Update it in the Play Store and open Relay again.", "Close") { finish() }
+        }
+        WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
+        val page = Page { runOnUiThread { dropPage(); load() } }
+        web = WebView(this).apply {
+            setBackgroundColor(getColor(R.color.background))
+            overScrollMode = View.OVER_SCROLL_NEVER
+            settings.apply {
+                javaScriptEnabled = true
+                domStorageEnabled = true
+                allowFileAccess = false
+                allowContentAccess = false
+                mediaPlaybackRequiresUserGesture = false
+                setGeolocationEnabled(false)
+                setSupportZoom(false)
+                // The interface follows the phone's text size itself.
+                textZoom = 100
+            }
+            webViewClient = page
+            webChromeClient = Chrome()
+            WebViewCompat.addWebMessageListener(this, "relayHost", setOf(origin)) { _, message, _, mainFrame, reply ->
+                if (mainFrame) {
+                    toPage = reply
+                    message.data?.let(page::heard)
+                }
+            }
+            root.addView(this, 0, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+            loadUrl(address)
+        }
+    }
+
+    fun toPage(message: String) {
+        toPage?.postMessage(message)
+    }
+
+    fun trouble(what: String?) {
+        if (what == null) {
+            notice?.let(root::removeView)
+            notice = null
+            return
+        }
+        tell("Relay's interface did not appear.", "Load again") { dropPage(); load() }
+    }
+
+    fun choose(types: Array<String>, done: (Uri?) -> Unit) {
+        chosen?.invoke(null)
+        chosen = done
+        chooser.launch(types)
+    }
+
+    /** Relay's own words when there is no page to say them. */
+    private fun tell(text: String, action: String, act: () -> Unit) {
+        notice?.let(root::removeView)
+        val space = (24 * resources.displayMetrics.density).toInt()
+        notice = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(space, space, space, space)
+            setBackgroundColor(getColor(R.color.background))
+            addView(TextView(context).apply {
+                this.text = text
+                textSize = 17f
+                gravity = Gravity.CENTER
+                setPadding(0, 0, 0, space)
+            })
+            addView(Button(context).apply {
+                this.text = action
+                setOnClickListener { act() }
+            }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+        }.also { root.addView(it, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)) }
+    }
+
+    private inner class Chrome : WebChromeClient() {
+        override fun onShowFileChooser(view: WebView, result: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
+            attached?.onReceiveValue(null)
+            attached = result
+            return try {
+                attachments.launch(params.createIntent().putExtra(Intent.EXTRA_ALLOW_MULTIPLE, params.mode == FileChooserParams.MODE_OPEN_MULTIPLE))
+                true
+            } catch (_: android.content.ActivityNotFoundException) {
+                attached = null
+                false
+            }
+        }
+    }
+
+    companion object {
+        const val NOTIFICATION = "notification"
+    }
+}

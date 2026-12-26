@@ -1,0 +1,63 @@
+// Drives the page inside the app (see try.sh): try.mjs APP SERVER OUT
+import { execFileSync } from 'node:child_process';
+import { writeFileSync } from 'node:fs';
+import { _android as android } from 'playwright';
+
+const [app, server, out] = process.argv.slice(2);
+const adb = (...words) => execFileSync('adb', words, { maxBuffer: 1 << 26 });
+let count = 0;
+const picture = (name) => {
+  writeFileSync(`${out}/${String(++count).padStart(2, '0')}-${name}.png`, adb('exec-out', 'screencap', '-p'));
+  console.log('picture', name);
+};
+const pause = (ms) => new Promise((done) => setTimeout(done, ms));
+
+const [device] = await android.devices();
+const page = await (await device.webView({ pkg: app }, { timeout: 90_000 })).page();
+page.setDefaultTimeout(45_000);
+const faults = [];
+page.on('pageerror', (error) => faults.push(String(error)));
+const press = (text) => page.getByText(text, { exact: true }).last().click();
+
+try {
+  await page.getByText('Continue as guest').last().waitFor();
+  picture('start');
+  await page.getByText('Continue as guest').last().click();
+  await press('Saved servers and other options');
+  await press('Sign in to a server');
+  const field = page.locator('[role=dialog] input:not([type=password])').last();
+  await field.fill(server);
+  await press('Continue');
+  await page.locator('input[type=password]').last().fill('Only-For-This-Test-2026!');
+  await field.fill('Alex');
+  picture('sign-in');
+  await press('Sign in');
+  await page.locator('[aria-label*="The Commons"]').first().click();
+  await pause(1500);
+  picture('community');
+  await press('general');
+  await page.getByText('Hello from the server side.').last().waitFor();
+  picture('channel');
+  const accept = page.getByText('Accept and continue').last();
+  if (await accept.isVisible()) await accept.click();
+  await page.locator('[role=textbox], textarea').last().click();
+  await page.keyboard.type('Hello from a phone');
+  await pause(1500);
+  picture('keyboard');
+  await page.keyboard.press('Enter');
+  await pause(500);
+  const send = page.getByRole('button', { name: /send/i }).last();
+  if (await send.isVisible()) await send.click();
+  await pause(3000);
+  picture('sent');
+
+  // The same after Android ended the app: still signed in.
+  adb('shell', 'am', 'force-stop', app);
+  adb('shell', 'am', 'start', '-W', '-n', `${app}/io.github.thebengine.relay.MainActivity`);
+  const again = await (await device.webView({ pkg: app }, { timeout: 90_000 })).page();
+  await again.locator('[aria-label*="The Commons"]').first().waitFor({ timeout: 60_000 });
+  picture('again');
+} finally {
+  if (faults.length) console.log('faults of the page:\n' + faults.join('\n'));
+  await device.close();
+}
