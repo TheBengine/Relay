@@ -1,10 +1,11 @@
-// A call on the phone (see try.sh): try-call.mjs APP SERVER OUT PEOPLE
-// PEOPLE names the tokens of Alex, who is signed in on the phone, and of Mira.
+// A call on the phone (see try.sh): try-call.mjs APP SERVER OUT PEOPLE FRIEND
+// PEOPLE names Alex, who is signed in on the phone, and Mira's token. FRIEND is a
+// second copy of the app, where Mira signs in.
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { _android as android } from 'playwright';
 
-const [app, server, out, people] = process.argv.slice(2);
+const [app, server, out, people, friend] = process.argv.slice(2);
 const { mira, alexId, room: roomName } = JSON.parse(readFileSync(people, 'utf8'));
 const adb = (...words) => execFileSync('adb', words, { maxBuffer: 1 << 26 });
 const shell = (...words) => adb('shell', ...words).toString();
@@ -60,6 +61,9 @@ const open = async () => {
 await open();
 const flx = (name) => page.locator(`[data-flx^="${name}"]`).locator('visible=true').first();
 
+/** The first picture that moves in the page. */
+const moving = () => page.evaluate(() => [...document.querySelectorAll('video')].map((one) => [one.videoWidth, one.videoHeight, one.currentTime]).find(([width, , time]) => width > 0 && time > 0));
+
 /** One part after the other, also when one fails: a run takes minutes. */
 let failed = 0;
 const part = async (name, work) => {
@@ -101,7 +105,6 @@ await part('camera', async () => {
   const toggle = flx('relay.camera-preview.toggle');
   if (await toggle.isVisible()) await toggle.click();
   await pressOnPhone(/while using the app/i);
-  const moving = () => page.evaluate(() => [...document.querySelectorAll('video')].map((one) => [one.videoWidth, one.videoHeight, one.currentTime]).find(([width, , time]) => width > 0 && time > 0));
   console.log('own camera:', await until('a picture of the camera', moving, 40));
   await pause(2000);
   picture('camera');
@@ -139,7 +142,45 @@ await part('a call on a locked phone', async () => {
   const taken = await until('Alex in the private call', seat, 60);
   console.log('answered:', Boolean(taken.private_call_id ?? true));
   await until('the call for Android', inCall);
+  await pause(3000);
   picture('answered');
+  shell('wm', 'dismiss-keyguard');
+  shell('am', 'start', '-W', '-n', `${app}/io.github.thebengine.relay.MainActivity`);
+  await flx('voice.voice-control-bar.voice-control-bar-inner.button.disconnect').click();
+  await until('the end of the call', async () => !(await seat()) && !inCall());
+});
+
+await part('a friend with a camera', async () => {
+  shell('input', 'keyevent', 'WAKEUP');
+  shell('am', 'start', '-W', '-n', `${friend}/io.github.thebengine.relay.MainActivity`);
+  const hers = await (await device.webView({ pkg: friend }, { timeout: 90_000 })).page();
+  hers.setDefaultTimeout(45_000);
+  const press = (text) => hers.getByText(text, { exact: true }).last().click();
+  await press('Continue as guest');
+  await press('Saved servers and other options');
+  await press('Sign in to a server');
+  const field = hers.locator('[role=dialog] input:not([type=password])').last();
+  await field.fill(server);
+  await press('Continue');
+  await hers.locator('input[type=password]').last().fill('Only-For-This-Test-2026!');
+  await field.fill('Mira');
+  await press('Sign in');
+  await hers.locator('[aria-label*="The Commons"]').first().click();
+  await press(roomName);
+  await pause(6000);
+  await hers.locator('button[aria-label*="camera" i]').locator('visible=true').first().click();
+  await pause(8000);
+  picture('friend');
+  shell('am', 'start', '-W', '-n', `${app}/io.github.thebengine.relay.MainActivity`);
+  await pause(1500);
+  const room = page.getByText(roomName, { exact: true }).last();
+  if (await room.evaluate((one) => Boolean(one.closest('[inert]')))) shell('input', 'keyevent', 'BACK');
+  await room.click();
+  console.log("friend's camera:", await until("the friend's picture", moving, 60));
+  await pause(3000);
+  picture('with-a-friend');
+  const both = (await mirasServer('GET', '/api/bootstrap')).voice_members;
+  if (both.length !== 2) throw new Error(`${both.length} people in the call`);
 });
 
 if (faults.length) console.log('faults of the page:\n' + [...new Set(faults)].slice(0, 20).join('\n'));

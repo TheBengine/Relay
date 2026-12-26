@@ -47,6 +47,11 @@ android {
             applicationIdSuffix = ".debug"
             signingConfig = signingConfigs.getByName("tryout")
         }
+        // A second one beside it, for somebody to be in a call with.
+        create("friend") {
+            initWith(getByName("debug"))
+            applicationIdSuffix = ".friend"
+        }
     }
 
     sourceSets["main"].jniLibs.srcDir(made.resolve("lib"))

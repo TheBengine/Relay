@@ -84,12 +84,15 @@ adb logcat -c || true
 # A slow emulator's own complaints would cover Relay.
 adb shell settings put global hide_error_dialogs 1
 adb install -r -g "$apk"
+# Somebody to be in a call with: the same app under another name.
+friend=$(dirname "$apk")/relay-android-friend.apk
+adb install -r -g "$friend"
 # A person is asked for these; the test looks at that too.
 for one in RECORD_AUDIO CAMERA; do adb shell pm revoke $app android.permission.$one; done
 for port in 4700 4703; do adb reverse tcp:$port tcp:$port; done
 adb shell am start -W -n "$app/io.github.thebengine.relay.MainActivity"
 node "$here/try.mjs" "$app" http://127.0.0.1:4700 "$out"
-node "$here/try-call.mjs" "$app" http://127.0.0.1:4700 "$out" "$data/people.json"
+node "$here/try-call.mjs" "$app" http://127.0.0.1:4700 "$out" "$data/people.json" "${app%.debug}.friend"
 
 # The connection between homes, run by the app's own user: it must reach a relay on
 # the internet, or nobody could join a friend's server at home.
