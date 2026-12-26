@@ -2,6 +2,8 @@
 //! and messages come here through `android/mod.rs`, and the rules for a page
 //! that does not appear are those of the Windows window in `web_shell.rs`.
 
+use crate::android::way;
+use crate::fluxer_bridge::alerts;
 use super::{page_message, Client, PageOut, INIT_SCRIPT, UNREAD_COUNT, VIDEO_VISIBLE};
 use crate::fluxer_bridge::{self, Host, HostEvent, HttpReply, Start};
 use crate::page_watch::{self, Next, Watch};
@@ -119,8 +121,18 @@ fn to_page(out: PageOut) {
 
 /// A message of the page.
 pub(crate) fn heard(text: &str) {
+    if let Some(on) = text.strip_prefix("notifications ") {
+        return alerts::switched(on == "on");
+    }
     if let Some(window) = WINDOW.get() {
         page_message(&|event| window.send(event), Arc::new(to_page), text);
+    }
+}
+
+/// The bridge looks around now, also when it rests.
+fn wake() {
+    if let Some(window) = WINDOW.get() {
+        window.send(HostEvent::Wake);
     }
 }
 
@@ -140,6 +152,10 @@ pub(crate) fn happened(what: &str, with: &Value) {
             let here = with.as_bool() == Some(true);
             FOCUSED.store(here, Ordering::Relaxed);
             VIDEO_VISIBLE.store(here, Ordering::Relaxed);
+            if here {
+                way::look();
+            }
+            wake();
         }
         "invitation" => {
             let link = with.as_str().and_then(|link| crate::invitation::Invitation::parse(link).ok());
@@ -150,6 +166,22 @@ pub(crate) fn happened(what: &str, with: &Value) {
         "quit" => {
             if let Some(window) = WINDOW.get() {
                 window.send(HostEvent::Quit);
+            }
+        }
+        "network" => way::changed(),
+        "look" => way::look(),
+        // A notification was tapped: here is the page's address for it.
+        "open" => {
+            if let Some(address) = with.as_str() {
+                alerts::open(address);
+                wake();
+            }
+        }
+        "notification.gone" => alerts::gone(with.as_str().unwrap_or_default()),
+        // The app let go of the page, as Android asks of a window nobody sees.
+        "page.left" => {
+            if let Some(window) = WINDOW.get() {
+                window.send(HostEvent::WsReset);
             }
         }
         // The page's process ended, which Android does when memory is short.
@@ -211,7 +243,7 @@ fn watch(ended: &AtomicBool) {
     let mut looked = Instant::now();
     let mut trouble = false;
     while !ended.load(Ordering::SeqCst) {
-        std::thread::sleep(Duration::from_millis(500));
+        std::thread::sleep(Duration::from_millis(if focused() { 500 } else { 3_000 }));
         // The phone may put a page nobody sees to sleep; that is no fault.
         let asleep = looked.elapsed() > Duration::from_secs(5) || !focused();
         looked = Instant::now();

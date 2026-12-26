@@ -7,6 +7,8 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
+import android.provider.Settings
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -37,6 +39,9 @@ class MainActivity : ComponentActivity() {
     @Volatile
     private var toPage: JavaScriptReplyProxy? = null
     private var notice: View? = null
+
+    /** The page's address to begin at, when a notification was tapped. */
+    private var wanted: String? = null
 
     private var chosen: ((Uri?) -> Unit)? = null
     private val chooser = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -84,9 +89,10 @@ class MainActivity : ComponentActivity() {
         Phone.window = this
         val problem = Core.start(this, invitation(intent))
         if (problem != null) return tell(problem, "Try again") { recreate() }
-        ConnectionService.start(this)
+        if (SignedIn.saved(this)) ConnectionService.start(this)
         if (Build.VERSION.SDK_INT >= 33) ask(Manifest.permission.POST_NOTIFICATIONS) {}
-        tapped(intent)
+        // A window that Android makes again has its old intent, already answered.
+        if (state == null) tapped(intent)
         if (Core.origin != null) load()
     }
 
@@ -108,12 +114,14 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         web?.onResume()
         Core.happened("focus", true)
+        askToStay()
         // A call that rings is shown by the page from here on.
         root.post(Ringing::look)
     }
 
     override fun onStop() {
         Core.happened("focus", false)
+        web?.onPause()
         super.onStop()
         root.post(Ringing::look)
     }
@@ -129,9 +137,26 @@ class MainActivity : ComponentActivity() {
     private fun invitation(intent: Intent?): String? =
         intent?.takeIf { it.action == Intent.ACTION_VIEW }?.data?.takeIf { it.scheme == "relay" }?.toString()
 
+    /** A notification was tapped: its chat opens, now or with the page. */
     private fun tapped(intent: Intent?) {
-        val id = intent?.getLongExtra(NOTIFICATION, 0) ?: 0
-        if (id > 0) Core.happened("notification", id)
+        val address = intent?.getStringExtra(ADDRESS)?.takeIf { CHAT.matches(it) } ?: return
+        intent.getStringExtra(NAME)?.let { Core.happened("notification.gone", it) }
+        if (web == null) wanted = address else Core.happened("open", address)
+    }
+
+    /**
+     * Some phones stop apps that work in the background, and then no message
+     * arrives. Android's own question comes once, from the second visit on.
+     */
+    @SuppressLint("BatteryLife")
+    private fun askToStay() {
+        if (!SignedIn.saved(this) || getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)) return
+        if (!SignedIn.askOnce(this)) return
+        try {
+            startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))
+        } catch (_: android.content.ActivityNotFoundException) {
+            // This phone has no such question.
+        }
     }
 
     private fun dropPage() {
@@ -139,6 +164,7 @@ class MainActivity : ComponentActivity() {
         web?.let {
             root.removeView(it)
             it.destroy()
+            Core.happened("page.left", true)
         }
         web = null
     }
@@ -148,7 +174,8 @@ class MainActivity : ComponentActivity() {
         val origin = Core.origin ?: return
         notice?.let(root::removeView)
         notice = null
-        val address = "$origin/channels/@me"
+        val address = origin + (wanted ?: "/channels/@me")
+        wanted = null
         web?.let { return it.loadUrl(address) }
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
             return tell("Relay needs a newer Android System WebView. Update it in the Play Store and open Relay again.", "Close") { finish() }
@@ -270,7 +297,11 @@ class MainActivity : ComponentActivity() {
     }
 
     companion object {
-        const val NOTIFICATION = "notification"
+        const val NAME = "name"
+        const val ADDRESS = "address"
+
+        /** Other apps can start this window too: only a chat inside Relay. */
+        private val CHAT = Regex("/channels/@?[A-Za-z0-9]{1,24}(/[0-9]{1,24}){0,2}/?")
         private const val SURROUND = "surround "
     }
 }

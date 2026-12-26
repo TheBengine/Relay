@@ -1,0 +1,34 @@
+diff --git a/iroh-helper/src/client.rs b/iroh-helper/src/client.rs
+index fa9457843687e1c38f097fc0e6571e0d00109acf..a0de0155e2e298b51bf208256c45c0dc4fd80930 100644
+--- a/iroh-helper/src/client.rs
++++ b/iroh-helper/src/client.rs
+@@ -105,6 +105,11 @@ impl Client {
+         })
+     }
+ 
++    /// The system says that the network changed, and iroh cannot see it itself.
++    pub async fn network_changed(&self) {
++        self.endpoint.network_change().await;
++    }
++
+     /// Report QUIC's selected path RTT, including on an already-open route.
+     /// A local lookup of a cached connection isn't a network measurement.
+     pub async fn probe(&self, spec: RouteSpec) -> Result<f64> {
+diff --git a/iroh-helper/src/control.rs b/iroh-helper/src/control.rs
+index 0b461ce999dd41e79e60cbf5bf3017611be6456c..8e357363190cba5a04383eea3ddf9bcfb2ff2f33 100644
+--- a/iroh-helper/src/control.rs
++++ b/iroh-helper/src/control.rs
+@@ -800,6 +800,13 @@ impl Control {
+                 };
+                 json(StatusCode::OK, &info)
+             }
++            // Android tells only the app that the phone is on another network.
++            (Method::POST, "/network") => {
++                if let Some(client) = self.client.lock().await.clone() {
++                    client.network_changed().await;
++                }
++                json(StatusCode::OK, &serde_json::json!({ "told": true }))
++            }
+             (Method::POST, "/close-route") => {
+                 let input: IdInput = match body(request).await {
+                     Ok(input) => input,

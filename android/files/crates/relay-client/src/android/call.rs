@@ -101,7 +101,7 @@ pub(crate) fn name(bootstrap: &Bootstrap, id: &str) -> String {
         let shown = user.profile.display_name.trim();
         if shown.is_empty() { user.username.clone() } else { shown.to_owned() }
     });
-    super::notify::plain(&name.unwrap_or_else(|| "Somebody".into()), 60)
+    plain(&name.unwrap_or_else(|| "Somebody".into()), 60)
 }
 
 /// What the ongoing call is named after: the other person, or the room.
@@ -112,7 +112,7 @@ pub(crate) fn place(bootstrap: &Bootstrap, channel: &str) -> (String, bool) {
         return (name(bootstrap, peer), true);
     }
     let room = bootstrap.channels.iter().find(|room| room.id == channel);
-    (super::notify::plain(room.map_or("Voice", |room| &room.name), 60), false)
+    (plain(room.map_or("Voice", |room| &room.name), 60), false)
 }
 
 fn rings(call: &PrivateCall, own: &str, now: u64) -> bool {
@@ -145,4 +145,8 @@ pub(crate) fn ringing(server: &str, bootstrap: &Bootstrap, now: u64, quiet: bool
         all.insert(server.to_owned(), calls);
         super::tell("ringing", all.values().flatten().cloned().collect());
     });
+}
+
+fn plain(text: &str, longest: usize) -> String {
+    text.chars().filter(|c| !c.is_control() || *c == '\n').take(longest).collect()
 }

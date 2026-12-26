@@ -2650,11 +2650,91 @@ index 693d5311d58a57a8b6532ce5c5afd3973cf463da..63d6a3d47ae9934e3e2cd7e8f01f9dce
      }
      fn read(binding: &str) -> Result<Option<(u64, String)>, String> {
          Ok(dev_vault::load(&marker(binding))?.and_then(|bytes| serde_json::from_slice(&bytes).ok()))
+diff --git a/crates/relay-client/src/fluxer_bridge/keeper.rs b/crates/relay-client/src/fluxer_bridge/keeper.rs
+index 055534b1a963275bd536a5f8281f5f3a84607975..a2f6dabb30d9790ef27bb627433a34a5714293d6 100644
+--- a/crates/relay-client/src/fluxer_bridge/keeper.rs
++++ b/crates/relay-client/src/fluxer_bridge/keeper.rs
+@@ -95,6 +95,23 @@ impl Keeper {
+         self.own_starting = starting;
+     }
+ 
++    /// The phone is on another network: nobody waits for the end of a pause.
++    #[cfg(target_os = "android")]
++    pub(super) fn soon(&mut self, now: u64) {
++        for entry in self.entries.values_mut() {
++            if let State::Due { at, failures } = &mut entry.state {
++                (*at, *failures) = ((*at).min(now), 0);
++            }
++        }
++    }
++
++    /// The saved logins that are kept connected, and how many are away.
++    #[cfg(target_os = "android")]
++    pub(super) fn logins(&self, now: u64) -> (usize, usize) {
++        let all = self.entries.values().filter(|e| e.state != State::SignIn).count();
++        (all, self.problems(now).iter().filter(|(_, problem)| *problem == Problem::Away).count())
++    }
++
+     /// It runs now: its login is new again, and not left to the end of a pause.
+     pub(super) fn own_started(&mut self, now: u64) {
+         self.own_starting = false;
+diff --git a/crates/relay-client/src/fluxer_bridge/messaging.rs b/crates/relay-client/src/fluxer_bridge/messaging.rs
+index f7b5afa96cb660e59711d95621e7128200d6dda1..aa57c77799c38ea97d82fba5d0a674725a409e86 100644
+--- a/crates/relay-client/src/fluxer_bridge/messaging.rs
++++ b/crates/relay-client/src/fluxer_bridge/messaging.rs
+@@ -4170,7 +4170,7 @@ fn conversation_channel(core: &mut Core, server_id: &str, target: &Target) -> Op
+     message::fluxer_channel(&scope, core.ids(), &lookup, channel, peer)
+ }
+ 
+-fn channel_snowflake(core: &mut Core, server_id: &str, channel_id: &str) -> String {
++pub(super) fn channel_snowflake(core: &mut Core, server_id: &str, channel_id: &str) -> String {
+     let own = own_user_id(core, server_id);
+     Scope {
+         server_id,
+@@ -4608,6 +4608,8 @@ fn messages_refreshed(
+                 if let Some(value) =
+                     to_json(core, server_id, std::slice::from_ref(message)).pop()
+                 {
++                    #[cfg(target_os = "android")]
++                    super::alerts::message(core, server_id, target, message, &value, guild.as_deref());
+                     core.dispatch(events::message_event(
+                         "MESSAGE_CREATE",
+                         value,
+@@ -4622,6 +4624,8 @@ fn messages_refreshed(
+ 
+ /// Takes a message out of the cache and off the page.
+ fn deleted(core: &mut Core, server_id: &str, target: &Target, message_id: &str) {
++    #[cfg(target_os = "android")]
++    super::alerts::deleted(message_id);
+     forget(server_id, target, message_id);
+     let own = own_user_id(core, server_id);
+     let scope = Scope {
+@@ -4704,6 +4708,10 @@ fn changed(core: &mut Core, server_id: &str, change: &relay_protocol::MessageCha
+         }
+         None => {
+             if let Some(value) = to_json(core, server_id, std::slice::from_ref(message)).pop() {
++                #[cfg(target_os = "android")]
++                if change.kind == "created" {
++                    super::alerts::message(core, server_id, &target, message, &value, guild.as_deref());
++                }
+                 core.dispatch(events::message_event(
+                     "MESSAGE_CREATE",
+                     value,
 diff --git a/crates/relay-client/src/fluxer_bridge/mod.rs b/crates/relay-client/src/fluxer_bridge/mod.rs
-index 44e849b85eb2ec06a77a4fc037898ba2a7a0b54b..ea0587d8631a03f85c55ab46146bd70b473d9e30 100644
+index 44e849b85eb2ec06a77a4fc037898ba2a7a0b54b..7b75bd588b38bb92bdcd67419ecf2ff7973c8b08 100644
 --- a/crates/relay-client/src/fluxer_bridge/mod.rs
 +++ b/crates/relay-client/src/fluxer_bridge/mod.rs
-@@ -16,7 +16,7 @@ mod media;
+@@ -9,6 +9,9 @@
+ // The Core API is written for the area modules, which land in their own PRs.
+ #![allow(dead_code)]
+ 
++#[cfg(target_os = "android")]
++#[path = "../android/alerts.rs"]
++pub(crate) mod alerts;
+ mod foundation;
+ mod guild_admin;
+ mod keeper;
+@@ -16,7 +19,7 @@ mod media;
  mod messaging;
  mod people;
  mod relay_only;
@@ -2663,7 +2743,16 @@ index 44e849b85eb2ec06a77a4fc037898ba2a7a0b54b..ea0587d8631a03f85c55ab46146bd70b
  mod video_frames;
  mod voice;
  
-@@ -216,6 +216,9 @@ pub(crate) enum HostEvent {
+@@ -173,6 +176,8 @@ pub(crate) const AREAS: &[Area] = &[
+     guild_admin::AREA,
+     voice::AREA,
+     relay_only::AREA,
++    #[cfg(target_os = "android")]
++    alerts::AREA,
+     foundation::AREA,
+ ];
+ 
+@@ -216,6 +221,9 @@ pub(crate) enum HostEvent {
      /// The window's recovery screen wants the newest Relay. `install` is true
      /// only when the person pressed its button.
      Update { install: bool },
@@ -2673,7 +2762,7 @@ index 44e849b85eb2ec06a77a4fc037898ba2a7a0b54b..ea0587d8631a03f85c55ab46146bd70b
      /// Relay's core has updates waiting.
      Wake,
      Quit,
-@@ -353,6 +356,8 @@ impl Core {
+@@ -353,6 +361,8 @@ impl Core {
                  self.open_invitation(link);
              }
              HostEvent::Update { install } => relay_only::updates::from_recovery(self, install),
@@ -2682,7 +2771,40 @@ index 44e849b85eb2ec06a77a4fc037898ba2a7a0b54b..ea0587d8631a03f85c55ab46146bd70b
              HostEvent::Wake | HostEvent::Quit => {}
          }
      }
-@@ -1573,6 +1578,7 @@ fn open_in_browser(url: &str) -> Result<(), String> {
+@@ -550,6 +560,8 @@ impl Core {
+             && now >= self.activate_at
+             && (self.greeting.is_some()
+                 || self.own_waits_until.is_some()
++                // A phone gets its messages without a window too.
++                || cfg!(target_os = "android")
+                 || self.engine.connections().next().is_some())
+         {
+             // The server that was open last gets its first answer first.
+@@ -1395,6 +1407,8 @@ pub(crate) fn run(
+         unknown: HashSet::new(),
+         revived: Vec::new(),
+     };
++    #[cfg(target_os = "android")]
++    alerts::begin(&core);
+     let mut saved = Vec::new();
+     let smoke_run = matches!(start, Start::Password { .. });
+     let preferred_url = match &start {
+@@ -1493,7 +1507,13 @@ pub(crate) fn run(
+     };
+     loop {
+         // Not everything wakes the loop, so it also looks by itself.
+-        let event = match events.recv_timeout(Duration::from_millis(100)) {
++        #[cfg(target_os = "android")]
++        crate::android::way::rest(!crate::web_shell::window::focused() && voice::call_server().is_none());
++        #[cfg(target_os = "android")]
++        let pause = if crate::android::way::resting() { 1_000 } else { 100 };
++        #[cfg(not(target_os = "android"))]
++        let pause = 100;
++        let event = match events.recv_timeout(Duration::from_millis(pause)) {
+             Ok(event) => Some(event),
+             Err(mpsc::RecvTimeoutError::Timeout) => None,
+             Err(mpsc::RecvTimeoutError::Disconnected) => break,
+@@ -1573,6 +1593,7 @@ fn open_in_browser(url: &str) -> Result<(), String> {
      {
          // Development runs only: no browser is started here. A test reads the
          // address from this file, since the log leaves addresses out.
@@ -2690,7 +2812,7 @@ index 44e849b85eb2ec06a77a4fc037898ba2a7a0b54b..ea0587d8631a03f85c55ab46146bd70b
          log_line!("bridge", "open in a browser: {url}");
          if let Some(file) = std::env::var_os("RELAY_DEV_BROWSER") {
              use std::io::Write;
-@@ -1583,6 +1589,8 @@ fn open_in_browser(url: &str) -> Result<(), String> {
+@@ -1583,6 +1604,8 @@ fn open_in_browser(url: &str) -> Result<(), String> {
                  .and_then(|mut file| writeln!(file, "{url}"))
                  .map_err(|error| error.to_string())?;
          }
@@ -2699,6 +2821,46 @@ index 44e849b85eb2ec06a77a4fc037898ba2a7a0b54b..ea0587d8631a03f85c55ab46146bd70b
          Ok(())
      }
  }
+diff --git a/crates/relay-client/src/fluxer_bridge/people.rs b/crates/relay-client/src/fluxer_bridge/people.rs
+index 56896c0d7591cc639660965b206a18f572507bd0..f3fffed87a6bce4e22d9fd1b6bc52a6f1f3b362d 100644
+--- a/crates/relay-client/src/fluxer_bridge/people.rs
++++ b/crates/relay-client/src/fluxer_bridge/people.rs
+@@ -160,6 +160,12 @@ impl State {
+     }
+ }
+ 
++/// Fluxer's notification settings of a community, or of `@me`.
++#[cfg(target_os = "android")]
++pub(super) fn guild_settings(core: &Core, guild: &str) -> Value {
++    with_state(|state| state.local(core).guild_settings(guild))
++}
++
+ /// The person's "Reply mention preference" for a Fluxer guild id.
+ pub(super) fn reply_mention(core: &Core, guild: &str) -> u8 {
+     with_state(|state| state.local(core).reply_mention(guild))
+@@ -1245,6 +1251,14 @@ fn notify(core: &mut Core, params: &Value) -> Result<String, (&'static str, &'st
+             "A notification needs a title and a page address.",
+         ));
+     };
++    #[cfg(target_os = "android")]
++    if super::alerts::from_page(&title, &body, &url) {
++        return Ok("phone".into());
++    } else {
++        return Err(("failed", "Turn on notifications for Relay in the phone's settings."));
++    }
++    #[cfg(not(target_os = "android"))]
++    {
+     let Some(origin) = core.active_server().and_then(|id| origin(core, id)) else {
+         return Err(("not_signed_in", "Relay is not signed in."));
+     };
+@@ -1269,6 +1283,7 @@ fn notify(core: &mut Core, params: &Value) -> Result<String, (&'static str, &'st
+         })
+         .map_err(|_| ("failed", "Windows could not show this notification."))?;
+     Ok(id.to_string())
++    }
+ }
+ 
+ /// Relay's notification sender, allowed to speak for the signed-in servers.
 diff --git a/crates/relay-client/src/fluxer_bridge/relay_only_settings.rs b/crates/relay-client/src/fluxer_bridge/relay_only_settings.rs
 index 39753d283e980c0b4f8b8fe3888afb208e64f98e..cea6d539ca83f6c51a8d77b42af50ee507a70294 100644
 --- a/crates/relay-client/src/fluxer_bridge/relay_only_settings.rs
@@ -2715,10 +2877,10 @@ index 39753d283e980c0b4f8b8fe3888afb208e64f98e..cea6d539ca83f6c51a8d77b42af50ee5
          .register("audio.setup.done", |_, _| {
              media::prefs_set("audio_setup_offered", &true).map_err(ApiError::failed)?;
 diff --git a/crates/relay-client/src/fluxer_bridge/relay_only_sounds.rs b/crates/relay-client/src/fluxer_bridge/relay_only_sounds.rs
-index e8342c0c65b3a684b06778a4c949bf047b826754..b21f26808d36ddc5d03d92e659638ecfe2f58c00 100644
+index e8342c0c65b3a684b06778a4c949bf047b826754..a834f59412ef40a6acf5d40c778e6d9d62ddc6d9 100644
 --- a/crates/relay-client/src/fluxer_bridge/relay_only_sounds.rs
 +++ b/crates/relay-client/src/fluxer_bridge/relay_only_sounds.rs
-@@ -325,6 +325,10 @@ fn play(core: &mut Core, params: &Value) -> Result<Value, ApiError> {
+@@ -325,10 +325,19 @@ fn play(core: &mut Core, params: &Value) -> Result<Value, ApiError> {
      let Some(cue) = cue_for(sound) else {
          return Ok(json!({ "played": false }));
      };
@@ -2729,6 +2891,15 @@ index e8342c0c65b3a684b06778a4c949bf047b826754..b21f26808d36ddc5d03d92e659638ecf
      if looping && cue == AudioCue::Ring {
          start_ring(core, cue);
          return Ok(json!({ "played": true }));
+     }
++    // Away from Relay the notification has the phone's own sound.
++    #[cfg(target_os = "android")]
++    if cue == AudioCue::Message && !crate::web_shell::window::focused() {
++        return Ok(json!({ "played": false }));
++    }
+     // A new engine gets the person's own sounds before its first cue.
+     let ready = LIBRARY.with(|library| library.borrow().engine_ready);
+     let settings = (!ready).then(|| hydrated(core));
 diff --git a/crates/relay-client/src/fluxer_bridge/video_frames.rs b/crates/relay-client/src/fluxer_bridge/video_frames.rs
 index b4f805f9ae3ba8dcf9c686a820665f50be06ef2b..04ed844ca9c331190387c6af60e9c087d34986e2 100644
 --- a/crates/relay-client/src/fluxer_bridge/video_frames.rs
@@ -3079,7 +3250,7 @@ index cf6357e352d80c5e561c930482e5b905989c090d..3cb737b65c0d5609533567162c1827ae
          #[cfg(unix)]
          fs::File::open(&self.root)
 diff --git a/crates/relay-client/src/iroh_route.rs b/crates/relay-client/src/iroh_route.rs
-index 6be6856403cb660c06b389e732a4875b70755459..6848cbe678dd632b5fd856373185fde23cbd2488 100644
+index 6be6856403cb660c06b389e732a4875b70755459..25de6fc5e066f681e8c72bb80472f769b9a21d6d 100644
 --- a/crates/relay-client/src/iroh_route.rs
 +++ b/crates/relay-client/src/iroh_route.rs
 @@ -153,20 +153,23 @@ pub fn is_iroh(address: &str) -> bool {
@@ -3110,6 +3281,21 @@ index 6be6856403cb660c06b389e732a4875b70755459..6848cbe678dd632b5fd856373185fde2
          || (cfg!(test) || DEVELOPER) && helper_path().is_some_and(|path| path.is_file())
  }
  
+@@ -434,6 +437,14 @@ fn with_helper<T>(
+     action(guard.open(create, launch, "The account-free connection is not running.")?)
+ }
+ 
++/// The phone is on another network. Android tells only the app, not the helper.
++#[cfg(target_os = "android")]
++pub(crate) fn network_changed() {
++    let _ = with_helper(false, |helper| {
++        api::<serde_json::Value>(helper, "/network", Some(serde_json::json!({})), Duration::from_secs(5))
++    });
++}
++
+ #[derive(Deserialize)]
+ struct RouteReply {
+     http_url: String,
 diff --git a/crates/relay-client/src/local_host.rs b/crates/relay-client/src/local_host.rs
 index 7cba23d55c3f00145876cf832a151b845ec1d3e8..f1e7b66a87b470edd08aece6cf8a72b95d8d1d3c 100644
 --- a/crates/relay-client/src/local_host.rs
@@ -3210,35 +3396,142 @@ index 0411b7a954e1009da9df085be42bd01966935bed..863b54efa6af9cedf5987e93792c6ec2
          self.retry_missing_device(Instant::now());
      }
      fn has_devices(&self) -> bool {
+diff --git a/crates/relay-client/src/network.rs b/crates/relay-client/src/network.rs
+index fe83d69dca89b6d898f36e7e4c31e25b3aa8403f..95fcf6d96ed9b3c105855d3efda6ea3dbef7089a 100644
+--- a/crates/relay-client/src/network.rs
++++ b/crates/relay-client/src/network.rs
+@@ -2935,7 +2935,10 @@ impl Worker {
+             camera: false,
+             server_id: bootstrap.server_id.clone(),
+             name: bootstrap.server_name.clone(),
++            #[cfg(not(target_os = "android"))]
+             change_cursor: bootstrap.latest_change_sequence,
++            #[cfg(target_os = "android")]
++            change_cursor: crate::fluxer_bridge::alerts::start_from(&url, bootstrap.latest_change_sequence),
+             protocol_version: bootstrap.protocol_version,
+             remembered: remember,
+             chat: extended::ChatSession::new(&bootstrap),
+@@ -5686,6 +5689,8 @@ fn spawn_events_with_alerts(
+         ));
+         use tungstenite::client::IntoClientRequest;
+         let mut failures = 0u32;
++        #[cfg(target_os = "android")]
++        let mut way = crate::android::way::Way::new();
+         while !stop.load(Ordering::Relaxed) {
+             // Each retry checks the original private route's live helper and
+             // generation instead of reusing a potentially reassigned local port.
+@@ -5728,6 +5733,13 @@ fn spawn_events_with_alerts(
+                     // A Wi-Fi handoff can leave TCP open without any packets.
+                     // Probe idle connections and let the existing reconnect loop
+                     // resolve the current endpoint again on a missed reply.
++                    #[cfg(target_os = "android")]
++                    let action = match way.news() {
++                        crate::android::way::News::Changed => Heartbeat::Reconnect,
++                        news if crate::android::way::leave_alone(news, &mut last_reply, &mut ping_sent) => Heartbeat::Wait,
++                        _ => heartbeat(last_reply.elapsed(), ping_sent),
++                    };
++                    #[cfg(not(target_os = "android"))]
+                     let action = heartbeat(last_reply.elapsed(), ping_sent);
+                     if action == Heartbeat::Reconnect {
+                         break;
+@@ -5749,6 +5761,10 @@ fn spawn_events_with_alerts(
+                                 break;
+                             }
+                             if let Ok(event) = serde_json::from_str::<Event>(&text) {
++                                #[cfg(target_os = "android")]
++                                if event.kind != "typing" {
++                                    crate::android::way::stay_awake();
++                                }
+                                 if matches!(event.kind.as_str(), "members" | "presence" | "messages") {
+                                     if let Some(alerts) = &mut alerts {
+                                         alerts.tick(true);
+@@ -5790,6 +5806,11 @@ fn spawn_events_with_alerts(
+                 if stop.load(Ordering::Relaxed) {
+                     return;
+                 }
++                #[cfg(target_os = "android")]
++                if way.news() != crate::android::way::News::Nothing {
++                    failures = 0;
++                    break;
++                }
+                 if let Some(alerts) = &mut alerts {
+                     alerts.tick(false);
+                 }
+diff --git a/crates/relay-client/src/network_host_resume.rs b/crates/relay-client/src/network_host_resume.rs
+index 2f434675539c0d45f45579a53a8e803ecd952139..86a857ecadf47284c344381715fea7f0170e74e8 100644
+--- a/crates/relay-client/src/network_host_resume.rs
++++ b/crates/relay-client/src/network_host_resume.rs
+@@ -136,9 +136,12 @@ impl Worker {
+             .map(|saved| &saved.connection)
+             .or(self.connection.as_ref().filter(|c| c.url == url))
+             .filter(|c| c.server_id == bootstrap.server_id && c.session.user.id == session.user.id)
+-            .map_or(bootstrap.latest_change_sequence, |c| {
+-                c.change_cursor.min(bootstrap.latest_change_sequence)
+-            });
++            .map(|c| c.change_cursor.min(bootstrap.latest_change_sequence));
++        #[cfg(target_os = "android")]
++        let seen = seen.or_else(|| {
++            Some(crate::fluxer_bridge::alerts::start_from(&url, bootstrap.latest_change_sequence))
++        });
++        let seen = seen.unwrap_or(bootstrap.latest_change_sequence);
+         self.park_connection(&url);
+         self.chat_media_epoch.fetch_add(1, Ordering::SeqCst);
+         self.chat_media_workers = None;
+diff --git a/crates/relay-client/src/network_idle.rs b/crates/relay-client/src/network_idle.rs
+index 213ba34a9d1e5d034bfe5c47c326441bd8de1691..73ca729ab610a776dc37cc78a8f13c10caf1a15f 100644
+--- a/crates/relay-client/src/network_idle.rs
++++ b/crates/relay-client/src/network_idle.rs
+@@ -60,6 +60,14 @@ impl<T> Sender<T> {
+     }
+ }
+ 
++/// Nobody looks at Relay on this phone.
++fn resting() -> bool {
++    #[cfg(target_os = "android")]
++    return crate::android::way::resting();
++    #[cfg(not(target_os = "android"))]
++    false
++}
++
+ impl super::Worker {
+     pub(super) fn refresh_interval(&self) -> Duration {
+         // The call has one short admission window. Keep normal idle polling
+@@ -71,6 +79,9 @@ impl super::Worker {
+             .is_some_and(|c| c.voice_recovery.is_some() || c.crypto_pending_join.is_some())
+         {
+             Duration::from_secs(1)
++        } else if resting() {
++            // The event connection says what is new.
++            Duration::from_secs(60)
+         } else {
+             Duration::from_secs(5)
+         }
+diff --git a/crates/relay-client/src/network_reopen.rs b/crates/relay-client/src/network_reopen.rs
+index 1a9df19fb86d39c527871a458f67b419cadeae07..a49789a573134223342454321fa1b9cf6bcb59b0 100644
+--- a/crates/relay-client/src/network_reopen.rs
++++ b/crates/relay-client/src/network_reopen.rs
+@@ -157,8 +157,15 @@ impl Worker {
+             host_key,
+             host_resume::aliases(&remembered),
+         );
++        #[cfg(target_os = "android")]
++        let connection = Connection {
++            change_cursor: crate::fluxer_bridge::alerts::start_from(&url, bootstrap.latest_change_sequence),
++            ..connection
++        };
+         let stop = Arc::new(AtomicBool::new(false));
+-        let dirty = Arc::new(AtomicBool::new(false));
++        let dirty = Arc::new(AtomicBool::new(
++            connection.change_cursor < bootstrap.latest_change_sequence,
++        ));
+         spawn_events_with_alerts(
+             url.clone(),
+             session.token.clone(),
 diff --git a/crates/relay-client/src/notifications.rs b/crates/relay-client/src/notifications.rs
-index b1bc9a3a94c076c76114adbcc18fa7560486dd7e..1ac08bfa836f22116eb7b0f9a12e96566c9cfa33 100644
+index b1bc9a3a94c076c76114adbcc18fa7560486dd7e..f381bfcaab6c2f51e2f8868bb9a5f9ea95e4a903 100644
 --- a/crates/relay-client/src/notifications.rs
 +++ b/crates/relay-client/src/notifications.rs
-@@ -249,8 +249,21 @@ impl Notifications {
-         }
-         #[cfg(not(target_os = "windows"))]
-         {
--            let _ = notification;
--            Err("Native notifications are currently available on Windows.".into())
-+            if notification.background_only && self.app_focused() {
-+                return Ok(());
-+            }
-+            let (clicks, accounts) = (self.clicks.clone(), self.accounts.clone());
-+            let (wake, ctx) = (self.click_wake.clone(), self.ctx.clone());
-+            crate::android::notify::show(notification, Arc::new(move |click| {
-+                if !guard_valid(click.guard.as_ref()) || !account_allowed(&accounts, &click.origin) {
-+                    return;
-+                }
-+                clicks.lock().unwrap_or_else(|e| e.into_inner()).push_back(click);
-+                if let Some(wake) = &*wake.lock().unwrap_or_else(|e| e.into_inner()) {
-+                    wake();
-+                }
-+                ctx.request_repaint();
-+            }))
-         }
-     }
-     pub(crate) fn refresh_guards(&self) {
-@@ -266,7 +279,7 @@ impl Notifications {
+@@ -266,7 +266,7 @@ impl Notifications {
          }
          #[cfg(not(windows))]
          {

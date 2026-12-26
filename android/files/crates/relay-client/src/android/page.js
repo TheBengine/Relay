@@ -42,6 +42,31 @@
   };
   Object.defineProperty(window, 'ipc', { value: Object.freeze({ postMessage: (text) => host.postMessage(text) }) });
 
+  // While Relay is away the core decides what to tell. The person's switch for
+  // notifications is the page's; the core hears of it when the page goes away.
+  const { indexedDB } = window; // taken now: the page removes the name
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) return;
+    const opening = indexedDB.open('fluxer-app-storage');
+    // Not made yet: leave that to the page.
+    opening.onupgradeneeded = () => opening.transaction.abort();
+    opening.onsuccess = () => {
+      const store = opening.result;
+      try {
+        store.transaction('entries').objectStore('entries').getAll().onsuccess = (event) => {
+          const switches = event.target.result
+            .filter((entry) => entry.key === 'Notification')
+            .map((entry) => (typeof entry.value === 'string' ? JSON.parse(entry.value) : entry.value)?.relayNotificationsEnabled)
+            .filter((on) => typeof on === 'boolean');
+          // Nothing is kept while the switch stands as it came: on.
+          host.postMessage(`notifications ${switches.length && !switches.includes(true) ? 'off' : 'on'}`);
+        };
+      } finally {
+        store.close(); // once the reading is done
+      }
+    };
+  });
+
   // Relay cannot share the phone's screen, so a call has no button for it. And
   // a private call's strip begins below the bar with the name, not behind it.
   const looks = new CSSStyleSheet();

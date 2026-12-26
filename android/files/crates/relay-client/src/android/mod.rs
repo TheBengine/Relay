@@ -7,7 +7,7 @@
 
 pub(crate) mod call;
 pub(crate) mod camera;
-pub(crate) mod notify;
+pub(crate) mod way;
 
 use jni::objects::{GlobalRef, JByteArray, JByteBuffer, JClass, JObject, JString, JValue};
 use jni::sys::{jboolean, jbyteArray, jint};
@@ -237,11 +237,6 @@ extern "system" fn Java_io_github_thebengine_relay_Core_happened<'a>(
     guarded((), || {
         let with: Value = serde_json::from_str(&with).unwrap_or_default();
         match what.as_str() {
-            "notification" => {
-                if let Some(id) = with.as_u64() {
-                    notify::clicked(id);
-                }
-            }
             "microphone" => call::microphone_answered(with == true),
             "camera.failed" => camera::failed(with.as_str().unwrap_or_default()),
             _ => crate::web_shell::window::happened(&what, &with),

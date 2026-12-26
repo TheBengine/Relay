@@ -2,9 +2,9 @@ package io.github.thebengine.relay
 
 import android.Manifest
 import android.annotation.SuppressLint
-import android.app.Notification
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.BroadcastReceiver
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -15,6 +15,8 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import androidx.core.app.NotificationCompat
+import androidx.core.app.Person
 import androidx.lifecycle.Lifecycle
 import org.json.JSONArray
 import org.json.JSONObject
@@ -35,6 +37,7 @@ object Phone {
 
     fun attach(application: Context) {
         app = application
+        NetworkWatch(app).start()
         Sound.attach(application)
         Ringing.attach(application)
         Camera.attach(application)
@@ -54,6 +57,12 @@ object Phone {
             "open" -> done { open(value as String) }
             "badge" -> done {}
             "notify" -> notify(value as JSONObject)
+            "notify.cancel" -> done { manager().cancel(value as String, MESSAGE) }
+            "awake" -> done { Awake.hold(app, 10) }
+            "logins" -> done {
+                val told = value as JSONObject
+                main.post { ConnectionService.logins(app, told.getInt("logins"), told.getInt("away")) }
+            }
             "clipboard.read" -> readClipboard()
             "clipboard.write" -> done { writeClipboard(value as String) }
             "file.pick" -> Files.pick(value as JSONObject)?.let(JSONObject::quote)
@@ -118,35 +127,49 @@ object Phone {
     private fun writeClipboard(text: String) =
         app.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Relay", text))
 
+    private fun manager() = app.getSystemService(NotificationManager::class.java)
+
     private fun notify(told: JSONObject): String? {
-        val manager = app.getSystemService(NotificationManager::class.java)
         val allowed = Build.VERSION.SDK_INT < 33 ||
             app.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
-        if (!allowed || !manager.areNotificationsEnabled()) return null
-        val id = told.getLong("id")
-        val tap = PendingIntent.getActivity(
-            app,
-            id.toInt(),
-            entry().putExtra(MainActivity.NOTIFICATION, id),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-        )
-        val text = told.getString("body")
-        manager.notify(
-            told.getString("group"),
-            MESSAGE,
-            Notification.Builder(app, RelayApplication.MESSAGES)
-                .setSmallIcon(R.drawable.notification)
-                .setColor(app.getColor(R.color.accent))
-                .setContentTitle(told.getString("title"))
-                .setContentText(text)
-                .setStyle(Notification.BigTextStyle().bigText(text))
-                .setCategory(Notification.CATEGORY_MESSAGE)
-                .setVisibility(Notification.VISIBILITY_PRIVATE)
-                .setAutoCancel(true)
-                .setContentIntent(tap)
-                .build(),
-        )
+        if (!allowed || !manager().areNotificationsEnabled()) return null
+        val name = told.getString("name")
+        val number = name.hashCode()
+        val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        val tap = entry().putExtra(MainActivity.NAME, name).putExtra(MainActivity.ADDRESS, told.getString("url"))
+        val swept = Intent(app, Swept::class.java).putExtra(MainActivity.NAME, name)
+        val built = NotificationCompat.Builder(app, RelayApplication.MESSAGES)
+            .setSmallIcon(R.drawable.notification)
+            .setColor(app.getColor(R.color.accent))
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setAutoCancel(true)
+            .setSilent(told.optBoolean("silent"))
+            .setContentIntent(PendingIntent.getActivity(app, number, tap, flags))
+            .setDeleteIntent(PendingIntent.getBroadcast(app, number, swept, flags))
+        val lines = told.optJSONArray("lines")
+        if (lines == null) {
+            val text = told.getString("body")
+            built.setContentTitle(told.getString("title")).setContentText(text)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+        } else {
+            val chat = NotificationCompat.MessagingStyle(Person.Builder().setName("You").build())
+            if (told.getBoolean("group")) chat.setConversationTitle(told.getString("title")).setGroupConversation(true)
+            for (at in 0 until lines.length()) {
+                val line = lines.getJSONObject(at)
+                chat.addMessage(line.getString("text"), line.getLong("at"), Person.Builder().setName(line.getString("who")).build())
+            }
+            built.setStyle(chat)
+        }
+        manager().notify(name, MESSAGE, built.build())
         return "true"
+    }
+
+    /** Swept away: its lines do not come back with the next message. */
+    class Swept : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            intent.getStringExtra(MainActivity.NAME)?.let { Core.happened("notification.gone", it) }
+        }
     }
 
     private const val MESSAGE = 1

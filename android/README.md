@@ -35,6 +35,30 @@ the rest of that interface.
 - The core lives as long as the process. `ConnectionService` keeps the process
   while the window is away.
 
+## Messages while the window is away
+
+- While the window is in front, the page tells what is new, as on Windows. When it
+  is away its scripts stand still, so the core decides itself (`alerts.rs`), by the
+  same rules (`alert_rules.rs`): all, only mentions or nothing, muted places, and
+  only mentions where a community says nothing. The window's own switch for
+  notifications counts too.
+- Each chat has one notification, which grows. A tap opens the chat, also when
+  Relay has to start first. Reading the chat, here or on another device, takes the
+  notification away.
+- `ConnectionService` keeps the connection while somebody is signed in. Android
+  starts it again after ending it, after the phone starts and after an update. How
+  far each server was read is kept, so what came meanwhile is told then (at most
+  300 changes back).
+- `Awake.kt`: a change of network makes the core connect again at once, and the
+  helper look for a new way. Every 15 minutes an alarm lets the core check that the
+  connection still lives, because its clocks stand still while the phone sleeps.
+- At the second visit Relay asks once to be left out of Android's battery saving.
+  Without that, a sleeping phone may hold messages back.
+- There is no push service: messages come over Relay's own connection, which costs
+  battery. The server sends a sign of life every 15 seconds and iroh its own, and
+  each wakes the phone. Some makers' phones stop apps whatever they ask for.
+- Somebody who stops Relay under Android's settings gets nothing until they open it.
+
 ## Calls
 
 - The core records and plays (cpal, `patches/sound.patch`). `call.rs` tells the app
@@ -81,6 +105,8 @@ not start. The microphone and the camera need a question to the person first.
     android/scripts/build.sh BUILD web.zip            # for a phone
     RELAY_KIND=debug android/scripts/build.sh BUILD web.zip x64   # for an emulator
     android/scripts/try.sh APK relay-server OUT       # on a running emulator
+
+`try.sh` also runs `away.py`, which tries the notifications.
 
 `scripts/build.sh` names what it needs. The workflow "Relay for Android" does all
 of it and keeps the package and pictures of each step; the log of the test has small
