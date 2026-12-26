@@ -10,6 +10,7 @@
 import * as ToastCommands from '@app/features/ui/commands/ToastCommands';
 import {RelayHost} from './host/RelayHost';
 import {startPhoneBack} from './screens/phoneBackSteps';
+import {startPhoneHangUp} from './screens/phoneHangUp';
 import {startPhoneHold} from './screens/phoneHold';
 import {startPhoneSurround} from './screens/phoneSurround';
 import {watchRestart} from './settings/RelayRestart';
@@ -38,6 +39,7 @@ export function startRelay(): void {
 	if (started || !RelayHost.connected) return;
 	started = true;
 	startPhoneBack();
+	startPhoneHangUp();
 	startPhoneHold();
 	startPhoneSurround();
 	watchRestart();

@@ -47,7 +47,6 @@ const pressOnPhone = async (words, seconds) => {
 };
 const service = () => shell('dumpsys', 'activity', 'services', app);
 const inCall = () => /CallService/.test(service());
-const soundMode = () => shell('dumpsys', 'audio').match(/(?:mMode|[Mm]ode(?: \([^)]*\))?)[ =:]+(\w+)/)?.[0];
 
 const [device] = await android.devices();
 let page;
@@ -94,7 +93,8 @@ await part('into a room', async () => {
   await until('the call for Android', inCall);
   await pause(3000);
   picture('in-the-room');
-  console.log(soundMode(), service().match(/isForeground=true.*/)?.[0]);
+  console.log(shell('dumpsys', 'audio').split('\n').filter((line) => /mode|communication|focus.*relay/i.test(line)).slice(0, 40).join('\n'));
+  console.log(service().match(/isForeground=true.*/)?.[0]);
 });
 
 await part('camera', async () => {
@@ -164,6 +164,11 @@ await part('a friend with a camera', async () => {
   await hers.locator('[aria-label*="The Commons"]').first().click();
   await press(roomName);
   await pause(6000);
+  picture('friend-enters');
+  console.log('the friend sees:', (await hers.locator('body').innerText()).slice(-500));
+  const join = hers.getByText('Join voice channel').locator('visible=true').first();
+  if (await join.isVisible()) await join.click();
+  await pause(3000);
   await hers.locator('button[aria-label*="camera" i]').locator('visible=true').first().click();
   await pause(8000);
   picture('friend');

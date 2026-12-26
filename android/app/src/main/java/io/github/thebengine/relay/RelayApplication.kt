@@ -17,7 +17,7 @@ class RelayApplication : Application() {
                     enableVibration(false)
                     lockscreenVisibility = Notification.VISIBILITY_PUBLIC
                 },
-                // Not lower, or Android folds the button that hangs up away.
+                // Not lower, or Android folds the button that hangs up out of sight.
                 NotificationChannel(CALL, "Ongoing call", NotificationManager.IMPORTANCE_DEFAULT).apply {
                     setSound(null, null)
                     setShowBadge(false)

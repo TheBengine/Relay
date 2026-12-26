@@ -38,6 +38,7 @@
     else if (message.kind === 'ws.close') window.__relayWs.close(message.conn, message.code, message.reason);
     else if (message.kind === 'deliver' && window.__relayHost) window.__relayHost.deliver(message.value);
     else if (message.kind === 'answer') answer(Date.now() + 40000);
+    else if (message.kind === 'hangup') window.__relayHangUp?.();
   };
   Object.defineProperty(window, 'ipc', { value: Object.freeze({ postMessage: (text) => host.postMessage(text) }) });
 

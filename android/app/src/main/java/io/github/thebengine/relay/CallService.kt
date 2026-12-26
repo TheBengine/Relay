@@ -111,7 +111,14 @@ class CallService : Service() {
 class CallButtons : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         when (intent.action) {
-            HANG_UP -> Core.happened("hangup", true)
+            HANG_UP -> {
+                val call = Sound.call
+                Phone.window?.toPage("{\"kind\":\"hangup\"}")
+                // Without a page, or one that does not answer.
+                Handler(Looper.getMainLooper()).postDelayed({
+                    if (call != null && Sound.call?.since == call.since) Core.happened("hangup", true)
+                }, if (Phone.window == null) 0 else 4000)
+            }
             DECLINE -> Ringing.decline()
         }
     }
