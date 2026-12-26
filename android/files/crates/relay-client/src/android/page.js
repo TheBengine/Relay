@@ -41,6 +41,11 @@
   };
   Object.defineProperty(window, 'ipc', { value: Object.freeze({ postMessage: (text) => host.postMessage(text) }) });
 
+  // Relay cannot share the phone's screen, so a call has no button for it.
+  const looks = new CSSStyleSheet();
+  looks.replaceSync(`[data-flx$="button-container.screen-share-settings"], [data-flx$="stage-control-slot.screen-share"] { display: none !important }`);
+  document.adoptedStyleSheets = [...document.adoptedStyleSheets, looks];
+
   // Android shows the app a request without its body. The body goes ahead over
   // the message channel, and the request names it.
   const NAME = 'X-Relay-Body';

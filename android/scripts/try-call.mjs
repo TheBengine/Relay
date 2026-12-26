@@ -108,12 +108,7 @@ await part('camera', async () => {
   console.log('own camera:', await until('a picture of the camera', moving, 40));
   await pause(2000);
   picture('camera');
-});
-
-await part('sharing the screen', async () => {
-  await page.locator('button[aria-label*="share" i]').locator('visible=true').first().click();
-  await pause(1500);
-  picture('share');
+  if (await page.locator('button[aria-label*="share" i]').locator('visible=true').count()) throw new Error('a button to share the screen');
 });
 
 await part('in the background', async () => {
@@ -124,7 +119,8 @@ await part('in the background', async () => {
   shell('cmd', 'statusbar', 'expand-notifications');
   await pause(1500);
   picture('notification');
-  await pressOnPhone(/^hang up$/i);
+  // The clock in it never rests, which uiautomator waits for: by its place on this phone.
+  shell('input', 'tap', '540', '856');
   await until('the end of the call', async () => !(await seat()) && !inCall());
   shell('cmd', 'statusbar', 'collapse');
   await pause(1000);
