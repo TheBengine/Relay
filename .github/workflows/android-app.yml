@@ -82,7 +82,13 @@ jobs:
           targets: aarch64-linux-android,x86_64-linux-android
       - if: steps.ready.outputs.cache-hit != 'true'
         name: Android's tools
-        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358" > /dev/null
+        run: |
+          # Google's server now and then breaks off the large one.
+          for _ in 1 2 3; do
+            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358" > /dev/null || true
+            [ -e "$ANDROID_HOME/ndk/28.2.13676358/source.properties" ] && exit 0
+          done
+          exit 1
       - if: steps.ready.outputs.cache-hit != 'true'
         name: Build
         env:
