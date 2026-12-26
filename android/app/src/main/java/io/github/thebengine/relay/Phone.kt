@@ -17,6 +17,8 @@ import android.os.Looper
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.Person
+import androidx.lifecycle.Lifecycle
+import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONTokener
 
@@ -30,11 +32,15 @@ object Phone {
     private val main = Handler(Looper.getMainLooper())
 
     /** The window, while there is one. Only for the main thread. */
+    @Volatile
     var window: MainActivity? = null
 
     fun attach(application: Context) {
         app = application
         NetworkWatch(app).start()
+        Sound.attach(application)
+        Ringing.attach(application)
+        Camera.attach(application)
     }
 
     fun asked(what: String, with: String): String? = try {
@@ -61,12 +67,28 @@ object Phone {
             "clipboard.write" -> done { writeClipboard(value as String) }
             "file.pick" -> Files.pick(value as JSONObject)?.let(JSONObject::quote)
             "file.save" -> Files.save(app, (value as JSONObject).getString("name")).let(JSONObject::quote)
+            "call" -> done { Sound.during(value as? JSONObject) }
+            "microphone" -> Sound.microphone()
+            "routes" -> Sound.routes()
+            "route" -> done { Sound.choose(value as? String) }
+            "ringing" -> done { Ringing.update(value as JSONArray) }
+            "camera.list" -> Camera.list()
+            "camera.open" -> Camera.open(value as JSONObject)
+            "camera.close" -> done { Camera.close() }
             else -> null
         }
     } catch (error: Exception) {
         Log.e(Core.TAG, "the phone could not do $what", error)
         null
     }
+
+    /** Asks the person for a permission. Without a window the answer is no. */
+    fun ask(permission: String, answered: (Boolean) -> Unit) {
+        main.post { window?.ask(permission, answered) ?: answered(false) }
+    }
+
+    /** Relay's window is on the screen. */
+    fun seen() = window?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.STARTED) == true
 
     private inline fun done(work: () -> Unit): String {
         work()
@@ -77,6 +99,7 @@ object Phone {
     private fun window(work: (MainActivity) -> Unit): String = done { main.post { window?.let(work) } }
 
     private fun ended() {
+        Sound.during(null)
         app.stopService(Intent(app, ConnectionService::class.java))
         window?.finishAndRemoveTask()
         // The core starts once in the life of a process.

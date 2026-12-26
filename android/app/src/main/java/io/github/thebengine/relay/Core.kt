@@ -6,6 +6,7 @@ import androidx.annotation.Keep
 import org.json.JSONObject
 import org.json.JSONTokener
 import java.io.File
+import java.nio.ByteBuffer
 
 /**
  * Relay's core (Rust, crates/relay-client/src/android). It lives as long as the
@@ -55,6 +56,11 @@ object Core {
         if (started) happened(what, JSONObject.wrap(with).let { if (it is String) JSONObject.quote(it) else it.toString() })
     }
 
+    /** A picture of a call for the page, on its way from `android/pictures.rs`. */
+    @Keep
+    @JvmStatic
+    fun picture(message: ByteArray): Boolean = Phone.window?.picture(message) == true
+
     @JvmStatic
     private external fun start(context: Context, settings: String, key: ByteArray, invitation: String?): Boolean
 
@@ -67,6 +73,12 @@ object Core {
 
     @JvmStatic
     external fun page(message: String)
+
+    /** A picture of the phone's camera, `turned` degrees from upright. */
+    @JvmStatic
+    external fun camera(
+        y: ByteBuffer, u: ByteBuffer, v: ByteBuffer, yRow: Int, row: Int, step: Int, width: Int, height: Int, turned: Int,
+    )
 
     const val TAG = "Relay"
 }

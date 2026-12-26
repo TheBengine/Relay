@@ -78,8 +78,9 @@ unzip -q "$web" -d "$made/assets/web"
 # Relay's newer window has no layout for a phone yet; the previous one has.
 "$android/scripts/phone-web.py" "$made/assets/web"
 (cd "$work/android" && gradle --no-daemon -q "-Prelay.made=$made" "-Prelay.version=$version" \
-    "-Prelay.build=${RELAY_VERSION_CODE:-1}" ":app:assemble${kind^}")
+    "-Prelay.build=${RELAY_VERSION_CODE:-1}" ":app:assemble${kind^}" $([ "$kind" != debug ] || echo :app:assembleFriend))
 rm -rf "$build/packages"
 mkdir "$build/packages"
 cp "$work/android/app/build/outputs/apk/$kind/"*.apk "$build/packages/relay-android-$kind.apk"
+[ "$kind" != debug ] || cp "$work/android/app/build/outputs/apk/friend/"*.apk "$build/packages/relay-android-friend.apk"
 ls -l "$build/packages"

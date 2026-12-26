@@ -136,8 +136,18 @@ fn wake() {
     }
 }
 
+/// On Windows this waits for the window's thread; the app has its own way.
+pub(crate) fn with_webview(run: Box<dyn FnOnce(&()) + Send>) {
+    run(&());
+}
+
 pub(crate) fn happened(what: &str, with: &Value) {
     match what {
+        "decline" | "hangup" | "routes" => {
+            if let Some(window) = WINDOW.get() {
+                window.send(HostEvent::Phone { what: what.to_owned(), with: with.clone() });
+            }
+        }
         "focus" => {
             let here = with.as_bool() == Some(true);
             FOCUSED.store(here, Ordering::Relaxed);
