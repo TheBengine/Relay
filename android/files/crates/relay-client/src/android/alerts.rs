@@ -163,19 +163,12 @@ fn told(state: &mut State, message: &str) -> bool {
     false
 }
 
-/// The page wants to tell something. It may still run while Relay is away;
-/// what the core has told then is not said twice.
+/// The page wants to tell something. While Relay is away it may still run, but
+/// then the core tells, and knows how to take it back once it is read.
 pub(super) fn from_page(title: &str, body: &str, url: &str) -> bool {
-    if !focused() && !ON.load(Ordering::Relaxed) {
-        return true;
-    }
     let mut parts = url.trim_start_matches("/channels/").split('/').skip(1);
     let (channel, message) = (parts.next(), parts.next());
-    let known = match message {
-        Some(message) => with(|state| told(state, message)),
-        // Friend requests: `people_changed`.
-        None => !focused() && url == "/channels/@me",
-    };
+    let known = !focused() || message.is_some_and(|message| with(|state| told(state, message)));
     known || tell("notify", json!({
         "name": channel.unwrap_or("relay"), "title": title, "body": body, "url": url,
     }))

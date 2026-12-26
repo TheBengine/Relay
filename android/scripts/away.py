@@ -175,6 +175,7 @@ shell(f"am start -W -n {app}/io.github.thebengine.relay.MainActivity")
 turn("on")
 
 home()
+until("and that it is on again", lambda: '"on":true' in kept())
 say("Read me somewhere else", general)
 until("another chat is told", says("Read me somewhere else"))
 sequence = max(m["sequence"] for m in server.call("GET", f"/api/messages?channel_id={general}", alex["token"]))
@@ -209,7 +210,8 @@ until("Android starts Relay again", lambda: process() not in ("", old), 60)
 until("what came meanwhile is told", says("While Relay was gone"), 60)
 open_from_shade("restarted", "While Relay was gone")
 until("a tap opens that chat in the new process", lambda: f"/{name}" in page(), 60)
-time.sleep(4)
+# Until the page is up it shows what was there before.
+until("the message is in that chat", lambda: on_screen("While Relay was gone"), 60)
 picture("opened-after-restart")
 
 # The phone was started: nobody has opened Relay yet.
