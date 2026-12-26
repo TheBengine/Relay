@@ -2582,6 +2582,19 @@ index e0ebcb71085095c2e34696f9956fc22ffffc6f42..c4633253320e07663f794fae8ab6d660
 +
 +[packages."vendor/android/screenshots"]
 +directories = ["src"]
+diff --git a/crates/relay-client/src/data_location.rs b/crates/relay-client/src/data_location.rs
+index 02312b9e0b9905f545e1ec9708e4e403af708ae7..b0f6768794ee5712e58898411beb07a936109000 100644
+--- a/crates/relay-client/src/data_location.rs
++++ b/crates/relay-client/src/data_location.rs
+@@ -705,7 +705,7 @@ pub fn validate_folder(
+             ));
+         }
+     }
+-    for ancestor in root.ancestors() {
++    for ancestor in crate::own_files::parents(root) {
+         if let Ok(metadata) = fs::symlink_metadata(ancestor) {
+             if is_link(&metadata) {
+                 return Err(format!(
 diff --git a/crates/relay-client/src/e2ee.rs b/crates/relay-client/src/e2ee.rs
 index 693d5311d58a57a8b6532ce5c5afd3973cf463da..63d6a3d47ae9934e3e2cd7e8f01f9dce64eca58a 100644
 --- a/crates/relay-client/src/e2ee.rs
@@ -2624,6 +2637,37 @@ index 44e849b85eb2ec06a77a4fc037898ba2a7a0b54b..186a90cfb1a9c842d58161e53f352cba
 +        crate::android::open(url)?;
          Ok(())
      }
+ }
+diff --git a/crates/relay-client/src/handover_client.rs b/crates/relay-client/src/handover_client.rs
+index 41d52b59d70824ab195cd757a54686e107f10ed7..508b5ec6ad1c50d61e5d6cc4d35c047a57569400 100644
+--- a/crates/relay-client/src/handover_client.rs
++++ b/crates/relay-client/src/handover_client.rs
+@@ -263,7 +263,7 @@ impl Job {
+                         .truncate(false)
+                         .open(lock_path)
+                         .map_err(|_| Fault::Storage)?;
+-                    lock.try_lock().map_err(|_| Fault::Storage)?;
++                    crate::own_files::try_lock(&lock).map_err(|_| Fault::Storage)?;
+                     let mut publish = |stage, parts, total, bytes, status, card| {
+                         let mut v = progress.lock().unwrap_or_else(|e| e.into_inner());
+                         v.stage = stage;
+@@ -444,7 +444,7 @@ pub(crate) fn direct(path: &Path) -> Result<()> {
+     if !path.is_absolute() {
+         return Err(Fault::Storage);
+     }
+-    for part in path.ancestors() {
++    for part in crate::own_files::parents(path) {
+         match fs::symlink_metadata(part) {
+             Ok(info) => {
+                 let mut redirected = info.file_type().is_symlink();
+@@ -535,7 +535,7 @@ fn publish(path: &Path, bytes: &[u8]) -> Result<()> {
+         .and_then(|_| file.sync_all())
+         .map_err(|_| Fault::Storage)?;
+     drop(file);
+-    fs::hard_link(&pending, path).map_err(|_| Fault::Storage)?;
++    crate::own_files::hard_link(&pending, path).map_err(|_| Fault::Storage)?;
+     fs::remove_file(&pending).map_err(|_| Fault::Storage)?;
+     Ok(())
  }
 diff --git a/crates/relay-client/src/helper_liveness.rs b/crates/relay-client/src/helper_liveness.rs
 index 7fa16c43198851ce3f2cf4694a65291d1a5efbb8..725b083fda20ea7c01954baf07478be99a803283 100644
@@ -2674,6 +2718,72 @@ index 7fa16c43198851ce3f2cf4694a65291d1a5efbb8..725b083fda20ea7c01954baf07478be9
          {
              false
          }
+diff --git a/crates/relay-client/src/host_locator_outbox.rs b/crates/relay-client/src/host_locator_outbox.rs
+index 87f336807c01cf6b6699bd8643458d39c002787a..182626e61252be0c03865dad2ab14f01df3060bf 100644
+--- a/crates/relay-client/src/host_locator_outbox.rs
++++ b/crates/relay-client/src/host_locator_outbox.rs
+@@ -149,7 +149,7 @@ fn direct(path: &Path) -> Result<(), String> {
+     if !path.is_absolute() {
+         return Err(UNSAVED.into());
+     }
+-    for part in path.ancestors() {
++    for part in crate::own_files::parents(path) {
+         match fs::symlink_metadata(part) {
+             Ok(info) => {
+                 let mut redirected = info.file_type().is_symlink();
+@@ -412,7 +412,7 @@ impl Outbox {
+             .truncate(false)
+             .open(&lock)
+             .map_err(|_| UNSAVED)?;
+-        lease.try_lock().map_err(|_| BUSY)?;
++        crate::own_files::try_lock(&lease).map_err(|_| BUSY)?;
+         let mut items = match read(&self.dir.join(FILE))? {
+             Some(bytes) => parse(&bytes)?,
+             None => vec![],
+diff --git a/crates/relay-client/src/host_locator_renewal.rs b/crates/relay-client/src/host_locator_renewal.rs
+index 10e217a2042cafb23dc81583fee9c7a17fddcddb..cce393fc5ad1f898a7bf551f8e632c887f325ff8 100644
+--- a/crates/relay-client/src/host_locator_renewal.rs
++++ b/crates/relay-client/src/host_locator_renewal.rs
+@@ -129,7 +129,7 @@ fn direct(path: &Path) -> Result<(), String> {
+     if !path.is_absolute() {
+         return Err(STORAGE.into());
+     }
+-    for part in path.ancestors() {
++    for part in crate::own_files::parents(path) {
+         match fs::symlink_metadata(part) {
+             Ok(info) => {
+                 let mut redirected = info.file_type().is_symlink();
+diff --git a/crates/relay-client/src/host_route_cache.rs b/crates/relay-client/src/host_route_cache.rs
+index cf6357e352d80c5e561c930482e5b905989c090d..3cb737b65c0d5609533567162c1827aea22ccc36 100644
+--- a/crates/relay-client/src/host_route_cache.rs
++++ b/crates/relay-client/src/host_route_cache.rs
+@@ -19,7 +19,7 @@ fn direct(path: &Path) -> Result<(), String> {
+     if !path.is_absolute() {
+         return Err(STORAGE.into());
+     }
+-    for part in path.ancestors() {
++    for part in crate::own_files::parents(path) {
+         match fs::symlink_metadata(part) {
+             Ok(info) => {
+                 let mut redirected = info.file_type().is_symlink();
+@@ -127,7 +127,7 @@ impl Delegations for Cache {
+             .truncate(false)
+             .open(lock_path)
+             .map_err(|_| STORAGE)?;
+-        lease.try_lock().map_err(|_| STORAGE)?;
++        crate::own_files::try_lock(&lease).map_err(|_| STORAGE)?;
+         if let Some(old) = self.load(source, pin)? {
+             return if old == *value {
+                 Ok(())
+@@ -181,7 +181,7 @@ impl Delegations for Cache {
+             .and_then(|_| file.sync_all())
+             .map_err(|_| STORAGE)?;
+         drop(file);
+-        fs::hard_link(&pending, &path).map_err(|_| STORAGE)?;
++        crate::own_files::hard_link(&pending, &path).map_err(|_| STORAGE)?;
+         fs::remove_file(&pending).map_err(|_| STORAGE)?;
+         #[cfg(unix)]
+         fs::File::open(&self.root)
 diff --git a/crates/relay-client/src/iroh_route.rs b/crates/relay-client/src/iroh_route.rs
 index 6be6856403cb660c06b389e732a4875b70755459..6848cbe678dd632b5fd856373185fde23cbd2488 100644
 --- a/crates/relay-client/src/iroh_route.rs
@@ -2706,17 +2816,31 @@ index 6be6856403cb660c06b389e732a4875b70755459..6848cbe678dd632b5fd856373185fde2
          || (cfg!(test) || DEVELOPER) && helper_path().is_some_and(|path| path.is_file())
  }
  
+diff --git a/crates/relay-client/src/local_host.rs b/crates/relay-client/src/local_host.rs
+index 7cba23d55c3f00145876cf832a151b845ec1d3e8..f1e7b66a87b470edd08aece6cf8a72b95d8d1d3c 100644
+--- a/crates/relay-client/src/local_host.rs
++++ b/crates/relay-client/src/local_host.rs
+@@ -441,7 +441,7 @@ fn choice(root: &Path) -> Result<ServerChoice, String> {
+     Ok(value)
+ }
+ fn safe_folder(path: &Path) -> Result<(), String> {
+-    for parent in path.ancestors() {
++    for parent in crate::own_files::parents(path) {
+         if let Ok(info) = std::fs::symlink_metadata(parent) {
+             #[cfg(windows)]
+             {
 diff --git a/crates/relay-client/src/main.rs b/crates/relay-client/src/main.rs
-index aa1bfefc436a3cad7bd54ed221df9d487c3dae5b..655ca86d25d7bbbfde14a6f6509f85efbf516e8a 100644
+index aa1bfefc436a3cad7bd54ed221df9d487c3dae5b..04ac56dbebaf9aaa4c960e2fe3b201418f9ee958 100644
 --- a/crates/relay-client/src/main.rs
 +++ b/crates/relay-client/src/main.rs
-@@ -86,7 +86,12 @@ mod connection_path;
+@@ -86,7 +86,13 @@ mod connection_path;
  mod connection_setup;
  mod conversation_state;
  mod direct_targets;
 -#[cfg(all(not(windows), feature = "web-ui-loopback"))]
 +#[cfg(target_os = "android")]
 +mod android;
++mod own_files;
 +#[cfg(target_os = "android")]
 +#[path = "android/vault.rs"]
 +mod dev_vault;
@@ -2724,7 +2848,7 @@ index aa1bfefc436a3cad7bd54ed221df9d487c3dae5b..655ca86d25d7bbbfde14a6f6509f85ef
  mod dev_vault;
  mod credential_vault;
  mod direct_voice;
-@@ -194,6 +199,8 @@ mod voice_recovery;
+@@ -194,6 +200,8 @@ mod voice_recovery;
  mod voice_tunnel;
  mod voice_ui_state;
  
@@ -2770,6 +2894,19 @@ index b1bc9a3a94c076c76114adbcc18fa7560486dd7e..1ac08bfa836f22116eb7b0f9a12e9656
          }
      }
      pub fn clicked(&self) -> Vec<NotificationClick> {
+diff --git a/crates/relay-client/src/sound_customization.rs b/crates/relay-client/src/sound_customization.rs
+index fcf2c63afa19d0c8b9f0e91381bac11d37f511a4..3f48f0c1d123615be0c791fd66a715b2b2057819 100644
+--- a/crates/relay-client/src/sound_customization.rs
++++ b/crates/relay-client/src/sound_customization.rs
+@@ -160,7 +160,7 @@ fn local_unredirected(path: &Path) -> Result<(), String> {
+     }
+     // Inspect ancestors from the root before touching a descendant, so a
+     // junction cannot redirect an apparently local library/file elsewhere.
+-    let ancestors: Vec<_> = path.ancestors().collect();
++    let ancestors: Vec<_> = crate::own_files::parents(path).collect();
+     for ancestor in ancestors.into_iter().rev() {
+         let metadata = match std::fs::symlink_metadata(ancestor) {
+             Ok(metadata) => metadata,
 diff --git a/crates/relay-client/src/web_shell.rs b/crates/relay-client/src/web_shell.rs
 index 83c22f75ca804cf8707469b0848082ed53133aa6..7360eb15da7504fc9d314b1c21b0b674cfebd81a 100644
 --- a/crates/relay-client/src/web_shell.rs

@@ -61,7 +61,7 @@ node "$here/try.mjs" "$app" http://127.0.0.1:4700 "$out"
 libraries=$(adb shell dumpsys package $app | tr -d '\r' | sed -n 's/^ *legacyNativeLibraryDir=//p' | head -1)
 libraries=$libraries/$(adb shell getprop ro.product.cpu.abi | tr -d '\r' | sed 's/arm64-v8a/arm64/')
 token=$(head -c 24 /dev/urandom | base64 | tr -d '/+=')only-for-this-test
-adb shell "run-as $app sh -c 'RELAY_IROH_CONTROL_TOKEN=$token exec $libraries/librelay_iroh.so --state-dir files/try-iroh'" \
+adb shell "run-as $app sh -c 'RELAY_IROH_CONTROL_TOKEN=$token exec $libraries/librelay_iroh.so --state-dir /data/data/$app/files/try-iroh'" \
     > "$out/iroh.log" 2>&1 &
 for _ in $(seq 50); do grep -q control_url "$out/iroh.log" && break; sleep 0.2; done
 cat "$out/iroh.log"
