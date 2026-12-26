@@ -75,6 +75,13 @@ the rest of that interface.
 - `Camera.kt` hands the camera's pictures to `camera.rs`. The pictures of a call go
   to the page as binary messages (`pictures.rs`), which `page.js` shows it like
   the shared memory of Windows.
+- `Screen.kt` shares the phone's screen or one app. Android asks the person each
+  time, and the answer goes to the core and not to the page, which may stand still
+  by then. The pictures (`screen.rs`) come as large as they are sent, at most 30 a
+  second, and follow when the phone is turned. What the shared apps play goes along
+  from Android 10 on, but never a call or Relay itself. One answer lasts until the
+  call no longer wants the screen, so a lost connection asks nobody again. The
+  person's own tile shows no picture of it: that would be the screen in itself.
 
 ## The screens
 

@@ -42,7 +42,43 @@ eval "flags=($defines)"
 flags+=(--target=$target -c -O2 -fPIC -std=c++20 -fno-exceptions -fvisibility=hidden
     -fvisibility-inlines-hidden -ftrivial-auto-var-init=pattern -fstack-protector-strong -Wno-everything
     "-I$include" "-I$include/third_party/abseil-cpp" "-I$include/third_party/boringssl/src/include")
-"$tools/clang++" "${flags[@]}" -o "$work/$member" "$source"
+
+# WebRTC sends encrypted pictures from a thread of its own for each picture
+# source. When the source ends while a picture is on its way, that thread lets go
+# of it last and waits for its own end: Android then closes the app ("0 ==
+# pthread_join" in platform_thread.cc). So somebody else holds it for longer than
+# a picture is on its way. Only the last lines of sending a picture change.
+python3 -I - "$source" "$work/frame_crypto_transformer.cc" <<'END'
+import pathlib, sys
+text = pathlib.Path(sys.argv[1]).read_text()
+begin = "void FrameCryptorTransformer::encryptFrame(\n"
+got = """  if (sink_callback == nullptr) {
+    RTC_LOG(LS_WARNING)
+        << "FrameCryptorTransformer::encryptFrame() sink_callback is NULL";
+"""
+assert text.count(begin) == 1 and text.count(got) == 1
+text = text.replace(begin, """static void HoldPictureSource(
+    webrtc::scoped_refptr<webrtc::TransformedFrameCallback> source) {
+  // Never ended, like the program itself.
+  static webrtc::Thread* const holder = [] {
+    auto thread = webrtc::Thread::Create();
+    thread->SetName("PictureSources", nullptr);
+    thread->Start();
+    return thread.release();
+  }();
+  holder->PostDelayedTask([source = std::move(source)] {},
+                          webrtc::TimeDelta::Seconds(10));
+}
+
+""" + begin)
+text = text.replace(got, """  if (sink_callback != nullptr &&
+      type_ == webrtc::FrameCryptorTransformer::MediaType::kVideoFrame) {
+    HoldPictureSource(sink_callback);
+  }
+""" + got)
+pathlib.Path(sys.argv[2]).write_text(text)
+END
+"$tools/clang++" "${flags[@]}" -o "$work/$member" "$work/frame_crypto_transformer.cc"
 
 archive=$work/sdk/lib/libwebrtc.a
 ar=$tools/llvm-ar

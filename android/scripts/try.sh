@@ -48,6 +48,10 @@ finish() {
     if [ "${GITHUB_ACTIONS:-}" ]; then
         echo "::group::What Relay and Android wrote"
         tail -150 "$out/relay.log" || true
+        echo "crashes:"
+        adb logcat -d -b crash | tail -80 | cut -c1-300 || true
+        grep -E '# (Fatal error|Check failed|last system)' "$out/phone.log" | tail -20 || true
+        grep -E 'Killing .*relay|relay.* has died' "$out/phone.log" | tail -20 | cut -c1-300 || true
         grep -E ' [EF] |relay' "$out/phone.log" | grep -v -E 'gfxstream|EGL|OpenGL|AppsFilter|NetworkFactory' | tail -80 | cut -c1-300 || true
         echo "::endgroup::"
         # Small copies in the log, for whoever cannot fetch the run's files.

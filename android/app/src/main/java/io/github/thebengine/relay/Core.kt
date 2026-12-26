@@ -80,5 +80,13 @@ object Core {
         y: ByteBuffer, u: ByteBuffer, v: ByteBuffer, yRow: Int, row: Int, step: Int, width: Int, height: Int, turned: Int,
     )
 
+    /** A picture of the phone's screen for the call that asked with this number. */
+    @JvmStatic
+    external fun screen(capture: Int, pixels: ByteBuffer, row: Int, width: Int, height: Int)
+
+    /** 20 ms of what the shared apps play. */
+    @JvmStatic
+    external fun screenSound(samples: ShortArray)
+
     const val TAG = "Relay"
 }

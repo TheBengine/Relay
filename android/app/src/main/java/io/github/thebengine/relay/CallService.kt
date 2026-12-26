@@ -23,6 +23,9 @@ class CallService : Service() {
     /** Taken on a locked phone: the name, until the core has the call. */
     private var answered = "Voice"
 
+    /** Android lets the call go on in the background. */
+    private var shown = false
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -39,7 +42,7 @@ class CallService : Service() {
         super.onDestroy()
     }
 
-    /** Also after the microphone was allowed or the camera turned on. */
+    /** Also after the microphone was allowed, or the camera or the screen turned on. */
     fun show() {
         val call = Sound.call
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
@@ -63,12 +66,17 @@ class CallService : Service() {
             if (Sound.mayRecord()) all = all or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
             if (Camera.on) all = all or ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA
         }
+        if (Build.VERSION.SDK_INT >= 29 && Screen.on) all = all or ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
         for (type in setOf(all, listen)) {
             try {
-                return ServiceCompat.startForeground(this, NOTIFICATION, notification, type)
+                ServiceCompat.startForeground(this, NOTIFICATION, notification, type)
+                shown = true
+                return
             } catch (error: Exception) {
                 // Android gives the microphone to a call only while Relay is seen.
                 Log.w(Core.TAG, "Android did not let the call go on with $type", error)
+                // What it has is more than what it would get now.
+                if (shown) return
             }
         }
         stopSelf()

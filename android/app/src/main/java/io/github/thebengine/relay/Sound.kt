@@ -128,6 +128,7 @@ object Sound {
     }
 
     private fun end() {
+        Screen.end()
         CallService.stop(app)
         hold(false)
         near = null
