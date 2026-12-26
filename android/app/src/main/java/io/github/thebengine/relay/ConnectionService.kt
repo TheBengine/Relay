@@ -44,6 +44,8 @@ class ConnectionService : Service() {
             this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
         )
         return Notification.Builder(this, RelayApplication.CONNECTION)
+            // Or Android folds it together with the messages.
+            .setGroup("connection")
             .setSmallIcon(R.drawable.notification)
             .setContentTitle(if (away) "Relay is waiting for a connection" else "Relay is connected")
             .setContentIntent(open)

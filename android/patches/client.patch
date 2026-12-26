@@ -3111,6 +3111,26 @@ index fe83d69dca89b6d898f36e7e4c31e25b3aa8403f..95fcf6d96ed9b3c105855d3efda6ea3d
                  if let Some(alerts) = &mut alerts {
                      alerts.tick(false);
                  }
+diff --git a/crates/relay-client/src/network_host_resume.rs b/crates/relay-client/src/network_host_resume.rs
+index 2f434675539c0d45f45579a53a8e803ecd952139..86a857ecadf47284c344381715fea7f0170e74e8 100644
+--- a/crates/relay-client/src/network_host_resume.rs
++++ b/crates/relay-client/src/network_host_resume.rs
+@@ -136,9 +136,12 @@ impl Worker {
+             .map(|saved| &saved.connection)
+             .or(self.connection.as_ref().filter(|c| c.url == url))
+             .filter(|c| c.server_id == bootstrap.server_id && c.session.user.id == session.user.id)
+-            .map_or(bootstrap.latest_change_sequence, |c| {
+-                c.change_cursor.min(bootstrap.latest_change_sequence)
+-            });
++            .map(|c| c.change_cursor.min(bootstrap.latest_change_sequence));
++        #[cfg(target_os = "android")]
++        let seen = seen.or_else(|| {
++            Some(crate::fluxer_bridge::alerts::start_from(&url, bootstrap.latest_change_sequence))
++        });
++        let seen = seen.unwrap_or(bootstrap.latest_change_sequence);
+         self.park_connection(&url);
+         self.chat_media_epoch.fetch_add(1, Ordering::SeqCst);
+         self.chat_media_workers = None;
 diff --git a/crates/relay-client/src/network_idle.rs b/crates/relay-client/src/network_idle.rs
 index 213ba34a9d1e5d034bfe5c47c326441bd8de1691..73ca729ab610a776dc37cc78a8f13c10caf1a15f 100644
 --- a/crates/relay-client/src/network_idle.rs
@@ -3140,6 +3160,27 @@ index 213ba34a9d1e5d034bfe5c47c326441bd8de1691..73ca729ab610a776dc37cc78a8f13c10
          } else {
              Duration::from_secs(5)
          }
+diff --git a/crates/relay-client/src/network_reopen.rs b/crates/relay-client/src/network_reopen.rs
+index 1a9df19fb86d39c527871a458f67b419cadeae07..a49789a573134223342454321fa1b9cf6bcb59b0 100644
+--- a/crates/relay-client/src/network_reopen.rs
++++ b/crates/relay-client/src/network_reopen.rs
+@@ -157,8 +157,15 @@ impl Worker {
+             host_key,
+             host_resume::aliases(&remembered),
+         );
++        #[cfg(target_os = "android")]
++        let connection = Connection {
++            change_cursor: crate::fluxer_bridge::alerts::start_from(&url, bootstrap.latest_change_sequence),
++            ..connection
++        };
+         let stop = Arc::new(AtomicBool::new(false));
+-        let dirty = Arc::new(AtomicBool::new(false));
++        let dirty = Arc::new(AtomicBool::new(
++            connection.change_cursor < bootstrap.latest_change_sequence,
++        ));
+         spawn_events_with_alerts(
+             url.clone(),
+             session.token.clone(),
 diff --git a/crates/relay-client/src/notifications.rs b/crates/relay-client/src/notifications.rs
 index b1bc9a3a94c076c76114adbcc18fa7560486dd7e..f381bfcaab6c2f51e2f8868bb9a5f9ea95e4a903 100644
 --- a/crates/relay-client/src/notifications.rs
