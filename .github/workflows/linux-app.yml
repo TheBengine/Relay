@@ -1,0 +1,100 @@
+name: Relay for Linux
+
+# Builds the Linux app (linux/) and starts the installed package. The packages
+# are kept with the run for a week; nothing is published.
+on:
+  pull_request:
+    paths: ['linux/**', '.github/workflows/linux-app.yml']
+  workflow_dispatch:
+
+concurrency:
+  group: linux-app-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  web:
+    name: Build the interface
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      # The interface changes seldom; its result is kept.
+      - id: ready
+        uses: actions/cache@v4
+        with:
+          path: web.zip
+          key: linux-web-zip-${{ hashFiles('ui/**', 'scripts/build-web-ui.sh') }}
+      - if: steps.ready.outputs.cache-hit != 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - if: steps.ready.outputs.cache-hit != 'true'
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.100.1"
+          targets: wasm32-unknown-unknown
+      - if: steps.ready.outputs.cache-hit != 'true'
+        run: |
+          corepack enable pnpm
+          scripts/build-web-ui.sh --out "$RUNNER_TEMP/web" --archive "$PWD/web.zip" --work "$RUNNER_TEMP/relay-web-ui"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web
+          path: web.zip
+          compression-level: 0
+          retention-days: 1
+
+  app:
+    name: Build and start the app
+    needs: web
+    # The oldest system the package is for.
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: web
+          path: ${{ runner.temp }}/web
+      - run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq --no-install-recommends build-essential cmake dbus-daemon nasm pkg-config unzip xz-utils \
+            libasound2-dev libglib2.0-dev libpulse-dev libxcb1-dev libx11-dev libxkbcommon-dev libudev-dev libdbus-1-dev
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.27.3"
+          cache: false
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.100.1"
+      - env:
+          RELAY_TEST: 1
+        run: linux/scripts/build.sh "$RUNNER_TEMP/build" "$RUNNER_TEMP/web/web.zip"
+      - name: Install and start
+        run: |
+          sudo apt-get install -yq xvfb openbox dbus-x11 gnome-keyring pulseaudio xdotool imagemagick \
+            "$RUNNER_TEMP/build/packages/relay-linux-amd64.deb"
+          linux/scripts/try.sh "$RUNNER_TEMP/shots"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pictures
+          path: ${{ runner.temp }}/shots
+          if-no-files-found: ignore
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        with:
+          name: relay-linux
+          path: |
+            ${{ runner.temp }}/build/packages/*
+          compression-level: 0
+          retention-days: 7

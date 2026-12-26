@@ -92,6 +92,9 @@ PLACES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ('.github/pull_request_template.md', ()),
     ('.github/workflows/codeql.yml', ()),
     ('.github/workflows/test-copy.yml', ()),
+    # The Linux app has its own workflow.
+    ('linux/', ()),
+    ('.github/workflows/linux-app.yml', ()),
     ('.github/workflows/update-metadata-watch.yml', ()),
     ('THIRD_PARTY_NOTICES.txt', ('docker',)),
     ('LICENSE', ('docker',)),

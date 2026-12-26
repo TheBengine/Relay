@@ -1,0 +1,44 @@
+diff --git a/crates/relay-protocol/src/installation.rs b/crates/relay-protocol/src/installation.rs
+index b6c4026e454ed3c36834775b194f50dd743cd2c7..f33c373cdc8df6f10b87e6a7b7efb4f497d4b840 100644
+--- a/crates/relay-protocol/src/installation.rs
++++ b/crates/relay-protocol/src/installation.rs
+@@ -353,7 +353,38 @@ fn wait_for_process(identity: ProcessIdentity) -> Result<(), &'static str> {
+     unsafe { CloseHandle(handle) };
+     result
+ }
+-#[cfg(not(windows))]
++/// The start time of a process in clock ticks since the PC started, or `None`
++/// when it has ended.
++#[cfg(target_os = "linux")]
++fn started(pid: u32) -> Option<u64> {
++    let stat = fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
++    // The name before the last bracket can hold anything.
++    let mut fields = stat.rsplit_once(')')?.1.split_ascii_whitespace();
++    let state = fields.next()?;
++    let started = fields.nth(18)?.parse().ok()?;
++    (state != "Z" && state != "X").then_some(started)
++}
++/// This process, as `--wait-for-installer=` names one.
++#[cfg(target_os = "linux")]
++pub fn own_identity() -> Option<String> {
++    let pid = std::process::id();
++    let started = started(pid)?;
++    Some(format!("{pid}-{}-{}", started as u32, started >> 32))
++}
++#[cfg(target_os = "linux")]
++fn wait_for_process(identity: ProcessIdentity) -> Result<(), &'static str> {
++    let named = u64::from(identity.creation_high) << 32 | u64::from(identity.creation_low);
++    let patience = std::time::Instant::now() + std::time::Duration::from_secs(120);
++    // Another start time means that the number has gone to a new process.
++    while started(identity.pid) == Some(named) {
++        if std::time::Instant::now() >= patience {
++            return Err("The installer has not exited.");
++        }
++        std::thread::sleep(std::time::Duration::from_millis(100));
++    }
++    Ok(())
++}
++#[cfg(not(any(windows, target_os = "linux")))]
+ fn wait_for_process(_: ProcessIdentity) -> Result<(), &'static str> {
+     Err("Installer process waiting is unavailable on this platform.")
+ }
