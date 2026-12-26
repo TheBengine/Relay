@@ -60,11 +60,28 @@ const open = async () => {
 await open();
 const flx = (name) => page.locator(`[data-flx^="${name}"]`).locator('visible=true').first();
 
-try {
+/** One part after the other, also when one fails: a run takes minutes. */
+let failed = 0;
+const part = async (name, work) => {
+  try {
+    await work();
+    console.log('passed:', name);
+  } catch (error) {
+    failed++;
+    console.log('FAILED:', name, String(error).slice(0, 700));
+    picture('failed');
+    console.log('what the page shows:', (await page.locator('body').innerText().catch(() => '')).slice(0, 800));
+  }
+};
+
+// "Pixel Launcher isn't responding", from the emulator's slow start.
+await pressOnPhone(/^wait$/i, 3).catch(() => {});
+
+await part('into a room', async () => {
   // Into a room; Android asks for the microphone.
   const room = page.getByText(roomName, { exact: true }).last();
-  if (!(await room.isVisible())) await page.locator('[aria-label*="The Commons"]').first().click();
-  if (!(await room.isVisible())) await page.goBack();
+  // Relay opens in the channel it was left in, which lies over the list.
+  if (await room.evaluate((one) => Boolean(one.closest('[inert]')))) shell('input', 'keyevent', 'BACK');
   await room.click();
   await pause(1500);
   picture('room');
@@ -77,7 +94,9 @@ try {
   await pause(3000);
   picture('in-the-room');
   console.log(soundMode(), service().match(/isForeground=true.*/)?.[0]);
+});
 
+await part('camera', async () => {
   // The camera, shown to the person as the others get it.
   const enter = flx('voice.voice-lobby-bottom-sheet.full-width.enter-call');
   if (await enter.isVisible()) await enter.click();
@@ -93,7 +112,9 @@ try {
   console.log('own camera:', await until('a picture of the camera', moving, 40));
   await pause(2000);
   picture('camera');
+});
 
+await part('in the background', async () => {
   // On with another app in front, and over from the notification.
   shell('input', 'keyevent', 'HOME');
   await pause(12_000);
@@ -105,7 +126,9 @@ try {
   await until('the end of the call', async () => !(await seat()) && !inCall());
   shell('cmd', 'statusbar', 'collapse');
   await pause(1000);
+});
 
+await part('a call on a locked phone', async () => {
   // Mira calls while the phone lies there, locked.
   const call = () => mirasServer('POST', '/api/private-calls', { peer_id: alexId });
   shell('input', 'keyevent', 'SLEEP');
@@ -118,9 +141,8 @@ try {
   console.log('answered:', Boolean(taken.private_call_id ?? true));
   await until('the call for Android', inCall);
   picture('answered');
-} finally {
-  picture('end');
-  console.log('what the page shows:', (await page.locator('body').innerText().catch(() => '')).slice(0, 800));
-  if (faults.length) console.log('faults of the page:\n' + [...new Set(faults)].slice(0, 20).join('\n'));
-  await device.close();
-}
+});
+
+if (faults.length) console.log('faults of the page:\n' + [...new Set(faults)].slice(0, 20).join('\n'));
+await device.close();
+process.exit(failed ? 1 : 0);
