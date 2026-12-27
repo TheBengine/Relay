@@ -1619,7 +1619,7 @@ mod tests {
         j.form.registering = true;
         j.form.invite = "invite-code".into();
         j.form.setup.result = Some(Ok(welcoming(false)));
-        for url in ["https://example.test".to_owned(), format!("http://{}.iroh", "a".repeat(64))] {
+        for url in ["https://example.test".to_owned(), format!("http://{}.iroh:4580", "a".repeat(64))] {
             j.form.url = url;
             j.server_credentials = false;
             let mut v = FlowView::default();
