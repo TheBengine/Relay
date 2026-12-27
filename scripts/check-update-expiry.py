@@ -25,7 +25,7 @@ def expiry(raw):
     return dt.datetime.strptime(value, '%Y-%m-%dT%H:%M:%SZ').replace(tzinfo=dt.timezone.utc)
 
 
-def report(ref, now, warn_days, channels=('beta', 'stable')):
+def report(ref, now, warn_days, channels=('beta', 'stable', 'android')):
     lines, problems = [], []
     for channel in channels:
         timestamp = show(ref, f'updates/{channel}/metadata/timestamp.json')

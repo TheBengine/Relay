@@ -1,0 +1,302 @@
+diff --git a/crates/relay-updater/Cargo.toml b/crates/relay-updater/Cargo.toml
+index f335fbabe40f39628704a65c77f0658c487404c5..75ab8711eb7a413547e8f8233e256ec0652b0d2b 100644
+--- a/crates/relay-updater/Cargo.toml
++++ b/crates/relay-updater/Cargo.toml
+@@ -8,6 +8,11 @@ license.workspace = true
+ # Compile the stable update channel instead of beta. Release builds pass
+ # `--features relay-updater/stable-channel`; see docs/stabil-kanal-og-signering.md.
+ stable-channel = []
++# The Android app that is given out (android/scripts/build.sh). Copies to try are
++# signed with another key, so the feed's package could never be installed over them.
++released = []
++# Only for the test on an emulator: a feed on this machine, named by a file.
++test-feed = []
+ 
+ [dependencies]
+ relay-protocol = { path = "../relay-protocol" }
+diff --git a/crates/relay-updater/src/cache.rs b/crates/relay-updater/src/cache.rs
+index b8ad3c299d01fe8021e47fc20c40277e26974b41..eeb851967baa8d78bcee9fd00ce33d1a5c969ea0 100644
+--- a/crates/relay-updater/src/cache.rs
++++ b/crates/relay-updater/src/cache.rs
+@@ -25,7 +25,7 @@ struct Receipt {
+ impl Receipt {
+     fn from_release(release: &Release) -> Self {
+         Self {
+-            name: format!("Relay-{}-{}-Setup.exe", release.version, release.sequence),
++            name: super::file_name(&release.version, &release.sequence),
+             length: release.installer_bytes,
+             sha256: release.installer_sha256.clone(),
+             sequence: release.sequence.clone(),
+@@ -36,7 +36,7 @@ impl Receipt {
+         let version = self
+             .name
+             .strip_prefix("Relay-")
+-            .and_then(|v| v.strip_suffix("-Setup.exe"))
++            .and_then(|v| v.strip_suffix(".apk"))
+             .and_then(|v| v.rsplit_once('-'))
+             .filter(|(_, s)| *s == self.sequence)
+             .ok_or("Invalid installer cache name.")?
+@@ -524,8 +524,7 @@ impl Staging {
+     pub fn persist(&mut self, destination: &Path) -> Result<()> {
+         storage::guard(destination)?;
+         let file = self.temporary.take().ok_or("Download already persisted.")?;
+-        file.persist_noclobber(destination)
+-            .map_err(|e| e.to_string())?;
++        storage::persist_new(file, destination)?;
+         storage::checkpoint("download-published");
+         Ok(())
+     }
+diff --git a/crates/relay-updater/src/lib.rs b/crates/relay-updater/src/lib.rs
+index 867ae9a24dd766ff44d575da0a1cee728f042eba..84917b7b48ab72c16838283822c08d6d2a7a4a92 100644
+--- a/crates/relay-updater/src/lib.rs
++++ b/crates/relay-updater/src/lib.rs
+@@ -45,6 +45,11 @@ pub struct DownloadProgress {
+ /// before everybody gets it, or a test build.
+ const OLDER_RELEASE: &str = "An older release was refused.";
+ pub const APP_ID: &str = "3bed570c-afb7-4f36-8a88-8c6f1772d6af";
++/// The programs a phone can be offered, as the feed calls them.
++const PLATFORM: &str = "android-arm64";
++fn file_name(version: &str, sequence: &str) -> String {
++    format!("Relay-{version}-{sequence}.apk")
++}
+ const MAX_METADATA: u64 = 2 * 1024 * 1024;
+ const MAX_RELEASE: u64 = 16 * 1024;
+ const MAX_INSTALLER: u64 = 512 * 1024 * 1024;
+@@ -71,7 +76,7 @@ fn download_deadline(bytes: u64) -> Duration {
+ 
+ fn write_error(error: std::io::Error) -> String {
+     if error.kind() == std::io::ErrorKind::StorageFull {
+-        "There is not enough free space on this PC for the update.".into()
++        "There is not enough free space on this phone for the update.".into()
+     } else {
+         format!("The update could not be saved: {error}")
+     }
+@@ -101,7 +106,7 @@ impl Publisher {
+     ) -> Result<Self> {
+         if root.is_empty()
+             || root.len() as u64 > MAX_METADATA
+-            || !matches!(channel, "stable" | "beta" | "early")
++            || !matches!(channel, "stable" | "beta" | "early" | "android")
+         {
+             return Err("The publisher configuration is incomplete.".into());
+         }
+@@ -217,7 +222,7 @@ impl Release {
+         let current = semver::Version::parse(&installed.version).map_err(|e| e.to_string())?;
+         if self.schema != 1
+             || self.app_id != APP_ID
+-            || self.platform != "windows-x64"
++            || self.platform != PLATFORM
+             || self.channel != publisher.channel
+             || self.notes.len() > 4096
+             || self.installer_bytes == 0
+@@ -228,10 +233,7 @@ impl Release {
+                 .bytes()
+                 .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+             || self.installer_target
+-                != format!(
+-                    "windows-x64/{}/Relay-{}-{}-Setup.exe",
+-                    self.channel, self.version, self.sequence
+-                )
++                != format!("{PLATFORM}/{}/{}", self.channel, file_name(&self.version, &self.sequence))
+             || (publisher.channel == "stable" && !version.pre.is_empty())
+             || self.version.len() > 64
+             || !version.build.is_empty()
+@@ -376,7 +378,7 @@ impl Engine {
+         if let Ok(entries) = std::fs::read_dir(aside.join("downloads")) {
+             for path in entries.flatten().map(|entry| entry.path()) {
+                 let ours = path.file_name().and_then(|n| n.to_str()).is_some_and(|name| {
+-                    (name.starts_with("Relay-") && name.ends_with("-Setup.exe"))
++                    (name.starts_with("Relay-") && name.ends_with(".apk"))
+                         || (name.starts_with("resume-") && name.ends_with(".part"))
+                 });
+                 if ours && storage::guard(&path).is_ok() && path.is_file() {
+@@ -471,7 +473,7 @@ impl Engine {
+         previous: Option<&Release>,
+     ) -> Result<Release> {
+         let name = TargetName::new(format!(
+-            "windows-x64/{}/release.json",
++            "{PLATFORM}/{}/release.json",
+             self.publisher.channel
+         ))
+         .map_err(|e| e.to_string())?;
+@@ -594,10 +596,7 @@ impl Engine {
+         let downloads = store.downloads()?;
+         let mut cache = cache::Cache::open(downloads.clone(), &self.publisher.identity)?;
+         let _ = cache.prune_installed(&self.installed.sequence);
+-        let destination = downloads.join(format!(
+-            "Relay-{}-{}-Setup.exe",
+-            release.version, release.sequence
+-        ));
++        let destination = downloads.join(file_name(&release.version, &release.sequence));
+         storage::guard(&destination)?;
+         if destination.exists() {
+             progress(DownloadProgress { phase: DownloadPhase::Verifying, received: release.installer_bytes, total: release.installer_bytes });
+diff --git a/crates/relay-updater/src/publisher_policy.rs b/crates/relay-updater/src/publisher_policy.rs
+index 256719f3370cb7c40abf9f826622e83d41fb18d6..37fea63ba0f7fae4d6910ed0f72ae5a63e03d30a 100644
+--- a/crates/relay-updater/src/publisher_policy.rs
++++ b/crates/relay-updater/src/publisher_policy.rs
+@@ -2,15 +2,10 @@
+ use super::{digest, Publisher, Result};
+ use serde::Deserialize;
+ 
+-// A stable build opts in explicitly: `--features relay-updater/stable-channel`.
+-// Both channels trust the same reviewed root; only the HTTPS bases and the
+-// channel name differ, and a stable publisher refuses prerelease versions.
+-#[cfg(not(feature = "stable-channel"))]
+-const POLICY: &[u8] = include_bytes!("../publisher/policy.json");
+-#[cfg(feature = "stable-channel")]
+-const POLICY: &[u8] = include_bytes!("../publisher/policy-stable.json");
+-/// New versions a day or two before everybody gets them, only for those who ask.
+-const EARLY: &[u8] = include_bytes!("../publisher/policy-early.json");
++/// The app has a feed of its own, below the same reviewed root as the PC's.
++#[cfg(any(feature = "released", test))]
++const POLICY: &[u8] = include_bytes!("../publisher/policy-android.json");
++#[cfg(any(feature = "released", test))]
+ const ROOT: &[u8] = include_bytes!("../publisher/root.json");
+ 
+ #[derive(Deserialize)]
+@@ -32,18 +27,23 @@ enum Policy {
+ /// A malformed enabled policy is an error, distinct from an intentionally
+ /// unconfigured build. Establish the real root identity before enabling it.
+ pub fn bundled_publisher() -> Result<Option<Publisher>> {
+-    parse(POLICY, ROOT)
++    #[cfg(feature = "test-feed")]
++    if let Some(folder) = std::env::var_os("RELAY_TEST_FEED").map(std::path::PathBuf::from) {
++        let read = |name| std::fs::read(folder.join(name)).map_err(|e| e.to_string());
++        return parse(&read("policy.json")?, &read("root.json")?);
++    }
++    #[cfg(feature = "released")]
++    return parse(POLICY, ROOT);
++    #[cfg(not(feature = "released"))]
++    Ok(None)
+ }
+ 
+-/// The feed of versions that are still being tried. It follows the same root as
+-/// the ordinary one, and a build without updates has no early ones either.
++/// There is one feed for phones.
+ pub fn bundled_early_publisher() -> Result<Option<Publisher>> {
+-    match bundled_publisher()? {
+-        Some(_) => parse(EARLY, ROOT),
+-        None => Ok(None),
+-    }
++    Ok(None)
+ }
+ 
++#[cfg_attr(not(any(feature = "released", feature = "test-feed", test)), allow(dead_code))]
+ pub(super) fn parse(policy: &[u8], root: &[u8]) -> Result<Option<Publisher>> {
+     if policy.len() > 16 * 1024 {
+         return Err("The bundled publisher policy exceeds its size limit.".into());
+@@ -79,35 +79,13 @@ pub(super) fn parse(policy: &[u8], root: &[u8]) -> Result<Option<Publisher>> {
+ mod tests {
+     use super::*;
+ 
+-    const BETA: &[u8] = include_bytes!("../publisher/policy.json");
+-    const STABLE: &[u8] = include_bytes!("../publisher/policy-stable.json");
+-
+-    #[test]
+-    fn beta_and_stable_policies_share_the_reviewed_root_and_differ_only_in_channel() {
+-        let beta = parse(BETA, ROOT).unwrap().unwrap();
+-        let stable = parse(STABLE, ROOT).unwrap().unwrap();
+-        let early = bundled_early_publisher().unwrap().unwrap();
+-        assert_eq!(early.channel, "early");
+-        assert_eq!(early.metadata.as_str(), beta.metadata.as_str().replace("/beta/", "/early/"));
+-        assert_eq!(early.targets.as_str(), beta.targets.as_str().replace("/beta/", "/early/"));
+-        assert_eq!(early.root, beta.root);
+-        assert_eq!(beta.channel, "beta");
+-        assert_eq!(stable.channel, "stable");
+-        assert_ne!(beta.policy_identity(), stable.policy_identity());
+-        let as_json = |raw: &[u8]| serde_json::from_slice::<serde_json::Value>(raw).unwrap();
+-        let (beta, stable) = (as_json(BETA), as_json(STABLE));
+-        assert_eq!(beta["root_sha256"], stable["root_sha256"]);
+-        for key in ["metadata", "targets"] {
+-            assert_eq!(
+-                beta[key].as_str().unwrap().replace("/beta/", "/stable/"),
+-                stable[key].as_str().unwrap()
+-            );
+-        }
+-    }
+-
+     #[test]
+-    fn compiled_policy_matches_the_selected_channel_feature() {
+-        let expected = if cfg!(feature = "stable-channel") { "stable" } else { "beta" };
+-        assert_eq!(bundled_publisher().unwrap().unwrap().channel, expected);
++    fn the_feed_for_phones_follows_the_reviewed_root() {
++        let phones = parse(POLICY, ROOT).unwrap().unwrap();
++        assert_eq!(phones.channel, "android");
++        let everybody = parse(include_bytes!("../publisher/policy.json"), ROOT).unwrap().unwrap();
++        assert_eq!(phones.metadata.as_str(), everybody.metadata.as_str().replace("/beta/", "/android/"));
++        assert_eq!(phones.targets.as_str(), everybody.targets.as_str().replace("/beta/", "/android/"));
++        assert!(bundled_publisher().unwrap().is_none() || cfg!(feature = "released"));
+     }
+ }
+diff --git a/crates/relay-updater/src/storage.rs b/crates/relay-updater/src/storage.rs
+index 51e1dd5d063e46eb4642f0b46033404f26420433..4d63c3aec10f8ef7a61ab1f5676b9fc6c24a344a 100644
+--- a/crates/relay-updater/src/storage.rs
++++ b/crates/relay-updater/src/storage.rs
+@@ -32,7 +32,11 @@ pub(super) fn guard(path: &Path) -> Result<()> {
+             return Err("Updates require a fixed local drive.".into());
+         }
+     }
+-    for ancestor in path.ancestors() {
++    // The app's own folder hangs below links that the system made, and the app may
++    // not look at them.
++    let own = std::env::var_os("HOME").map(PathBuf::from);
++    let own = own.as_deref().filter(|own| path.starts_with(own));
++    for ancestor in path.ancestors().take_while(|part| own.is_none_or(|own| part.starts_with(own))) {
+         match fs::symlink_metadata(ancestor) {
+             Ok(info) => {
+                 if info.file_type().is_symlink() {
+@@ -218,7 +222,7 @@ fn bootstrap_owner(
+         staged.as_file().sync_all().map_err(|e| e.to_string())?;
+         checkpoint("owner-synced");
+         guard(owner)?;
+-        staged.persist_noclobber(owner).map_err(|e| e.to_string())?;
++        persist_new(staged, owner)?;
+         checkpoint("owner-published");
+     }
+     Ok(lock)
+@@ -233,6 +237,16 @@ pub(super) fn checkpoint(point: &str) {
+ #[cfg(not(test))]
+ pub(super) fn checkpoint(_point: &str) {}
+ 
++/// Gives a finished file its name, never over another one. Older Androids end an
++/// app that asks the system for this in one step, and all of them refuse hard
++/// links. The callers hold the folder's lock.
++pub(super) fn persist_new(file: tempfile::NamedTempFile, path: &Path) -> Result<()> {
++    if path.symlink_metadata().is_ok() {
++        return Err("The update file is already there.".into());
++    }
++    file.persist(path).map(drop).map_err(|e| e.to_string())
++}
++
+ pub(super) fn atomic_json(path: &Path, value: &impl Serialize) -> Result<()> {
+     guard(path)?;
+     let directory = path.parent().ok_or("Missing journal directory.")?;
+diff --git a/crates/relay-updater/src/transport.rs b/crates/relay-updater/src/transport.rs
+index 0f6488cfa0b57215a4d1c8ff90c92c0e37618f1d..b968103926b42876d52137f7344cbc38061e1577 100644
+--- a/crates/relay-updater/src/transport.rs
++++ b/crates/relay-updater/src/transport.rs
+@@ -9,9 +9,13 @@ use std::{
+ use tough::{Transport, TransportError, TransportErrorKind, TransportStream};
+ use url::Url;
+ 
++fn secure(url: &Url) -> bool {
++    url.scheme() == "https"
++        || cfg!(feature = "test-feed") && url.scheme() == "http" && url.host_str() == Some("127.0.0.1")
++}
+ pub(super) fn base_url(value: &str) -> Result<Url> {
+     let url = Url::parse(value).map_err(|e| e.to_string())?;
+-    if url.scheme() != "https"
++    if !secure(&url)
+         || url.host_str().is_none()
+         || !url.username().is_empty()
+         || url.password().is_some()
+@@ -24,7 +28,7 @@ pub(super) fn base_url(value: &str) -> Result<Url> {
+     Ok(url)
+ }
+ fn allowed(url: &Url, base: &Url) -> bool {
+-    url.scheme() == "https"
++    secure(url)
+         && url.origin() == base.origin()
+         && url.path().starts_with(base.path())
+         && url.username().is_empty()
