@@ -35,6 +35,8 @@ pub struct Local {
     pub closed_dms: BTreeSet<String>,
     /// Fluxer user id to the first time a relationship with them was seen (ms).
     pub since: BTreeMap<String, u64>,
+    /// Friend requests and friendships the person was told of.
+    pub told: super::relationships::Told,
     /// "Reply mention preference" (1 mention, 2 no mention) by Fluxer guild
     /// id; `"@me"` is the account's own. Relay's servers do not store it.
     pub reply_mentions: BTreeMap<String, u8>,

@@ -7,10 +7,10 @@
 //! order of precedence is kept: blocked, friend, incoming, outgoing.
 
 use super::{has_social, is_friends_service, users, View};
-use crate::{Dispatch, Ids};
+use crate::{ids::Kind, Dispatch, Ids};
 use relay_protocol::Bootstrap;
 use serde_json::{json, Value};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// Fluxer's `RelationshipTypes`.
 pub const FRIEND: u8 = 1;
@@ -98,24 +98,101 @@ pub fn list(ids: &mut dyn Ids, view: &View) -> Vec<Value> {
 }
 
 /// Keep the first-seen time of every listed relationship and forget the
-/// ones that ended. Returns true when the local file changed.
-pub fn remember_since(local: &mut super::Local, list: &[Value], now_ms: u64) -> bool {
-    let ids: std::collections::BTreeSet<&str> =
-        list.iter().filter_map(|r| r["id"].as_str()).collect();
+/// ones that ended. A server that has not connected yet says nothing about
+/// its relationships, so theirs are kept. Returns true when the local file
+/// changed.
+pub fn remember_since(
+    ids: &dyn Ids,
+    view: &View,
+    local: &mut super::Local,
+    list: &[Value],
+) -> bool {
+    let listed: BTreeSet<&str> = list.iter().filter_map(|r| r["id"].as_str()).collect();
     let before = local.since.len();
-    local.since.retain(|id, _| ids.contains(id.as_str()));
+    local.since.retain(|id, _| {
+        listed.contains(id.as_str())
+            || ids
+                .relay_id(Kind::User, id)
+                .and_then(|key| Some(key.split_once('/')?.0.to_owned()))
+                .is_some_and(|server| view.server(&server).is_none())
+    });
     let mut changed = local.since.len() != before;
-    for id in ids {
+    for id in listed {
         if !local.since.contains_key(id) {
-            local.since.insert(id.to_owned(), now_ms);
+            local.since.insert(id.to_owned(), view.now_ms);
             changed = true;
         }
     }
     changed
 }
 
-/// Gateway events that turn the client's `old` list into `new`.
-pub fn diff(old: &[Value], new: &[Value]) -> Vec<Dispatch> {
+/// Relay server id to Relay user id to the kind of relationship the person
+/// was last told of. Kept on this PC, so a restart does not tell it again.
+pub type Told = BTreeMap<String, BTreeMap<String, u8>>;
+
+/// The relationships of a server this PC has not met before are no news.
+pub fn meet_servers(view: &View, told: &mut Told) {
+    for server in view.ordered() {
+        if (is_friends_service(server) || has_social(server))
+            && !told.contains_key(&server.server_id)
+        {
+            told.insert(
+                server.server_id.clone(),
+                kinds(view, &server.server_id, None),
+            );
+        }
+    }
+}
+
+/// The Fluxer ids of the people with a new friend request or friendship to
+/// tell of. `told` is brought up to date, so each is returned only once.
+/// Accepting a request oneself is no news.
+pub fn news(ids: &mut dyn Ids, view: &View, told: &mut Told) -> BTreeSet<String> {
+    meet_servers(view, told);
+    let mut out = BTreeSet::new();
+    for (server_id, before) in told.iter_mut() {
+        // Not connected now: what was told stays.
+        if view.server(server_id).is_none() {
+            continue;
+        }
+        let now = kinds(view, server_id, Some(before));
+        for (peer, kind) in &now {
+            if matches!(*kind, FRIEND | INCOMING)
+                && matches!(before.get(peer), None | Some(&OUTGOING))
+            {
+                out.insert(view.user_id(ids, server_id, peer));
+            }
+        }
+        *before = now;
+    }
+    out
+}
+
+/// Everybody's kind on one server. A person the server does not describe
+/// just now is not listed to the page, so they stay as in `before`.
+fn kinds(
+    view: &View,
+    server_id: &str,
+    before: Option<&BTreeMap<String, u8>>,
+) -> BTreeMap<String, u8> {
+    entries(view)
+        .into_iter()
+        .filter(|entry| entry.server_id == server_id)
+        .filter_map(|entry| {
+            let kind = match view.member(server_id, &entry.user_id) {
+                Some(_) => entry.kind,
+                None => *before?.get(&entry.user_id)?,
+            };
+            Some((entry.user_id, kind))
+        })
+        .collect()
+}
+
+/// Gateway events that turn the client's `old` list into `new`. The window
+/// shows a notification for `RELATIONSHIP_ADD` only, so that one is kept for
+/// [`news`]: a server that connects late brings friends the person has had
+/// for long.
+pub fn diff(old: &[Value], new: &[Value], news: &BTreeSet<String>) -> Vec<Dispatch> {
     let by_id = |list: &[Value]| -> BTreeMap<String, Value> {
         list.iter()
             .filter_map(|r| Some((r["id"].as_str()?.to_owned(), r.clone())))
@@ -132,23 +209,22 @@ pub fn diff(old: &[Value], new: &[Value]) -> Vec<Dispatch> {
         }
     }
     for (id, row) in &new {
-        match old.get(id) {
-            None => out.push(Dispatch {
-                event: "RELATIONSHIP_ADD",
-                data: row.clone(),
-            }),
-            Some(before)
-                if before["type"] != row["type"]
-                    || before["nickname"] != row["nickname"]
-                    || before["user"] != row["user"] =>
-            {
-                out.push(Dispatch {
-                    event: "RELATIONSHIP_UPDATE",
-                    data: row.clone(),
-                })
-            }
-            Some(_) => {}
-        }
+        let changed = old.get(id).is_none_or(|before| {
+            before["type"] != row["type"]
+                || before["nickname"] != row["nickname"]
+                || before["user"] != row["user"]
+        });
+        let event = if news.contains(id) {
+            "RELATIONSHIP_ADD"
+        } else if changed {
+            "RELATIONSHIP_UPDATE"
+        } else {
+            continue;
+        };
+        out.push(Dispatch {
+            event,
+            data: row.clone(),
+        });
     }
     out
 }
