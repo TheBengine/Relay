@@ -322,7 +322,11 @@ fn start_calls(
     before: Option<Local>,
 ) {
     // The password is changed where the Account page says.
-    let shown = calls.iter().any(|call| call.path == "/api/password").then(|| super::relay_only::shown_community(core)).flatten();
+    let shown = calls
+        .iter()
+        .any(|call| call.path == "/api/password")
+        .then(|| super::relay_only::shown_community(core))
+        .flatten();
     let calls = choose(shown.as_deref().or(core.active_server()), calls);
     if calls.is_empty() {
         if let Some(before) = before {
@@ -914,10 +918,15 @@ fn second_factor(core: &mut Core, name: &str, code: String) -> Outcome {
 }
 
 fn page_signed_out(signed_out: bool) {
-    let known = super::media::prefs_get::<bool>(super::relay_only::PAGE_SIGNED_OUT).unwrap_or(false);
+    let known =
+        super::media::prefs_get::<bool>(super::relay_only::PAGE_SIGNED_OUT).unwrap_or(false);
     if known != signed_out {
-        if let Err(error) = super::media::prefs_set(super::relay_only::PAGE_SIGNED_OUT, &signed_out) {
-            log_line!("bridge", "could not save that the window is signed in or out: {error}");
+        if let Err(error) = super::media::prefs_set(super::relay_only::PAGE_SIGNED_OUT, &signed_out)
+        {
+            log_line!(
+                "bridge",
+                "could not save that the window is signed in or out: {error}"
+            );
         }
     }
 }
@@ -973,7 +982,8 @@ fn friendly_auth_error(error: &str, register: bool) -> String {
         return if register {
             "This server only lets people with an invitation create an account. If you already have an account, sign in.".into()
         } else {
-            "Access denied. Check your username and password, or ask the server owner for help.".into()
+            "Access denied. Check your username and password, or ask the server owner for help."
+                .into()
         };
     }
     if trimmed.eq_ignore_ascii_case("Incorrect username or password") {
@@ -991,7 +1001,9 @@ fn friendly_auth_error(error: &str, register: bool) -> String {
 fn open_called(core: &mut Core) {
     let local = with_state(|state| state.local(core).clone());
     let mut after = local.clone();
-    if with_view(core, &local, |_, view| channels::open_called(view, &mut after)) {
+    if with_view(core, &local, |_, view| {
+        channels::open_called(view, &mut after)
+    }) {
         with_state(|state| {
             state.local = Some(after);
             state.save_local(core);
@@ -1002,7 +1014,7 @@ fn open_called(core: &mut Core) {
 fn ready(core: &mut Core, ready: &mut Value) {
     open_called(core);
     let local = with_state(|state| state.local(core).clone());
-    let (seen, mut local) = with_view(core, &local, |core, view| {
+    let (seen, after) = with_view(core, &local, |core, view| {
         people::ready(core.ids(), view, ready);
         let seen = Seen {
             relationships: ready["relationships"]
@@ -1016,13 +1028,17 @@ fn ready(core: &mut Core, ready: &mut Value) {
             presences: ready["presences"].as_array().cloned().unwrap_or_default(),
             invitations: channels::invitations(core.ids(), view),
         };
-        (seen, view.local.clone())
+        let mut after = view.local.clone();
+        relationships::remember_since(core.ids(), view, &mut after, &seen.relationships);
+        // What is new since the last run is told by the next `refresh`: the
+        // page shows no notification for what READY holds.
+        relationships::meet_servers(view, &mut after.told);
+        (seen, after)
     });
     push_invitations(core, &seen.invitations);
-    let now = core.now_ms();
-    let changed = relationships::remember_since(&mut local, &seen.relationships, now);
+    let changed = after != local;
     with_state(|state| {
-        state.local = Some(local);
+        state.local = Some(after);
         state.seen = Some(seen);
         if changed {
             state.save_local(core);
@@ -1054,23 +1070,33 @@ fn refresh(core: &mut Core) {
     };
     open_called(core);
     let local = with_state(|state| state.local(core).clone());
-    let new = with_view(core, &local, |core, view| Seen {
-        relationships: relationships::list(core.ids(), view),
-        channels: channels::list(core.ids(), view),
-        presences: presence::list(core.ids(), view),
-        invitations: channels::invitations(core.ids(), view),
+    let mut after = local.clone();
+    // Without a window nobody would hear it; it is told when one is open.
+    let page_open = core.engine().connections().next().is_some();
+    let (new, news) = with_view(core, &local, |core, view| {
+        let new = Seen {
+            relationships: relationships::list(core.ids(), view),
+            channels: channels::list(core.ids(), view),
+            presences: presence::list(core.ids(), view),
+            invitations: channels::invitations(core.ids(), view),
+        };
+        relationships::remember_since(core.ids(), view, &mut after, &new.relationships);
+        let news = if page_open {
+            relationships::news(core.ids(), view, &mut after.told)
+        } else {
+            Default::default()
+        };
+        (new, news)
     });
     if new.invitations != old.invitations {
         push_invitations(core, &new.invitations);
     }
-    let mut dispatches = relationships::diff(&old.relationships, &new.relationships);
+    let mut dispatches = relationships::diff(&old.relationships, &new.relationships, &news);
     dispatches.extend(channels::diff(&old.channels, &new.channels));
     dispatches.extend(presence::diff(&old.presences, &new.presences));
-    let now = core.now_ms();
     with_state(|state| {
-        let mut local = state.local(core).clone();
-        if relationships::remember_since(&mut local, &new.relationships, now) {
-            state.local = Some(local);
+        if after != local {
+            state.local = Some(after);
             state.save_local(core);
         }
         state.seen = Some(new);
@@ -1321,5 +1347,65 @@ fn tick(core: &mut Core) {
     }
     while let Some(error) = notifications.take_error() {
         log_line!("bridge", "notifications: {error}");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use relay_fluxer_bridge::engine::Effect;
+    use relay_protocol::User;
+
+    fn friends_service(friends: &[&str], outgoing: &[&str]) -> Bootstrap {
+        let user = |id: &str| User {
+            id: id.into(),
+            username: id.into(),
+            ..User::default()
+        };
+        let mut b = Bootstrap {
+            server_id: "fs".into(),
+            user: user("me"),
+            capabilities: vec![people::FRIENDS_SERVICE.into()],
+            ..Bootstrap::default()
+        };
+        b.members = friends.iter().chain(outgoing).map(|id| user(id)).collect();
+        b.social.friends = friends.iter().map(|id| id.to_string()).collect();
+        b.social.outgoing = outgoing.iter().map(|id| id.to_string()).collect();
+        b
+    }
+
+    /// How many notifications the frames to the page cause.
+    fn shown(core: &mut Core) -> usize {
+        core.engine()
+            .take_effects()
+            .iter()
+            .filter(|effect| matches!(effect, Effect::Frame { text, .. } if text.contains("RELATIONSHIP_ADD")))
+            .count()
+    }
+
+    #[test]
+    fn a_new_friend_is_announced_once_and_not_again_after_a_restart() {
+        let dir = tempfile::tempdir().unwrap();
+        let start = || {
+            with_state(|state| *state = State::default());
+            Core::for_test(dir.path(), friends_service(&["alex"], &["bo"]))
+        };
+        let mut core = start();
+        ready(&mut core, &mut json!({}));
+        let accepted = friends_service(&["alex", "bo"], &[]);
+        core.engine().set_server(accepted.clone());
+        refresh(&mut core);
+        assert_eq!(shown(&mut core), 1);
+        refresh(&mut core);
+        assert_eq!(shown(&mut core), 0);
+        drop(core);
+
+        // After a restart the window is there before the server answers.
+        let mut core = start();
+        core.engine().remove_server("fs").unwrap();
+        ready(&mut core, &mut json!({}));
+        core.engine().set_server(accepted);
+        refresh(&mut core);
+        assert_eq!(shown(&mut core), 0);
     }
 }

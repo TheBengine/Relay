@@ -312,7 +312,7 @@ fn relationship_diff_adds_updates_and_removes() {
         json!({"id": "1", "type": 1, "user": {"id": "1"}, "nickname": null}),
         json!({"id": "3", "type": 4, "user": {"id": "3"}, "nickname": null}),
     ];
-    let events: Vec<_> = relationships::diff(&old, &new)
+    let events: Vec<_> = relationships::diff(&old, &new, &["3".to_owned()].into())
         .into_iter()
         .map(|d| (d.event, d.data["id"].as_str().unwrap().to_owned()))
         .collect();
@@ -324,18 +324,145 @@ fn relationship_diff_adds_updates_and_removes() {
             ("RELATIONSHIP_ADD", "3".to_owned()),
         ]
     );
-    assert!(relationships::diff(&new, &new).is_empty());
+    assert!(relationships::diff(&new, &new, &Default::default()).is_empty());
+}
+
+/// What the window hears when it goes from `before` to the servers of `f`:
+/// the name and whether a notification is shown.
+fn heard(f: &mut Fixture, before: &mut Vec<Value>) -> Vec<(String, bool)> {
+    let Fixture {
+        ids,
+        servers,
+        local,
+        ..
+    } = f;
+    let mut after = local.clone();
+    let view = View {
+        servers: servers.iter().collect(),
+        own_user: ME.into(),
+        now_ms: NOW_MS,
+        local,
+    };
+    let list = relationships::list(ids, &view);
+    let news = relationships::news(ids, &view, &mut after.told);
+    let events = relationships::diff(before, &list, &news);
+    *before = list;
+    *local = after;
+    events
+        .iter()
+        .filter(|d| d.event != "RELATIONSHIP_REMOVE")
+        .map(|d| {
+            let name = d.data["user"]["username"].as_str().unwrap().to_owned();
+            (name, d.event == "RELATIONSHIP_ADD")
+        })
+        .collect()
 }
 
 #[test]
-fn first_seen_time_is_kept_and_forgotten_when_the_relationship_ends() {
+fn a_new_friend_is_told_once_also_when_the_server_connects_late_after_a_restart() {
+    let mut f = Fixture::new();
+    f.servers.retain(is_friends_service);
+    let mut page = Vec::new();
+    // First run on this PC: friends the person already has are no news.
+    assert!(heard(&mut f, &mut page).iter().all(|(_, told)| !told));
+    // Cy accepts, Eve asks, and the person accepts Bo.
+    let social = &mut f.servers[0].social;
+    social.outgoing.clear();
+    social.friends.extend(["cy".into(), "bo".into()]);
+    social.incoming = vec!["eve".into()];
+    let mut events = heard(&mut f, &mut page);
+    events.sort();
+    let row = |name: &str, told| (name.to_owned(), told);
+    assert_eq!(
+        events,
+        [row("bo", false), row("cy", true), row("eve", true)]
+    );
+    assert!(heard(&mut f, &mut page).is_empty());
+
+    // Restart: the window opens before the server answers.
+    f.local = serde_json::from_str(&serde_json::to_string(&f.local).unwrap()).unwrap();
+    let mut page = Vec::new();
+    let server = f.servers.remove(0);
+    assert!(heard(&mut f, &mut page).is_empty());
+    f.servers.push(server);
+    let events = heard(&mut f, &mut page);
+    assert_eq!(events.len(), 5);
+    assert!(events.iter().all(|(_, told)| !told), "{events:?}");
+
+    // A member row that is missing for a moment does not make a new friend.
+    let members = f.servers[0].members.clone();
+    f.servers[0].members.retain(|u| u.id != "cy");
+    heard(&mut f, &mut page);
+    f.servers[0].members = members;
+    assert_eq!(heard(&mut f, &mut page), [row("cy", false)]);
+
+    // Asked while Relay was closed: READY holds it, and it is told once.
+    f.servers[0].social.incoming.push("fay".into());
+    f.servers[0].members.push(user("fay", "Fay"));
+    let mut page = {
+        let Fixture {
+            ids,
+            servers,
+            local,
+            ..
+        } = &mut f;
+        let view = View {
+            servers: servers.iter().collect(),
+            own_user: ME.into(),
+            now_ms: NOW_MS,
+            local,
+        };
+        relationships::list(ids, &view)
+    };
+    assert_eq!(heard(&mut f, &mut page), [row("fay", true)]);
+    assert!(heard(&mut f, &mut page).is_empty());
+}
+
+#[test]
+fn first_seen_time_is_kept_until_the_connected_server_says_it_ended() {
+    let mut f = Fixture::new();
+    f.servers.retain(is_friends_service);
+    let alex = f.user("fs", "alex");
+    let (one, two) = (json!({ "id": alex }), json!({"id": "2"}));
     let mut local = Local::default();
-    let list = vec![json!({"id": "1"}), json!({"id": "2"})];
-    assert!(relationships::remember_since(&mut local, &list, 10));
-    assert!(!relationships::remember_since(&mut local, &list, 20));
-    assert_eq!(local.since.get("1"), Some(&10));
-    assert!(relationships::remember_since(&mut local, &list[..1], 30));
-    assert_eq!(local.since.len(), 1);
+    let none = Local::default();
+    let Fixture { ids, servers, .. } = &mut f;
+    let view = |now_ms, servers: Vec<_>| View {
+        servers,
+        own_user: ME.into(),
+        now_ms,
+        local: &none,
+    };
+    let here = || servers.iter().collect::<Vec<_>>();
+    let list = [one, two];
+    assert!(relationships::remember_since(
+        ids,
+        &view(10, here()),
+        &mut local,
+        &list
+    ));
+    assert!(!relationships::remember_since(
+        ids,
+        &view(20, here()),
+        &mut local,
+        &list
+    ));
+    assert_eq!(local.since.get(&alex), Some(&10));
+    // Not connected yet: Alex is still a friend.
+    assert!(relationships::remember_since(
+        ids,
+        &view(30, vec![]),
+        &mut local,
+        &[]
+    ));
+    assert_eq!(local.since.get(&alex), Some(&10));
+    assert!(relationships::remember_since(
+        ids,
+        &view(40, here()),
+        &mut local,
+        &[]
+    ));
+    assert!(local.since.is_empty());
 }
 
 #[test]
@@ -575,8 +702,12 @@ fn groups_list_accepted_members_and_leave_out_private_call_rooms() {
 
 #[test]
 fn a_renamed_group_keeps_its_newest_message() {
-    let old = [json!({"id": "7", "type": 3, "name": "Weekend", "last_message_id": null, "recipients": []})];
-    let new = [json!({"id": "7", "type": 3, "name": "Holiday", "last_message_id": null, "recipients": []})];
+    let old = [
+        json!({"id": "7", "type": 3, "name": "Weekend", "last_message_id": null, "recipients": []}),
+    ];
+    let new = [
+        json!({"id": "7", "type": 3, "name": "Holiday", "last_message_id": null, "recipients": []}),
+    ];
     let events = channels::diff(&old, &new);
     assert_eq!(events.len(), 1);
     assert_eq!(events[0].event, "CHANNEL_UPDATE");
@@ -1128,7 +1259,10 @@ fn the_reply_mention_preference_is_kept_and_checked() {
 
     let dir = tempfile::tempdir().unwrap();
     f.local.save(dir.path()).unwrap();
-    assert_eq!(local::Local::open(dir.path()).unwrap().reply_mention("@me"), 1);
+    assert_eq!(
+        local::Local::open(dir.path()).unwrap().reply_mention("@me"),
+        1
+    );
 
     for refused in [
         json!({"mention_flags": 3}),
