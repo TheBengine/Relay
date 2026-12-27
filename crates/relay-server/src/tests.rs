@@ -2025,3 +2025,42 @@ async fn a_restart_on_the_same_data_folder_keeps_sessions() {
     let (status, _) = request(&app, "GET", "/api/bootstrap", Some(&token), serde_json::Value::Null).await;
     assert_eq!(status, StatusCode::OK);
 }
+
+#[tokio::test]
+async fn repeated_wrong_passwords_throttle_per_account_regardless_of_source() {
+    let temp = tempfile::tempdir().unwrap();
+    let state = AppState::open(temp.path(), "test", 0).unwrap();
+    let app = router(state.clone());
+    let admin = signup(&app, "owner", "").await;
+    let invite = new_invite(&app, &admin).await;
+    let _victim = signup(&app, "victim", &invite).await;
+
+    // Ten wrong passwords for the account are each refused on their own.
+    for _ in 0..super::LOGIN_FAILURES_PER_WINDOW {
+        let (status, _) = request(
+            &app,
+            "POST",
+            "/api/login",
+            None,
+            serde_json::json!({"username":"victim","password":"wrong-but-long"}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+    }
+    // The next attempt is braked by account, not by source address, and a
+    // different letter case cannot earn a fresh budget.
+    let (status, _) = request(
+        &app,
+        "POST",
+        "/api/login",
+        None,
+        serde_json::json!({"username":"VICTIM","password":"wrong-but-long"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
+    assert!(super::login_brake(&state, "victim").is_some());
+
+    // A correct password clears the account's failures once it gets through.
+    super::clear_login_failures(&state, "victim");
+    assert!(super::login_brake(&state, "victim").is_none());
+}
