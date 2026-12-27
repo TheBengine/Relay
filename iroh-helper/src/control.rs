@@ -513,7 +513,8 @@ impl Control {
                 let turn = host.as_ref().and_then(|host| host.service.turn());
                 json(
                     StatusCode::OK,
-                    &serde_json::json!({"missing":turn.is_some_and(crate::turn::Turn::missing)}),
+                    &serde_json::json!({"missing":turn.is_some_and(crate::turn::Turn::missing),
+                        "station":turn.and_then(crate::turn::Turn::station)}),
                 )
             }
             (Method::POST, "/turn-server") => {

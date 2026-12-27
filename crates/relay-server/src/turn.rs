@@ -11,6 +11,10 @@
 //! out: nothing depends on a report that may come late or never. The sum is that
 //! of the last 31 days, so it holds whenever the operator's month begins.
 //!
+//! With both, the host measures which one is best from where it is, and gets a
+//! sign-in for that one, or for the other when it is spent or away. Each has its
+//! own count.
+//!
 //! With Cloudflare the helper is the only one who can stop: there is no limit for a
 //! sign-in, and somebody who changed their own Relay could go on. So only people
 //! whom the operator names get one, and nobody does by default. A station of our
@@ -36,6 +40,8 @@ const VALID_SECS: u64 = 24 * 60 * 60;
 /// Sign-ins one account may ask for within an hour.
 const AN_HOUR: usize = 30;
 const USED: &str = "turn_used";
+const USED_CLOUDFLARE: &str = "turn_used_cloudflare";
+const CLOUDFLARE: &str = "turn.cloudflare.com:3478";
 
 #[derive(Clone)]
 enum Service {
@@ -45,19 +51,25 @@ enum Service {
 }
 
 #[derive(Clone)]
-pub struct TurnAccess {
+struct Station {
     service: Service,
     monthly_bytes: u64,
     /// Usernames, in lower case.
     people: Vec<String>,
     /// Everybody who signs in, but no guests.
     everybody: bool,
+}
+
+/// One station or two, the one that is preferred when they are alike first.
+#[derive(Clone)]
+pub struct TurnAccess {
+    stations: Vec<Station>,
     asked: Arc<Mutex<HashMap<String, Vec<Instant>>>>,
 }
 
 impl std::fmt::Debug for TurnAccess {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("TurnAccess").field("monthly_bytes", &self.monthly_bytes).finish_non_exhaustive()
+        f.debug_struct("TurnAccess").field("stations", &self.stations.len()).finish_non_exhaustive()
     }
 }
 
@@ -69,7 +81,7 @@ impl TurnAccess {
     pub fn cloudflare(key_id: &str, secret: &str, monthly_gb: u64, people: &str) -> Option<Self> {
         let (key_id, secret) = (key_id.trim(), secret.trim());
         let service = Service::Cloudflare { key_id: key_id.into(), secret: secret.into(), api_base: "https://rtc.live.cloudflare.com".into() };
-        (plain(key_id) && plain(secret)).then(|| Self::new(service, monthly_gb, people))
+        (plain(key_id) && plain(secret)).then(|| Self::one(Station::new(service, monthly_gb, people)))
     }
 
     /// `address` is `host:port`, reached over UDP. `people` may be `*`.
@@ -77,20 +89,19 @@ impl TurnAccess {
         let (address, secret) = (address.trim(), secret.trim());
         let (host, port) = address.rsplit_once(':')?;
         let service = Service::Own { address: address.into(), secret: secret.into() };
-        (plain(host) && port.parse::<u16>().is_ok_and(|port| port > 0) && plain(secret) && secret.len() >= 32).then(|| Self {
-            everybody: people.trim() == "*",
-            ..Self::new(service, monthly_gb, people)
+        (plain(host) && port.parse::<u16>().is_ok_and(|port| port > 0) && plain(secret) && secret.len() >= 32).then(|| {
+            Self::one(Station { everybody: people.trim() == "*", ..Station::new(service, monthly_gb, people) })
         })
     }
 
-    fn new(service: Service, monthly_gb: u64, people: &str) -> Self {
-        Self {
-            service,
-            monthly_bytes: monthly_gb.saturating_mul(1_000_000_000),
-            people: people.split(',').map(|name| name.trim().to_lowercase()).filter(|name| !name.is_empty()).collect(),
-            everybody: false,
-            asked: Arc::default(),
-        }
+    fn one(station: Station) -> Self {
+        Self { stations: vec![station], asked: Arc::default() }
+    }
+
+    /// Offers the stations of `other` too, after its own.
+    pub fn and(mut self, other: Self) -> Self {
+        self.stations.extend(other.stations);
+        self
     }
 
     /// Off unless both parts of the key are set. A half or damaged setting is
@@ -110,27 +121,38 @@ impl TurnAccess {
             (Some(key_id), Some(secret)) => Some((key_id, secret)),
             _ => return Err("RELAY_TURN_KEY_ID and RELAY_TURN_KEY_TOKEN belong together"),
         };
-        let monthly = |usual, most| match read("RELAY_TURN_MONTHLY_GB") {
-            Some(value) => value.trim().parse().ok().filter(|gb: &u64| *gb <= most),
-            None => Some(usual),
+        let whole = |name: &str, most| match read(name) {
+            Some(value) => value.trim().parse().ok().filter(|gb: &u64| *gb <= most).map(Some).ok_or(()),
+            None => Ok(None),
         };
-        let people = read("RELAY_TURN_PEOPLE").unwrap_or_default();
-        match (own, cloudflare) {
-            (None, None) => Ok(None),
-            (Some(_), Some(_)) => Err("Set either RELAY_TURN_SERVER or RELAY_TURN_KEY_ID, not both"),
-            (Some((address, secret)), None) => {
-                let monthly = monthly(OWN_MONTHLY_GB, OWN_MOST_GB).ok_or("RELAY_TURN_MONTHLY_GB must be a whole number, 8000 at most")?;
-                Self::own(&address, &secret, monthly, &people).map(Some).ok_or("RELAY_TURN_SERVER must be host:port and RELAY_TURN_SECRET the station's secret")
+        let people = read("RELAY_TURN_PEOPLE");
+        let alone = own.is_none();
+        let own = match own {
+            None => None,
+            Some((address, secret)) => {
+                let monthly = whole("RELAY_TURN_MONTHLY_GB", OWN_MOST_GB).map_err(|()| "RELAY_TURN_MONTHLY_GB must be a whole number, 8000 at most")?;
+                Some(
+                    Self::own(&address, &secret, monthly.unwrap_or(OWN_MONTHLY_GB), people.as_deref().unwrap_or_default())
+                        .ok_or("RELAY_TURN_SERVER must be host:port and RELAY_TURN_SECRET the station's secret")?,
+                )
             }
-            (None, Some((key_id, secret))) => {
-                let monthly = monthly(MONTHLY_GB, MOST_GB).ok_or("RELAY_TURN_MONTHLY_GB must be a whole number, 950 at most")?;
-                Self::cloudflare(&key_id, &secret, monthly, &people).map(Some).ok_or("RELAY_TURN_KEY_ID or RELAY_TURN_KEY_TOKEN is not valid")
+        };
+        let cloudflare = match cloudflare {
+            None => None,
+            Some((key_id, secret)) => {
+                // Without a station of our own the general settings are about this one.
+                let mut monthly = whole("RELAY_TURN_KEY_MONTHLY_GB", MOST_GB).map_err(|()| "RELAY_TURN_KEY_MONTHLY_GB must be a whole number, 950 at most")?;
+                if monthly.is_none() && alone {
+                    monthly = whole("RELAY_TURN_MONTHLY_GB", MOST_GB).map_err(|()| "RELAY_TURN_MONTHLY_GB must be a whole number, 950 at most")?;
+                }
+                let people = read("RELAY_TURN_KEY_PEOPLE").or(people.filter(|_| alone)).unwrap_or_default();
+                Some(Self::cloudflare(&key_id, &secret, monthly.unwrap_or(MONTHLY_GB), &people).ok_or("RELAY_TURN_KEY_ID or RELAY_TURN_KEY_TOKEN is not valid")?)
             }
-        }
-    }
-
-    fn trusts(&self, user: &User) -> bool {
-        user.role != "guest" && (self.everybody || self.people.contains(&user.username.to_lowercase()))
+        };
+        Ok(match (own, cloudflare) {
+            (Some(own), Some(cloudflare)) => Some(own.and(cloudflare)),
+            (own, cloudflare) => own.or(cloudflare),
+        })
     }
 
     fn may_ask(&self, user: &str) -> bool {
@@ -145,6 +167,36 @@ impl TurnAccess {
         }
         times.push(Instant::now());
         true
+    }
+
+}
+
+impl Station {
+    fn new(service: Service, monthly_gb: u64, people: &str) -> Self {
+        Self {
+            service,
+            monthly_bytes: monthly_gb.saturating_mul(1_000_000_000),
+            people: people.split(',').map(|name| name.trim().to_lowercase()).filter(|name| !name.is_empty()).collect(),
+            everybody: false,
+        }
+    }
+
+    fn trusts(&self, user: &User) -> bool {
+        user.role != "guest" && (self.everybody || self.people.contains(&user.username.to_lowercase()))
+    }
+
+    fn address(&self) -> &str {
+        match &self.service {
+            Service::Cloudflare { .. } => CLOUDFLARE,
+            Service::Own { address, .. } => address,
+        }
+    }
+
+    fn used(&self) -> &'static str {
+        match &self.service {
+            Service::Cloudflare { .. } => USED_CLOUDFLARE,
+            Service::Own { .. } => USED,
+        }
     }
 
     /// Whether a grant can be used at all, so that none is counted for a station
@@ -170,7 +222,7 @@ impl TurnAccess {
         static CLIENT: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
         let client = CLIENT.get_or_init(|| {
             reqwest::Client::builder()
-                .timeout(Duration::from_secs(8))
+                .timeout(Duration::from_secs(5))
                 .redirect(reqwest::redirect::Policy::none())
                 .build()
                 .expect("TURN HTTP client")
@@ -242,47 +294,107 @@ fn read_servers(answer: &serde_json::Value) -> Option<TurnServer> {
     })
 }
 
-/// Counts one more grant, unless the last 31 days would exceed `most` with it.
-/// Stored as `day bytes` pairs. What cannot be read counts as spent.
-fn reserve(db: &Connection, most: u64) -> rusqlite::Result<bool> {
+/// Days since 1970, and the bytes handed out on each.
+type Days = Vec<(i64, u64)>;
+
+/// What was handed out in the last 31 days, as `day bytes` pairs. None when it
+/// cannot be read, which counts as spent.
+fn handed_out(db: &Connection, key: &str) -> rusqlite::Result<(i64, Option<Days>)> {
     let today: i64 = db.query_row("SELECT unixepoch()/86400", [], |r| r.get(0))?;
-    let stored: Option<String> = db.query_row("SELECT value FROM metadata WHERE key=?1", [USED], |r| r.get(0)).optional()?;
-    let Some(mut days) = stored
+    let stored: Option<String> = db.query_row("SELECT value FROM metadata WHERE key=?1", [key], |r| r.get(0)).optional()?;
+    let days = stored
         .unwrap_or_default()
         .lines()
         .map(|line| line.split_once(' ').and_then(|(day, bytes)| Some((day.parse().ok()?, bytes.parse().ok()?))))
-        .collect::<Option<Vec<(i64, u64)>>>()
-    else {
-        return Ok(false);
-    };
-    days.retain(|(day, _)| *day >= today - DAYS);
-    let used = days.iter().fold(GRANT, |sum, (_, bytes)| sum.saturating_add(*bytes));
-    if used > most {
+        .collect::<Option<Days>>()
+        .map(|days| days.into_iter().filter(|(day, _)| *day >= today - DAYS).collect());
+    Ok((today, days))
+}
+
+fn fits(days: &[(i64, u64)], most: u64) -> bool {
+    days.iter().fold(GRANT, |sum, (_, bytes)| sum.saturating_add(*bytes)) <= most
+}
+
+fn store(db: &Connection, key: &str, days: &[(i64, u64)]) -> rusqlite::Result<()> {
+    let text: Vec<String> = days.iter().map(|(day, bytes)| format!("{day} {bytes}")).collect();
+    db.execute(
+        "INSERT INTO metadata(key,value) VALUES(?1,?2) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+        params![key, text.join("\n")],
+    )?;
+    Ok(())
+}
+
+/// Counts one more grant, unless the last 31 days would exceed `most` with it.
+fn reserve(db: &Connection, key: &str, most: u64) -> rusqlite::Result<bool> {
+    let (today, Some(mut days)) = handed_out(db, key)? else { return Ok(false) };
+    if !fits(&days, most) {
         return Ok(false);
     }
     match days.iter_mut().find(|(day, _)| *day == today) {
         Some((_, bytes)) => *bytes += GRANT,
         None => days.push((today, GRANT)),
     }
-    let text: Vec<String> = days.iter().map(|(day, bytes)| format!("{day} {bytes}")).collect();
-    db.execute(
-        "INSERT INTO metadata(key,value) VALUES(?1,?2) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
-        params![USED, text.join("\n")],
-    )?;
+    store(db, key, &days)?;
     Ok(true)
 }
 
+/// Takes one grant of the newest day back which nobody got.
+fn release(db: &Connection, key: &str) -> rusqlite::Result<()> {
+    let (_, Some(mut days)) = handed_out(db, key)? else { return Ok(()) };
+    if let Some((_, bytes)) = days.iter_mut().max_by_key(|(day, _)| *day) {
+        *bytes = bytes.saturating_sub(GRANT);
+    }
+    store(db, key, &days)
+}
+
 impl AppState {
-    /// What `access` answers, also for this server's own host.
-    pub async fn turn_answer(&self) -> Option<TurnAnswer> {
-        let turn = self.0.config.turn.as_ref()?;
-        if !turn.answers().await {
-            return None;
+    /// The stations with something left, for `user` or for this server's own host.
+    fn turn_stations(&self, user: Option<&User>) -> Vec<Station> {
+        let Some(turn) = &self.0.config.turn else { return Vec::new() };
+        let db = lock(&self.0.db);
+        turn.stations
+            .iter()
+            .filter(|station| user.is_none_or(|user| station.trusts(user)))
+            .filter(|station| matches!(handed_out(&db, station.used()), Ok((_, Some(days))) if fits(&days, station.monthly_bytes)))
+            .cloned()
+            .collect()
+    }
+
+    /// A sign-in for the station `wanted`, or for the next one that has something
+    /// left and answers. None when none of them answers.
+    async fn turn_answer(&self, user: Option<&User>, wanted: Option<&str>) -> Option<TurnAnswer> {
+        let mut stations = self.turn_stations(user);
+        stations.sort_by_key(|station| Some(station.address()) != wanted);
+        let mut spent = true;
+        for station in stations {
+            if !station.answers().await {
+                spent = false;
+                continue;
+            }
+            // Counted first: whatever happens next, it is never too little.
+            if !reserve(&lock(&self.0.db), station.used(), station.monthly_bytes).unwrap_or(false) {
+                continue;
+            }
+            if let Some(server) = station.fetch().await {
+                return Some(TurnAnswer { spent: false, server: Some(server), stations: Vec::new() });
+            }
+            let _ = release(&lock(&self.0.db), station.used());
+            spent = false;
         }
-        if !reserve(&lock(&self.0.db), turn.monthly_bytes).ok()? {
-            return Some(TurnAnswer { spent: true, server: None });
-        }
-        Some(TurnAnswer { spent: false, server: Some(turn.fetch().await?) })
+        spent.then(|| TurnAnswer { spent: true, server: None, stations: Vec::new() })
+    }
+
+    /// For this server's own host: `in_use` only needs to go on, and one that has
+    /// just `failed` is not tried again at once.
+    pub async fn turn_for_own_host(&self, in_use: Option<String>, failed: Option<String>) -> Option<TurnServer> {
+        let wanted = match in_use {
+            Some(station) => Some(station),
+            None => {
+                let stations: Vec<String> = self.turn_stations(None).iter().map(|station| station.address().to_owned()).collect();
+                tokio::task::spawn_blocking(move || relay_protocol::stations::best(&stations, failed.as_deref())).await.ok()?
+            }
+        };
+        self.turn_answer(None, wanted.as_deref()).await?.server
     }
     pub fn offers_turn(&self) -> bool {
         self.0.config.turn.is_some()
@@ -290,21 +402,25 @@ impl AppState {
 }
 
 /// POST /api/turn
-pub(super) async fn access(State(state): State<AppState>, headers: HeaderMap, Json(TurnRequest {}): Json<TurnRequest>) -> ApiResult<(HeaderMap, Json<TurnAnswer>)> {
+pub(super) async fn access(State(state): State<AppState>, headers: HeaderMap, Json(asked): Json<TurnRequest>) -> ApiResult<(HeaderMap, Json<TurnAnswer>)> {
     let auth = state.auth(&headers)?;
     let turn = state.0.config.turn.as_ref().ok_or_else(|| ApiError::new(StatusCode::NOT_FOUND, "This server does not offer a TURN server"))?;
-    if !turn.trusts(&auth.user) {
+    if !turn.stations.iter().any(|station| station.trusts(&auth.user)) {
         return Err(ApiError::new(StatusCode::FORBIDDEN, "This server offers its TURN server to chosen people only"));
+    }
+    let mut response = HeaderMap::new();
+    response.insert(header::CACHE_CONTROL, "private, no-store".parse().unwrap());
+    if asked.choices {
+        let stations: Vec<String> = state.turn_stations(Some(&auth.user)).iter().map(|station| station.address().to_owned()).collect();
+        return Ok((response, Json(TurnAnswer { spent: stations.is_empty(), server: None, stations })));
     }
     if !turn.may_ask(&auth.user.id) {
         return Err(ApiError::cooldown("turn_rate_limited", "Too many requests. Try again later.", 600_000, None));
     }
     let answer = state
-        .turn_answer()
+        .turn_answer(Some(&auth.user), asked.station.as_deref())
         .await
         .ok_or_else(|| ApiError::new(StatusCode::BAD_GATEWAY, "The TURN service did not answer"))?;
-    let mut response = HeaderMap::new();
-    response.insert(header::CACHE_CONTROL, "private, no-store".parse().unwrap());
     Ok((response, Json(answer)))
 }
 
@@ -341,7 +457,7 @@ mod tests {
         let temp = tempfile::tempdir().unwrap();
         let mut turn = TurnAccess::cloudflare("test-key", "test-secret", 2, "admin, MEMBER").unwrap();
         let base = fake_cloudflare().await;
-        let Service::Cloudflare { api_base, .. } = &mut turn.service else { unreachable!() };
+        let Service::Cloudflare { api_base, .. } = &mut turn.stations[0].service else { unreachable!() };
         *api_base = base;
         let app = app(temp.path(), Some(turn));
         let admin = signup(&app, "Admin", "").await;
@@ -404,6 +520,46 @@ mod tests {
         assert_eq!(answer, json!({"spent":true}));
     }
 
+    #[tokio::test]
+    async fn a_host_chooses_between_two_stations_and_gets_the_other_when_its_own_is_spent() {
+        let station = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        let address = station.local_addr().unwrap().to_string();
+        tokio::spawn(async move {
+            let mut packet = [0; 100];
+            while let Ok((size, from)) = station.recv_from(&mut packet).await {
+                packet[..2].copy_from_slice(&[1, 1]);
+                station.send_to(&packet[..size], from).await.unwrap();
+            }
+        });
+        let mut cloudflare = TurnAccess::cloudflare("test-key", "test-secret", 1, "admin").unwrap();
+        let base = fake_cloudflare().await;
+        let Service::Cloudflare { api_base, .. } = &mut cloudflare.stations[0].service else { unreachable!() };
+        *api_base = base;
+        let turn = TurnAccess::own(&address, &"s".repeat(64), 2, "*").unwrap().and(cloudflare);
+        let temp = tempfile::tempdir().unwrap();
+        let app = app(temp.path(), Some(turn));
+        let admin = signup(&app, "Admin", "").await;
+        let member = signup(&app, "Member", &new_invite(&app, &admin).await).await;
+        let ask = |token: String, body: serde_json::Value| {
+            let app = app.clone();
+            async move { request(&app, "POST", "/api/turn", Some(&token), body).await.1 }
+        };
+        let choices = json!({"choices":true});
+        // Asking for the choices costs nothing, and only those named hear of Cloudflare.
+        for _ in 0..AN_HOUR + 5 {
+            assert_eq!(ask(admin.token.clone(), choices.clone()).await, json!({"spent":false,"stations":[address, CLOUDFLARE]}));
+        }
+        assert_eq!(ask(member.token.clone(), choices.clone()).await["stations"], json!([address]));
+        let wanted = json!({"station":CLOUDFLARE});
+        assert_eq!(ask(member.token.clone(), wanted.clone()).await["server"]["address"], json!(address), "not for them");
+        assert_eq!(ask(admin.token.clone(), wanted.clone()).await["server"]["address"], CLOUDFLARE);
+        // Cloudflare is spent: it is no choice any more, and ours comes instead.
+        assert_eq!(ask(admin.token.clone(), choices.clone()).await["stations"], json!([address]));
+        assert_eq!(ask(admin.token.clone(), wanted.clone()).await["server"]["address"], json!(address));
+        assert_eq!(ask(admin.token.clone(), wanted).await, json!({"spent":true}));
+        assert_eq!(ask(admin.token.clone(), choices).await, json!({"spent":true}));
+    }
+
     #[test]
     fn the_settings_are_whole_or_an_error() {
         let secret = "s".repeat(64);
@@ -411,17 +567,26 @@ mod tests {
         let own = [("RELAY_TURN_SERVER", "station.example:3478"), ("RELAY_TURN_SECRET", secret.as_str())];
         let cloudflare = [("RELAY_TURN_KEY_ID", "a"), ("RELAY_TURN_KEY_TOKEN", "b")];
         assert!(from(&[]).unwrap().is_none());
-        assert_eq!(from(&own).unwrap().unwrap().monthly_bytes, OWN_MONTHLY_GB * 1_000_000_000);
-        assert_eq!(from(&cloudflare).unwrap().unwrap().monthly_bytes, MONTHLY_GB * 1_000_000_000);
+        assert_eq!(from(&own).unwrap().unwrap().stations[0].monthly_bytes, OWN_MONTHLY_GB * 1_000_000_000);
+        assert_eq!(from(&cloudflare).unwrap().unwrap().stations[0].monthly_bytes, MONTHLY_GB * 1_000_000_000);
         assert!(from(&own[..1]).is_err() && from(&cloudflare[1..]).is_err());
-        assert!(from(&[own, cloudflare].concat()).is_err());
+        // Both: our own first. The general settings are about that one, so nobody
+        // comes to Cloudflare who was not named for it.
+        let both = |more: &[(&'static str, &'static str)]| from(&[&own[..], &cloudflare[..], more].concat());
+        let two = both(&[("RELAY_TURN_PEOPLE", "*"), ("RELAY_TURN_MONTHLY_GB", "8000")]).unwrap().unwrap().stations;
+        assert_eq!(two.iter().map(Station::address).collect::<Vec<_>>(), ["station.example:3478", CLOUDFLARE]);
+        assert_eq!(two[1].monthly_bytes, MONTHLY_GB * 1_000_000_000);
+        assert!(two[0].everybody && !two[1].everybody && two[1].people.is_empty());
+        let two = both(&[("RELAY_TURN_KEY_PEOPLE", "Ann, bo"), ("RELAY_TURN_KEY_MONTHLY_GB", "3")]).unwrap().unwrap().stations;
+        assert_eq!((two[1].people.len(), two[1].monthly_bytes, two[0].people.len()), (2, 3_000_000_000, 0));
+        assert!(both(&[("RELAY_TURN_KEY_MONTHLY_GB", "951")]).is_err());
         assert!(from(&[("RELAY_TURN_SERVER", "station.example"), own[1]]).is_err());
         assert!(from(&[own[0], ("RELAY_TURN_SECRET", "short")]).is_err());
         for (service, gb, fits) in [(own, "8000", true), (own, "8001", false), (cloudflare, "950", true), (cloudflare, "951", false)] {
             assert_eq!(from(&[service[0], service[1], ("RELAY_TURN_MONTHLY_GB", gb)]).is_ok(), fits, "{gb}");
         }
         // Nobody is let in by default, and Cloudflare never serves everybody.
-        let everybody = |service: [(&'static str, &str); 2], people| from(&[service[0], service[1], ("RELAY_TURN_PEOPLE", people)]).unwrap().unwrap().everybody;
+        let everybody = |service: [(&'static str, &str); 2], people| from(&[service[0], service[1], ("RELAY_TURN_PEOPLE", people)]).unwrap().unwrap().stations[0].everybody;
         assert!(everybody(own, "*") && !everybody(own, "") && !everybody(cloudflare, "*"));
     }
 
@@ -445,12 +610,16 @@ mod tests {
             db.execute("INSERT INTO metadata VALUES('turn_used',(unixepoch()/86400-?1)||' '||?2)", params![ago, bytes.to_string()]).unwrap();
         };
         set(31, 9 * GRANT);
-        assert!(reserve(&db, 10 * GRANT).unwrap());
-        assert!(!reserve(&db, 10 * GRANT).unwrap());
+        assert!(reserve(&db, USED, 10 * GRANT).unwrap());
+        assert!(!reserve(&db, USED, 10 * GRANT).unwrap());
         set(32, 9 * GRANT);
-        assert!((0..10).all(|_| reserve(&db, 10 * GRANT).unwrap()));
-        assert!(!reserve(&db, 10 * GRANT).unwrap());
+        assert!((0..10).all(|_| reserve(&db, USED, 10 * GRANT).unwrap()));
+        assert!(!reserve(&db, USED, 10 * GRANT).unwrap());
+        // One that nobody got is given back, once.
+        release(&db, USED).unwrap();
+        assert!(reserve(&db, USED, 10 * GRANT).unwrap() && !reserve(&db, USED, 10 * GRANT).unwrap());
+        assert!(reserve(&db, USED_CLOUDFLARE, GRANT).unwrap(), "each has its own count");
         db.execute("UPDATE metadata SET value='damaged'", []).unwrap();
-        assert!(!reserve(&db, 10 * GRANT).unwrap());
+        assert!(!reserve(&db, USED, 10 * GRANT).unwrap());
     }
 }

@@ -19,9 +19,10 @@ Edit `.env`:
 | `RELAY_AUTO_BACKUP_HOURS`, `RELAY_AUTO_BACKUP_KEEP` | Snapshot interval (0 turns it off) and how many to keep |
 | `RELAY_GIPHY_API_KEY` | Optional GIF search through the server |
 | `RELAY_TURN_SERVER`, `RELAY_TURN_SECRET` | Optional TURN station of your own, see [When no direct connection is possible](#when-no-direct-connection-is-possible) |
-| `RELAY_TURN_KEY_ID`, `RELAY_TURN_KEY_TOKEN` | Or a key for Cloudflare's TURN service |
+| `RELAY_TURN_KEY_ID`, `RELAY_TURN_KEY_TOKEN` | A key for Cloudflare's TURN service, alone or beside your own station |
 | `RELAY_TURN_PEOPLE` | Usernames that may use it when they host from their own PC, separated by commas. Nobody by default. `*`, only with your own station: everybody who signs in, but no guests |
 | `RELAY_TURN_MONTHLY_GB` | Relay hands out no more than this many GB in 31 days (own station: 4000, 8000 at most; Cloudflare: 900, 950 at most) |
+| `RELAY_TURN_KEY_PEOPLE`, `RELAY_TURN_KEY_MONTHLY_GB` | The same two settings for Cloudflare when you have both. Without names nobody gets Cloudflare |
 | `RELAY_UPDATE_CHECK` | `1` checks GitHub once a day for a newer release |
 
 Start it:
@@ -91,7 +92,7 @@ sent.
 
 ### Cloudflare
 
-Relay can use Cloudflare Realtime TURN instead. Its first 1,000 GB a month are free, and
+Relay can use Cloudflare Realtime TURN instead, or as well. Its first 1,000 GB a month are free, and
 what comes after is billed. Relay stops before that: a host gets 1 GB at a time,
 the server counts it before handing it out, and the host's helper stops when it is
 used. At `RELAY_TURN_MONTHLY_GB` in the last 31 days, for everybody together,
@@ -102,7 +103,20 @@ copy of Relay can ignore the 1 GB until the sign-in ends after 24 hours, and
 Cloudflare has no spending limit. So name only people you trust in
 `RELAY_TURN_PEOPLE`, and have no payment method on the account if a bill must be
 impossible.
+
 ### Both
+
+With a station of your own and a Cloudflare key, the hosting PC measures both when a
+friend is stuck: twelve small questions to each, within a second. It takes the one with
+the least delay, where lost and uneven answers count against it, and your own
+when they are alike. The measurement covers the host's way to the station, not the
+friend's. The choice stands for as long as the station is in use. When Cloudflare's
+amount is spent, or one of them fails, the other takes over. Each has its own count.
+`RELAY_TURN_PEOPLE` and `RELAY_TURN_MONTHLY_GB` are then about your own station; name
+who may use Cloudflare in `RELAY_TURN_KEY_PEOPLE`. Hosts with Relay 2.2.0 do not measure
+and get your own station.
+
+### For either
 
 Without these settings nothing changes. A server that signs people in also hands short-lived
 access, never the key or secret itself, to the people named there who host from their own PC.

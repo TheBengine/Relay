@@ -18,10 +18,16 @@ pub struct Host {
     /// How often the helper asked for a TURN server, and what was answered.
     asked: Arc<AtomicU64>,
     answered: u64,
+    /// The station whose address it borrows now.
+    station: Arc<std::sync::Mutex<Option<String>>>,
+    /// The station that was offered last.
+    offered: Option<(String, Instant)>,
     not_before: Instant,
 }
 
 const AGAIN: Duration = Duration::from_secs(300);
+/// A station which was offered this recently and is asked for again did not work.
+const FAILED: Duration = Duration::from_secs(60);
 
 impl Host {
     /// Gives the helper this server's own sign-in for a TURN server when a friend
@@ -31,11 +37,14 @@ impl Host {
         if asked == self.answered || !state.offers_turn() || Instant::now() < self.not_before {
             return;
         }
-        let Some(server) = state.turn_answer().await.and_then(|answer| answer.server) else {
+        let in_use = self.station.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        let failed = self.offered.take().filter(|(_, at)| at.elapsed() < FAILED).map(|(station, _)| station);
+        let Some(server) = state.turn_for_own_host(in_use, failed).await else {
             self.not_before = Instant::now() + AGAIN;
             return;
         };
         self.answered = asked;
+        self.offered = Some((server.address.clone(), Instant::now()));
         let Ok(mut line) = serde_json::to_vec(&server) else { return };
         line.push(b'\n');
         if let Some(input) = self.process.stdin.as_mut() {
@@ -98,6 +107,8 @@ pub async fn start(
     state.install_iroh_host(route)?;
     let asked = Arc::<AtomicU64>::default();
     let asks = asked.clone();
+    let station = Arc::<std::sync::Mutex<Option<String>>>::default();
+    let using = station.clone();
     tokio::spawn(async move {
         loop {
             let mut line = Vec::new();
@@ -106,9 +117,10 @@ pub async fn start(
             }
             let line: serde_json::Value = serde_json::from_slice(&line).unwrap_or_default();
             if line["turn_missing"] == true {
+                *using.lock().unwrap_or_else(|e| e.into_inner()) = line["station"].as_str().map(str::to_owned);
                 asks.fetch_add(1, Ordering::AcqRel);
             }
         }
     });
-    Ok(Host { process: child, asked, answered: 0, not_before: Instant::now() })
+    Ok(Host { process: child, asked, answered: 0, station, offered: None, not_before: Instant::now() })
 }

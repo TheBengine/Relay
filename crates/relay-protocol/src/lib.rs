@@ -13,6 +13,7 @@ pub mod hosting;
 pub mod installation;
 pub mod lan_discovery;
 pub mod lan_pairing;
+pub mod stations;
 pub mod takeover;
 pub mod uploads;
 pub mod voice_mesh;
@@ -1322,8 +1323,17 @@ mod guest_tests {
 pub const TURN_PATH: &str = "/api/turn";
 pub const TURN_CAPABILITY: &str = "turn-v1";
 
-#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
-pub struct TurnRequest {}
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub struct TurnRequest {
+    /// Only name the stations to choose from. Nothing is handed out or counted.
+    /// An older server does not know this and hands one out.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub choices: bool,
+    /// The station that suits the host best. Another comes when this one is
+    /// spent or away.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub station: Option<String>,
+}
 
 /// The sign-in for a TURN server. A secret, so it has no `Debug`.
 #[derive(Clone, Serialize, Deserialize)]
@@ -1345,4 +1355,7 @@ pub struct TurnAnswer {
     pub spent: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub server: Option<TurnServer>,
+    /// For `choices`: `host:port` of each station which has something left.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub stations: Vec<String>,
 }
