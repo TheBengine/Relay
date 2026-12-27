@@ -226,6 +226,12 @@ jobs:
       - name: A larger screen
         shell: pwsh
         run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
+      - name: Drag the window, main and this change (temporary)
+        shell: pwsh
+        run: |
+          python scripts/test-copy.py fetch main --to "$env:RUNNER_TEMP\gotmain"
+          python -c "import json,lzma,pathlib,sys; got,to=map(pathlib.Path,sys.argv[1:]); to.mkdir(); [(to/name).write_bytes(lzma.open(got/entry['asset']).read()) for name,entry in json.loads((got/'index.json').read_text())['files'].items() if name.endswith('.exe')]" "$env:RUNNER_TEMP\gotmain" "$env:RUNNER_TEMP\relaymain"
+          python ui/window/scripts/window-drag.py --client "$env:RUNNER_TEMP\web" --relay "before=$env:RUNNER_TEMP\relaymain" --relay "after=$env:RUNNER_TEMP\relay"
       - name: From one window to the other
         shell: pwsh
         run: python scripts/test-window-choice.py --client "$env:RUNNER_TEMP\web" --bin "$env:RUNNER_TEMP\relay" --out "$env:RUNNER_TEMP\shots\choice"

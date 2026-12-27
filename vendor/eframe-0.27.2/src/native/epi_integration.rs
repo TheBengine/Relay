@@ -254,7 +254,9 @@ impl EpiIntegration {
             _ => {}
         }
 
-        egui_winit.on_window_event(window, event)
+        let mut response = egui_winit.on_window_event(window, event);
+        response.repaint &= !leaves_picture_as_is(event);
+        response
     }
 
     pub fn pre_update(&mut self) {
@@ -398,5 +400,27 @@ pub(crate) fn theme_from_winit_theme(theme: winit::window::Theme) -> Theme {
     match theme {
         winit::window::Theme::Dark => Theme::Dark,
         winit::window::Theme::Light => Theme::Light,
+    }
+}
+
+/// Whether an event cannot change what the window shows. The system moves the finished
+/// picture along with the window. Painting it anew for every step of a drag waits for the
+/// screen each time, on the very thread that moves the window, so the window drags behind
+/// the mouse. A move to a screen with another scale also sends `ScaleFactorChanged`.
+fn leaves_picture_as_is(event: &winit::event::WindowEvent) -> bool {
+    matches!(event, winit::event::WindowEvent::Moved(_))
+}
+
+#[cfg(test)]
+mod relay_move_tests {
+    use super::leaves_picture_as_is;
+    use winit::{dpi::{PhysicalPosition, PhysicalSize}, event::WindowEvent};
+
+    #[test]
+    fn only_a_move_leaves_the_picture_as_it_is() {
+        assert!(leaves_picture_as_is(&WindowEvent::Moved(PhysicalPosition::new(3, 4))));
+        assert!(!leaves_picture_as_is(&WindowEvent::Resized(PhysicalSize::new(3, 4))));
+        assert!(!leaves_picture_as_is(&WindowEvent::Focused(true)));
+        assert!(!leaves_picture_as_is(&WindowEvent::CloseRequested));
     }
 }
