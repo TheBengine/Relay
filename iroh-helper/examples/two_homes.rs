@@ -5,7 +5,8 @@
 //! of our own. The script puts each of the three in its own network.
 //!
 //!     two_homes relay ADDRESS [BYTES_PER_SECOND]
-//!     two_homes host ADDRESS [TURN_SERVER [MOST_BYTES]]    name and password from TURN_USERNAME and TURN_PASSWORD, or the test's
+//!     two_homes host ADDRESS [TURN_SERVER [MOST_BYTES]]    name and password from TURN_USERNAME and TURN_PASSWORD, or the test's;
+//!                                                          TURN_NEXT="SERVER SECONDS" changes to another one
 //!     two_homes friend ADDRESS SECONDS      one line of JSON at the end
 use anyhow::Result;
 use bytes::Bytes;
@@ -78,6 +79,24 @@ async fn main() -> Result<()> {
             let endpoint = endpoint(&url, 1, turn.clone()).await?;
             if let Some(turn) = turn.clone() {
                 tokio::spawn(turn.run(endpoint.clone()));
+            }
+            if let (Some(turn), Ok(next)) = (turn.clone(), std::env::var("TURN_NEXT")) {
+                let (address, after) = next.split_once(' ').unwrap();
+                let (address, after) = (address.to_owned(), Duration::from_secs(after.parse()?));
+                tokio::spawn(async move {
+                    while turn.station().is_none() {
+                        tokio::time::sleep(Duration::from_millis(100)).await;
+                    }
+                    tokio::time::sleep(after).await;
+                    turn.set_server(Some(Server { address: address.clone(), username: "relay".into(), password: "homes".into(), valid_secs: 3600, most_bytes: u64::MAX / 4 }));
+                    loop {
+                        tokio::time::sleep(Duration::from_millis(100)).await;
+                        if turn.station().as_ref() == Some(&address) {
+                            println!("changed");
+                            break;
+                        }
+                    }
+                });
             }
             endpoint.online().await;
             println!("ready");

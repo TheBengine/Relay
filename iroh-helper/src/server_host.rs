@@ -77,7 +77,7 @@ pub async fn run(network: Network) -> Result<()> {
             loop {
                 tokio::time::sleep(Duration::from_secs(1)).await;
                 if turn.missing() {
-                    let _ = writeln!(std::io::stdout(), "{}", serde_json::json!({"turn_missing":true}));
+                    let _ = writeln!(std::io::stdout(), "{}", serde_json::json!({"turn_missing":true,"station":turn.station()}));
                     // Time for an answer, so that one need is one request.
                     tokio::time::sleep(Duration::from_secs(20)).await;
                 }

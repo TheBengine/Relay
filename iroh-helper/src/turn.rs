@@ -211,6 +211,8 @@ struct Login {
 
 /// The borrowed address and the friends who use it.
 struct Allocation {
+    /// The `address` of its `Server`.
+    station: String,
     socket: UdpSocket,
     relayed: SocketAddrV4,
     login: Mutex<Login>,
@@ -309,6 +311,7 @@ impl Allocation {
                     return Err(io::Error::other("the TURN server's answer is not valid"));
                 };
                 return Ok(Self {
+                    station: server.address.clone(),
                     socket,
                     relayed,
                     login: Mutex::new(login),
@@ -540,7 +543,9 @@ impl Default for Turn {
 
 impl Turn {
     /// The server for the next address, which also lets that much more through.
-    /// One in use stays until it is unused; none gives it back at once.
+    /// The same one stays in use; for another one friends change over at once,
+    /// because what one server may carry must not go through the other.
+    /// None gives the address back.
     pub fn set_server(&self, server: Option<Server>) {
         let shared = &self.shared;
         let Some(server) = server else {
@@ -551,12 +556,18 @@ impl Turn {
             return;
         };
         let most = server.most_bytes;
-        *self.server.lock().unwrap() = Some((server, Instant::now()));
-        let new = shared.bytes.load(Ordering::Acquire) + shared.left() + most;
+        let in_use = self.station();
+        let before = self.server.lock().unwrap().replace((server.clone(), Instant::now())).map(|(before, _)| before.address);
+        let same = in_use.as_ref().or(before.as_ref()).is_none_or(|station| *station == server.address);
+        let new = shared.bytes.load(Ordering::Acquire) + if same { shared.left() } else { 0 } + most;
         shared.most.store(new, Ordering::Release);
         shared.end.store(new - (most / 20).min(50_000_000), Ordering::Release);
         shared.soon.store(new - most / 2, Ordering::Release);
-        if shared.missing.swap(false, Ordering::AcqRel) {
+        let change = in_use.is_some() && !same;
+        if change {
+            shared.given_back.notify_one();
+        }
+        if shared.missing.swap(false, Ordering::AcqRel) || change {
             shared.wanted.notify_one();
         }
     }
@@ -569,6 +580,10 @@ impl Turn {
     }
     fn in_use(&self) -> bool {
         self.shared.now.read().unwrap().is_some()
+    }
+    /// The `address` of the server whose address is borrowed now.
+    pub fn station(&self) -> Option<String> {
+        self.shared.now.read().unwrap().as_ref().map(|now| now.station.clone())
     }
     /// A friend is stuck on iroh's relay.
     pub fn want(&self) {
@@ -613,14 +628,13 @@ impl Turn {
                     allocation.close().await;
                     ended
                 }
-                Err(error) => {
-                    // Its sign-in may be the reason, so the next one is a new one.
-                    self.server.lock().unwrap().take();
-                    Err(error)
-                }
+                Err(error) => Err(error),
             };
             iroh::outside::watch(false);
             if let Err(error) = ended {
+                // The next one is a new one, perhaps of another station. One that
+                // came in the meantime stays.
+                self.server.lock().unwrap().take_if(|(now, _)| *now == server);
                 eprintln!("the way through a TURN server ended: {error}");
                 tokio::time::sleep(Duration::from_secs(15)).await;
             }

@@ -147,7 +147,7 @@ def wait_ready(child: subprocess.Popen, log: pathlib.Path, name: str) -> None:
 
 
 def try_once(program: pathlib.Path, seconds: int, rate: int | None, turn: bool, most: int | None,
-             own: bool, off_after: float | None) -> dict:
+             own: bool, off_after: float | None, change: bool) -> dict:
     with tempfile.TemporaryDirectory() as folder:
         children = []
         try:
@@ -159,12 +159,14 @@ def try_once(program: pathlib.Path, seconds: int, rate: int | None, turn: bool, 
                 children.append(subprocess.Popen(inside(
                     'station', 'turnserver', '-c', f'{folder}/turn.conf', '--pidfile', f'{folder}/turn.pid', '--userdb', f'{folder}/turndb'),
                     stdout=open(f'{folder}/turn.log', 'w'), stderr=subprocess.STDOUT, env=ENVIRONMENT))
-            elif turn:
+            for number in range(0 if own or not turn else 2 if change else 1):
                 children.append(subprocess.Popen(inside(
-                    'internet', 'turnserver', '-n', '--listening-ip', RELAY, '--relay-ip', RELAY, '--lt-cred-mech', '--user', 'relay:homes',
+                    'internet', 'turnserver', '-n', '--listening-port', str(3478 + 2 * number), '--listening-ip', RELAY, '--relay-ip', RELAY, '--lt-cred-mech', '--user', 'relay:homes',
                     '--realm', 'two-homes', '--no-cli', '--no-tls', '--no-dtls', '--log-file', 'stdout', '--simple-log',
-                    '--pidfile', f'{folder}/turn.pid', '--userdb', f'{folder}/turndb'),
-                    stdout=open(f'{folder}/turn.log', 'w'), stderr=subprocess.STDOUT, env=ENVIRONMENT))
+                    '--pidfile', f'{folder}/turn{number}.pid', '--userdb', f'{folder}/turndb{number}'),
+                    stdout=open(f'{folder}/turn{number}.log', 'w'), stderr=subprocess.STDOUT, env=ENVIRONMENT))
+            if change:
+                sign_in['TURN_NEXT'] = f'{RELAY}:3480 3'
             for net, role, more in (('internet', 'relay', [str(rate)] if rate else []),
                                     ('host', 'host', [server, *([str(most)] if most else [])] if turn else [])):
                 log = pathlib.Path(folder) / f'{role}.log'
@@ -181,7 +183,9 @@ def try_once(program: pathlib.Path, seconds: int, rate: int | None, turn: bool, 
             out, errors = friend.communicate(timeout=seconds + 30)
             if friend.returncode:
                 raise RuntimeError(f'the friend stopped: {errors[-600:]}')
-            return json.loads(out.splitlines()[-1])
+            result = json.loads(out.splitlines()[-1])
+            result['changed'] = 'changed' in (pathlib.Path(folder) / 'host.log').read_text()
+            return result
         finally:
             for child in reversed(children):
                 child.kill()
@@ -199,6 +203,7 @@ CASES = (
     ('the same provider, and a TURN server lends the host an address', '', 'between', 60_000, 'turn'),
     # The pictures use up what the TURN server may carry; the call must go on.
     ('the same provider, and the TURN server may carry 5 MB', '', 'between', 60_000, 'spent'),
+    ('the same provider, and the host changes to another TURN server', '', 'between', 60_000, 'changed'),
     ('a TURN server, and the friend has no UDP', '', 'friend-udp', 60_000, 'relay'),
     ('no UDP out of either home', '', 'udp', 60_000, 'relay'),
     ('our own station, and a TURN sign-in as the Friends service makes it', '', 'between', 60_000, 'own'),
@@ -212,7 +217,9 @@ def judge(result: dict, expected: str) -> str | None:
         return 'too much of the voice was lost'
     if expected == 'direct' and result['direct_s'] is None:
         return 'there was no direct connection'
-    if expected in ('turn', 'own'):
+    if expected == 'changed' and (not result['changed'] or result['longest_silence_s'] > 3):
+        return 'the call did not change over in time'
+    if expected in ('turn', 'own', 'changed'):
         if result['direct_s'] is None:
             return 'the way through the TURN server was not found'
         if (result['pictures_kbit'] or 0) < 5_000:
@@ -229,7 +236,7 @@ def judge(result: dict, expected: str) -> str | None:
             return 'the call did not go back to the relay in time'
     if expected == 'relay' and result['direct_s'] is not None:
         return 'these homes cannot have a direct connection; the test itself is wrong'
-    shown = {'own': 'turn', 'own-gone': 'relay'}.get(expected, expected)
+    shown = {'own': 'turn', 'changed': 'turn', 'own-gone': 'relay'}.get(expected, expected)
     if shown in ('direct', 'turn', 'relay') and result['shown'] != shown:
         return f'Relay would show "{result["shown"]}"'
     # Direct is 4 times the delay of one line; through the relay it is 8 times.
@@ -264,7 +271,7 @@ def main() -> int:
                     put_up_station(1_500_000 if expected == 'own-spent' else 10**12)
                 result = try_once(args.program.resolve(), 14 if 'TURN' in name else args.seconds, rate, 'TURN' in name,
                                   5_000_000 if expected == 'spent' else None, own,
-                                  9 if expected == 'own-gone' else None)
+                                  9 if expected == 'own-gone' else None, expected == 'changed')
                 problem = judge(result, expected)
                 if problem is None:
                     break
