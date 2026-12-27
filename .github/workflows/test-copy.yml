@@ -233,13 +233,10 @@ jobs:
         if: ${{ !cancelled() }}
         shell: pwsh
         run: python ui/window/scripts/try-window.py --client "$env:RUNNER_TEMP\web" --programs "$env:RUNNER_TEMP\relay" --out "$env:RUNNER_TEMP\shots\steps"
-      - name: Drag the window, main and this change (temporary)
+      - name: The window follows the mouse
         if: ${{ !cancelled() }}
         shell: pwsh
-        run: |
-          python scripts/test-copy.py fetch main --to "$env:RUNNER_TEMP\gotmain"
-          python -c "import json,lzma,pathlib,sys; got,to=map(pathlib.Path,sys.argv[1:]); to.mkdir(); [(to/name).write_bytes(lzma.open(got/entry['asset']).read()) for name,entry in json.loads((got/'index.json').read_text())['files'].items() if name.endswith('.exe')]" "$env:RUNNER_TEMP\gotmain" "$env:RUNNER_TEMP\relaymain"
-          python ui/window/scripts/window-drag.py --client "$env:RUNNER_TEMP\web" --relay "before=$env:RUNNER_TEMP\relaymain" --relay "after=$env:RUNNER_TEMP\relay"
+        run: python ui/window/scripts/window-drag.py --client "$env:RUNNER_TEMP\web" --relay "relay=$env:RUNNER_TEMP\relay"
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:

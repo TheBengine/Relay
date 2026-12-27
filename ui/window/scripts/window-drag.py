@@ -3,7 +3,8 @@
 
     python window-drag.py --client dist/window --relay before=<folder> --relay after=<folder>
 
-Each folder holds a relay.exe. A small plain window is dragged first, as the measure of what the machine can do.
+Each folder holds a relay.exe. Fails when the last one comes along on fewer than half of the mouse's steps
+(22 of 100 when every step waited for the screen, 99 without that; December 2026). A small plain window is dragged first, as the measure of what the machine can do.
 The mouse is moved for real, so nobody should use the PC meanwhile.
 """
 import argparse
@@ -120,7 +121,11 @@ def main():
     ctypes.WinDLL("winmm").timeBeginPeriod(1)
     ctypes.WinDLL("user32").SetProcessDPIAware()
     with contents_shown():
-        print(json.dumps(measure(options), indent=1))
+        found = measure(options)
+    print(json.dumps(found, indent=1))
+    best = max(run["window_steps_a_second"] / run["mouse_steps_a_second"] for run in list(found.values())[-1])
+    if best < 0.5:
+        sys.exit(f"FAILED: the window came along on {best:.0%} of the mouse's steps")
 
 
 if __name__ == "__main__":
