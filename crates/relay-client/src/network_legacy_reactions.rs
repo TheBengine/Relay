@@ -121,6 +121,10 @@ impl Worker {
         delivered: &[String],
         raw: &[Message],
     ) {
+        // Work for a community that is not in use (`for_community`).
+        if self.call_switch_preflight {
+            return;
+        }
         let Some(c) = self.connection.as_ref() else {
             self.legacy_reactions.clear();
             return;

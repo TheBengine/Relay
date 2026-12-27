@@ -205,6 +205,10 @@ mod tests {
             "http://192.168.111.6:4580",
             "http://ordinary.example.test",
             "http://not-a-peer.iroh",
+            // Only the helper's port is carried by iroh; any other port would
+            // leave this PC as plain HTTP to whoever answers for the name.
+            &format!("http://{}.iroh", "a".repeat(64)),
+            &format!("http://{}.iroh:4581", "a".repeat(64)),
             "https://user:password@example.test",
         ] {
             assert!(account_destination(address).is_err(), "{address}");

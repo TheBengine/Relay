@@ -287,6 +287,7 @@ impl CryptoWorker {
             open_call_context: None,
             crypto_pending_join: None,
             room_wait: None,
+            admissions: Default::default(),
             call_rotation: Default::default(),
         });
         worker.ensure_crypto().unwrap();
@@ -5897,4 +5898,200 @@ fn actual_server_the_first_call_goes_on_when_somebody_joins() {
         bob.drain();
     }
     assert!(stops.is_empty() && rotated, "{stops:?}, new keys in place {rotated}");
+}
+
+/// Runs the admissions of `worker` until `done`, and sleeps in between as the
+/// worker's own loop does.
+fn admit_until(worker: &mut CryptoWorker, what: &str, mut done: impl FnMut(&mut Worker) -> bool) {
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while !done(&mut worker.worker) {
+        assert!(Instant::now() < deadline, "{what}");
+        let observed = worker.worker.wake.generation();
+        worker.worker.poll_admissions();
+        worker.drain();
+        let pause = worker.worker.idle_delay(Instant::now()).unwrap();
+        assert!(pause < Duration::from_secs(4), "nothing wakes the worker for the next step");
+        worker.worker.wake.wait(observed, Some(pause));
+    }
+}
+
+fn members_of(crypto: &CryptoSession, scope: &str) -> Vec<String> {
+    let mut members: Vec<_> = crypto
+        .device
+        .members(scope)
+        .unwrap()
+        .into_iter()
+        .map(|m| m.user_id)
+        .collect();
+    members.sort_unstable();
+    members
+}
+
+fn join_as_guest(server: &CryptoServer, inviter: &mut CryptoWorker, name: &str) -> CryptoWorker {
+    let invite: serde_json::Value = inviter.worker.post("/api/invites", &json!({})).unwrap();
+    let session: Session = parse(
+        Client::new()
+            .post(format!("{}/api/guest", server.url))
+            .json(&json!({"name": name, "invite": invite["code"]}))
+            .send()
+            .unwrap(),
+    )
+    .unwrap();
+    CryptoWorker::new(server, session)
+}
+
+fn new_text_channel(owner: &mut CryptoWorker, name: &str) -> Target {
+    let channel: relay_protocol::Channel = owner
+        .worker
+        .post("/api/channels", &json!({"name": name, "kind": "text"}))
+        .unwrap();
+    owner.worker.refresh();
+    Target::Channel(channel.id)
+}
+
+#[test]
+#[ignore = "requires RELAY_NETWORK_TEST_SERVER; synthetic guests in channels nobody has open"]
+fn actual_server_guests_get_the_keys_of_channels_the_key_manager_has_not_open() {
+    let server = CryptoServer::start();
+    let (mut alice, mut bob, _eve, first) = workers(&server);
+    let second = new_text_channel(&mut alice, "second");
+    let hidden = new_text_channel(&mut alice, "hidden");
+    let Target::Channel(hidden_id) = &hidden else { unreachable!() };
+    for (target, id) in [(&first, "adm-1"), (&second, "adm-2"), (&hidden, "adm-3")] {
+        alice.send(target, "before the guest", Vec::new(), id, None);
+    }
+    let _: serde_json::Value = parse(
+        alice
+            .worker
+            .request(
+                reqwest::Method::PUT,
+                &format!("/api/channels/{hidden_id}/permissions"),
+            )
+            .unwrap()
+            .json(&json!({"entries": [{"subject_kind": "role", "subject_id": "member",
+                "read": false, "send": false, "join": false, "stream": false}]}))
+            .send()
+            .unwrap(),
+    )
+    .unwrap();
+    alice.worker.refresh();
+    alice.select(&first);
+
+    let mut guest = join_as_guest(&server, &mut alice, "Visitor");
+    let guest_id = guest.origin().user_id;
+    let scope = alice.worker.crypto_scope(&second).unwrap();
+    assert!(!members_of(alice.worker.crypto().unwrap(), &scope).contains(&guest_id));
+    admit_until(&mut alice, "the guest was let in", |worker| {
+        members_of(worker.crypto().unwrap(), &scope).contains(&guest_id)
+    });
+    assert_eq!(alice.worker.connection.as_ref().unwrap().current.as_ref(), Some(&first));
+    // What is written before the guest opens the channel is for them too.
+    alice.send(&second, "welcome", Vec::new(), "adm-4", None);
+    let hidden_scope = alice.worker.crypto_scope(&hidden).unwrap();
+    assert!(!members_of(alice.worker.crypto().unwrap(), &hidden_scope).contains(&guest_id));
+
+    // The next one is announced by the server.
+    let later = join_as_guest(&server, &mut alice, "Later");
+    let later_id = later.origin().user_id;
+    let event = serde_json::from_value(json!({"kind": "e2ee-device", "user_id": later_id})).unwrap();
+    let inbox = alice.worker.connection.as_ref().unwrap().chat.events.clone();
+    extended::queue_chat_event(&inbox, &alice.worker.refresh_pending, event);
+    alice.worker.poll_chat_events();
+    admit_until(&mut alice, "the second guest was let in", |worker| {
+        members_of(worker.crypto().unwrap(), &scope).contains(&later_id)
+    });
+
+    // The key manager is away from here on.
+    alice.worker.socket_stop.store(true, Ordering::Release);
+    let read: Vec<_> = guest.history(&second).into_iter().map(|m| m.content).collect();
+    assert!(read.iter().any(|m| m == "welcome"), "{read:?}");
+    assert!(!read.iter().any(|m| m == "before the guest"), "{read:?}");
+    guest.send(&second, "thank you", Vec::new(), "adm-5", None);
+    assert!(bob.history(&second).iter().any(|m| m.content == "thank you"));
+}
+
+#[test]
+#[ignore = "requires RELAY_NETWORK_TEST_SERVER; two synthetic communities, one of them not in use"]
+fn actual_server_guests_get_keys_while_the_key_manager_uses_another_community() {
+    let server_a = CryptoServer::start();
+    let server_b = CryptoServer::start();
+    let (mut alice, _bob, _eve, target) = workers(&server_a);
+    let (mut elsewhere, _bob_b, _eve_b, target_b) = workers(&server_b);
+    alice.send(&target, "before the guest", Vec::new(), "adm-p-1", None);
+    let scope = alice.worker.crypto_scope(&target).unwrap();
+    let mut guest = join_as_guest(&server_a, &mut alice, "Visitor");
+    let guest_id = guest.origin().user_id;
+
+    // As after a start of Relay: signed in, but this device not announced yet.
+    let mut parked = alice.worker.connection.take().unwrap();
+    parked.current = None;
+    parked.crypto_registered = false;
+    parked.admissions.changed();
+    elsewhere.worker.saved_connections.insert(
+        server_a.url.clone(),
+        SavedConnection {
+            connection: parked,
+            stop: Arc::new(AtomicBool::new(false)),
+            dirty: Arc::new(AtomicBool::new(false)),
+        },
+    );
+    elsewhere.select(&target_b);
+    let origin = elsewhere.origin();
+    let deadline = Instant::now() + Duration::from_secs(20);
+    loop {
+        elsewhere.worker.poll_admissions();
+        for update in elsewhere.drain() {
+            if let Update::CryptoStatus { status } = update {
+                assert!(
+                    status.peers.iter().all(|p| p.user_id != guest_id),
+                    "the other community's people were shown here"
+                );
+            }
+        }
+        assert_eq!(elsewhere.origin(), origin);
+        let saved = &elsewhere.worker.saved_connections[&server_a.url].connection;
+        if members_of(saved.crypto.as_ref().unwrap(), &scope).contains(&guest_id) {
+            break;
+        }
+        assert!(Instant::now() < deadline, "the guest was not let in");
+        thread::sleep(Duration::from_millis(10));
+    }
+    assert!(!elsewhere.worker.call_switch_preflight);
+    guest.send(&target, "hello from the guest", Vec::new(), "adm-p-2", None);
+}
+
+#[test]
+#[ignore = "requires RELAY_NETWORK_TEST_SERVER; a synthetic guest and more channels than key packages"]
+fn actual_server_a_guest_gets_more_channels_than_it_has_key_packages() {
+    let server = CryptoServer::start();
+    let (mut alice, _bob, _eve, _) = workers(&server);
+    let channels: Vec<_> = (0..20)
+        .map(|n| new_text_channel(&mut alice, &format!("room-{n}")))
+        .collect();
+    for target in &channels {
+        alice.worker.ensure_crypto_conversation(target).unwrap();
+    }
+    alice.drain();
+    let mut guest = join_as_guest(&server, &mut alice, "Visitor");
+    let guest_id = guest.origin().user_id;
+    let scopes: Vec<_> = channels
+        .iter()
+        .map(|t| alice.worker.crypto_scope(t).unwrap())
+        .collect();
+    let deadline = Instant::now() + Duration::from_secs(60);
+    loop {
+        alice.worker.poll_admissions();
+        guest.worker.poll_admissions();
+        alice.drain();
+        guest.drain();
+        let inside = scopes
+            .iter()
+            .filter(|s| members_of(alice.worker.crypto().unwrap(), s).contains(&guest_id))
+            .count();
+        if inside == scopes.len() {
+            break;
+        }
+        assert!(Instant::now() < deadline, "only {inside} of {}", scopes.len());
+        thread::sleep(Duration::from_millis(50));
+    }
 }

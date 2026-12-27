@@ -125,6 +125,10 @@ impl ChatSession {
         self.capabilities.contains(capability)
     }
 
+    pub(super) fn has_text_channel(&self, id: &str) -> bool {
+        self.channels.contains_key(id)
+    }
+
     pub(super) fn set_open_consent(&mut self, revision: Option<u64>) {
         self.open_consent = revision;
     }
@@ -264,7 +268,8 @@ pub(super) fn queue_chat_event(inbox: &ChatEventInbox, refresh: &AtomicBool, eve
                 && old.recipient_id == event.recipient_id)
         });
         if queue.len() >= 64 {
-            queue.pop_front();
+            let oldest = queue.iter().position(|e| e.kind != super::admissions::CHANGED);
+            queue.remove(oldest.unwrap_or(0));
         }
         queue.push_back(event);
     } else if event.kind == relay_protocol::VIEWER_BEHIND_EVENT {
@@ -272,6 +277,9 @@ pub(super) fn queue_chat_event(inbox: &ChatEventInbox, refresh: &AtomicBool, eve
             crate::voice_priority::report_viewer_behind(kbit);
         }
     } else if !event.kind.starts_with("media") {
+        if super::admissions::concerns(&event.kind) {
+            super::admissions::note_event(&mut inbox.lock().unwrap_or_else(|e| e.into_inner()), &event);
+        }
         refresh.store(true, Ordering::Relaxed);
     }
 }
@@ -740,7 +748,9 @@ impl Worker {
         let self_id = c.session.user.id.clone();
         let mut pin_channels = HashSet::new();
         for event in events {
-            if event.kind == "typing" && c.chat.supports("typing-v1") {
+            if event.kind == super::admissions::CHANGED {
+                c.admissions.news(&event);
+            } else if event.kind == "typing" && c.chat.supports("typing-v1") {
                 if let Some(target) = typing_target(&event, &self_id) {
                     if current.as_ref() == Some(&target)
                         && match &target {
