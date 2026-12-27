@@ -11,5 +11,10 @@ from the remaining deadlines. Visible redraws and future deadlines are retained.
 Relay's tray pump continues handling background work and wakes explicitly on
 restore/quit. The iOS workaround is retained; non-Windows visibility is unchanged.
 
-Focused scheduling regressions are in native/run.rs (relay_repaint_tests).
+A window that is only moved is no longer painted anew (native/epi_integration.rs,
+`leaves_picture_as_is`). Each paint waited for the screen on the thread that also
+moves the window, so Relay's window lagged behind the mouse while it was dragged.
+
+Focused scheduling regressions are in native/run.rs (relay_repaint_tests) and
+native/epi_integration.rs (relay_move_tests).
 The upstream MIT OR Apache-2.0 license still applies to this modified dependency.

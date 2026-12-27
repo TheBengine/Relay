@@ -233,6 +233,10 @@ jobs:
         if: ${{ !cancelled() }}
         shell: pwsh
         run: python ui/window/scripts/try-window.py --client "$env:RUNNER_TEMP\web" --programs "$env:RUNNER_TEMP\relay" --out "$env:RUNNER_TEMP\shots\steps"
+      - name: The window follows the mouse
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: python ui/window/scripts/window-drag.py --client "$env:RUNNER_TEMP\web" --relay "relay=$env:RUNNER_TEMP\relay"
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:
