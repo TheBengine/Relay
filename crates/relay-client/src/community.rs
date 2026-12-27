@@ -143,9 +143,9 @@ pub(crate) fn account_destination(raw: &str) -> Result<String, String> {
     let normalized = normalize_url(raw)?;
     let url = url::Url::parse(&normalized).map_err(|_| "Invalid server address.")?;
     let host = url.host_str().unwrap_or_default();
-    let iroh = host
-        .strip_suffix(".iroh")
-        .is_some_and(|s| s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit()));
+    // The route's own rule: an address it does not carry would be sent as plain
+    // HTTP, however much its name looks like an iroh one.
+    let iroh = crate::iroh_route::is_iroh(&normalized);
     if url.scheme() == "https"
         || (url.scheme() == "http" && (host == "127.0.0.1" || host == "[::1]" || iroh))
     {
