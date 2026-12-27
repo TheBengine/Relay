@@ -87,6 +87,9 @@ END
 adb logcat -c || true
 # A slow emulator's own complaints would cover Relay.
 adb shell settings put global hide_error_dialogs 1
+# The setting is for new ones. One from while the phone started goes with its app.
+adb shell dumpsys window windows | sed -n 's/.*Application Not Responding: \([A-Za-z0-9_.]*\).*/\1/p' | sort -u |
+    while read -r stuck; do adb shell am force-stop "$stuck" < /dev/null; done
 adb install -r -g "$apk"
 # Somebody to be in a call with: the same app under another name.
 friend=$(dirname "$apk")/relay-android-friend.apk
