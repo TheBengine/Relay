@@ -81,7 +81,8 @@ the machine is created. It installs coturn, closes every port but SSH and TURN,
 turns on automatic security updates and counts what the machine sends. After 5,000
 GB in 31 days (`--monthly-gb`) its firewall drops TURN traffic, whatever anybody's
 Relay does, and calls go back to iroh's relay within a few seconds. The same
-happens when the station is switched off.
+happens when the station is switched off. One person gets a tenth of what Relay hands
+out for your station in 31 days (400 of 4,000 GB), so that nobody uses it up for all.
 
 In the provider's own firewall, let in UDP 3478 and UDP 49152-50175. Then set
 `RELAY_TURN_SERVER` to `address:3478` and `RELAY_TURN_SECRET` to what

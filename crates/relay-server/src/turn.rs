@@ -18,7 +18,9 @@
 //! With Cloudflare the helper is the only one who can stop: there is no limit for a
 //! sign-in, and somebody who changed their own Relay could go on. So only people
 //! whom the operator names get one, and nobody does by default. A station of our
-//! own stops by itself, so there the operator may let everybody in who signs in.
+//! own stops by itself, so there the operator may let everybody in who signs in,
+//! and each person gets a part of the amount only. A changed Relay can exceed that
+//! part too until its sign-in ends, but not what the station allows in all.
 use super::*;
 use hmac::{Hmac, Mac};
 use relay_protocol::{TurnAnswer, TurnRequest, TurnServer};
@@ -35,6 +37,9 @@ const OWN_MOST_GB: u64 = 8_000;
 const MOST_GB: u64 = 950;
 /// What one sign-in may carry, both ways together.
 const GRANT: u64 = 1_000_000_000;
+/// One person gets this part of our own station's amount, so that nobody can
+/// use it up for all. 400 GB are over 100 hours of a shared screen.
+const PERSONS: u64 = 10;
 const DAYS: i64 = 31;
 const VALID_SECS: u64 = 24 * 60 * 60;
 /// Sign-ins one account may ask for within an hour.
@@ -54,6 +59,8 @@ enum Service {
 struct Station {
     service: Service,
     monthly_bytes: u64,
+    /// The most one person gets of it.
+    person_bytes: u64,
     /// Usernames, in lower case.
     people: Vec<String>,
     /// Everybody who signs in, but no guests.
@@ -174,6 +181,11 @@ impl TurnAccess {
 impl Station {
     fn new(service: Service, monthly_gb: u64, people: &str) -> Self {
         Self {
+            person_bytes: match service {
+                // Only people whom the operator trusts.
+                Service::Cloudflare { .. } => u64::MAX,
+                Service::Own { .. } => (monthly_gb / PERSONS).max(1).saturating_mul(1_000_000_000),
+            },
             service,
             monthly_bytes: monthly_gb.saturating_mul(1_000_000_000),
             people: people.split(',').map(|name| name.trim().to_lowercase()).filter(|name| !name.is_empty()).collect(),
@@ -197,6 +209,16 @@ impl Station {
             Service::Cloudflare { .. } => USED_CLOUDFLARE,
             Service::Own { .. } => USED,
         }
+    }
+
+    fn used_by(&self, user: &str) -> String {
+        format!("{}:{user}", self.used())
+    }
+
+    /// Whether `user`, or this server's own host, can have one more grant.
+    fn has_left(&self, db: &Connection, user: Option<&str>) -> bool {
+        let left = |key: &str, most| matches!(handed_out(db, key), Ok((_, Some(days))) if fits(&days, most));
+        left(self.used(), self.monthly_bytes) && user.is_none_or(|user| left(&self.used_by(user), self.person_bytes))
     }
 
     /// Whether a grant can be used at all, so that none is counted for a station
@@ -338,6 +360,34 @@ fn reserve(db: &Connection, key: &str, most: u64) -> rusqlite::Result<bool> {
     Ok(true)
 }
 
+/// Counts one more grant for the station and, if somebody asks, for them. Both
+/// or none.
+fn reserve_for(db: &Connection, station: &Station, user: Option<&str>) -> rusqlite::Result<bool> {
+    if let Some(user) = user {
+        forget_old(db)?;
+        if !reserve(db, &station.used_by(user), station.person_bytes)? {
+            return Ok(false);
+        }
+    }
+    let counted = reserve(db, station.used(), station.monthly_bytes)?;
+    if let Some(user) = user.filter(|_| !counted) {
+        release(db, &station.used_by(user))?;
+    }
+    Ok(counted)
+}
+
+/// Who asked is not kept longer than it counts.
+fn forget_old(db: &Connection) -> rusqlite::Result<()> {
+    let mut found = db.prepare("SELECT key FROM metadata WHERE key GLOB 'turn_used*:*'")?;
+    let keys: Vec<String> = found.query_map([], |r| r.get(0))?.collect::<Result<_, _>>()?;
+    for key in keys {
+        if matches!(handed_out(db, &key)?, (_, Some(days)) if days.is_empty()) {
+            db.execute("DELETE FROM metadata WHERE key=?1", [key])?;
+        }
+    }
+    Ok(())
+}
+
 /// Takes one grant of the newest day back which nobody got.
 fn release(db: &Connection, key: &str) -> rusqlite::Result<()> {
     let (_, Some(mut days)) = handed_out(db, key)? else { return Ok(()) };
@@ -355,7 +405,7 @@ impl AppState {
         turn.stations
             .iter()
             .filter(|station| user.is_none_or(|user| station.trusts(user)))
-            .filter(|station| matches!(handed_out(&db, station.used()), Ok((_, Some(days))) if fits(&days, station.monthly_bytes)))
+            .filter(|station| station.has_left(&db, user.map(|user| user.id.as_str())))
             .cloned()
             .collect()
     }
@@ -364,6 +414,7 @@ impl AppState {
     /// left and answers. None when none of them answers.
     async fn turn_answer(&self, user: Option<&User>, wanted: Option<&str>) -> Option<TurnAnswer> {
         let mut stations = self.turn_stations(user);
+        let user = user.map(|user| user.id.as_str());
         stations.sort_by_key(|station| Some(station.address()) != wanted);
         let mut spent = true;
         for station in stations {
@@ -372,13 +423,19 @@ impl AppState {
                 continue;
             }
             // Counted first: whatever happens next, it is never too little.
-            if !reserve(&lock(&self.0.db), station.used(), station.monthly_bytes).unwrap_or(false) {
+            if !reserve_for(&lock(&self.0.db), &station, user).unwrap_or(false) {
                 continue;
             }
             if let Some(server) = station.fetch().await {
                 return Some(TurnAnswer { spent: false, server: Some(server), stations: Vec::new() });
             }
-            let _ = release(&lock(&self.0.db), station.used());
+            {
+                let db = lock(&self.0.db);
+                let _ = release(&db, station.used());
+                if let Some(user) = user {
+                    let _ = release(&db, &station.used_by(user));
+                }
+            }
             spent = false;
         }
         spent.then(|| TurnAnswer { spent: true, server: None, stations: Vec::new() })
@@ -535,7 +592,7 @@ mod tests {
         let base = fake_cloudflare().await;
         let Service::Cloudflare { api_base, .. } = &mut cloudflare.stations[0].service else { unreachable!() };
         *api_base = base;
-        let turn = TurnAccess::own(&address, &"s".repeat(64), 2, "*").unwrap().and(cloudflare);
+        let turn = TurnAccess::own(&address, &"s".repeat(64), 20, "*").unwrap().and(cloudflare);
         let temp = tempfile::tempdir().unwrap();
         let app = app(temp.path(), Some(turn));
         let admin = signup(&app, "Admin", "").await;
@@ -555,7 +612,11 @@ mod tests {
         assert_eq!(ask(admin.token.clone(), wanted.clone()).await["server"]["address"], CLOUDFLARE);
         // Cloudflare is spent: it is no choice any more, and ours comes instead.
         assert_eq!(ask(admin.token.clone(), choices.clone()).await["stations"], json!([address]));
-        assert_eq!(ask(admin.token.clone(), wanted.clone()).await["server"]["address"], json!(address));
+        // Two of ours are one person's part of 20 GB; others still get theirs.
+        for _ in 0..2 {
+            assert_eq!(ask(admin.token.clone(), wanted.clone()).await["server"]["address"], json!(address));
+        }
+        assert_eq!(ask(member.token.clone(), choices.clone()).await["stations"], json!([address]));
         assert_eq!(ask(admin.token.clone(), wanted).await, json!({"spent":true}));
         assert_eq!(ask(admin.token.clone(), choices).await, json!({"spent":true}));
     }
@@ -599,6 +660,26 @@ mod tests {
         mac.update(b"The quick brown fox jumps over the lazy dog");
         assert_eq!(base64::engine::general_purpose::STANDARD.encode(mac.finalize().into_bytes()), "3nybhbi3iqa8ino29wqQcBydtNk=");
         assert_eq!(server.password.len(), 28);
+    }
+
+    #[test]
+    fn one_person_cannot_use_up_our_own_station() {
+        let db = Connection::open_in_memory().unwrap();
+        db.execute_batch("CREATE TABLE metadata(key TEXT PRIMARY KEY,value TEXT NOT NULL)").unwrap();
+        let station = TurnAccess::own("a.example:1", &"s".repeat(32), 30, "*").unwrap().stations.remove(0);
+        assert!((0..3).all(|_| reserve_for(&db, &station, Some("ann")).unwrap()), "a tenth of 30 GB");
+        assert!(!station.has_left(&db, Some("ann")) && !reserve_for(&db, &station, Some("ann")).unwrap());
+        assert!(station.has_left(&db, Some("bo")) && station.has_left(&db, None));
+        // What was refused does not count for anybody.
+        assert!((0..27).all(|_| reserve_for(&db, &station, None).unwrap()));
+        assert!(!reserve_for(&db, &station, Some("bo")).unwrap());
+        db.execute("UPDATE metadata SET value=(unixepoch()/86400-40)||' 5' WHERE key='turn_used:ann'", []).unwrap();
+        db.execute("DELETE FROM metadata WHERE key='turn_used'", []).unwrap();
+        assert!((0..3).all(|_| reserve_for(&db, &station, Some("bo")).unwrap()));
+        let keys: i64 = db.query_row("SELECT count(*) FROM metadata WHERE key='turn_used:ann'", [], |r| r.get(0)).unwrap();
+        assert_eq!(keys, 0, "old ones are forgotten");
+        let own = |gb| TurnAccess::own("a.example:1", &"s".repeat(32), gb, "*").unwrap().stations[0].person_bytes;
+        assert_eq!((own(OWN_MONTHLY_GB), own(1)), (400 * GRANT, GRANT));
     }
 
     #[test]
