@@ -19,7 +19,8 @@ param(
     [Parameter(Mandatory)] [string] $Work,
     [Parameter(Mandatory)] [string] $Pages,
     [string] $Python = (Get-Command python -ErrorAction Stop).Source,
-    [ValidateSet('early', 'beta', 'stable')] [string] $Channel = 'beta'
+    # With the phones' feed: -Channel beta, android
+    [ValidateSet('early', 'beta', 'stable', 'android')] [string[]] $Channel = 'beta'
 )
 $ErrorActionPreference = 'Stop'
 $script = Join-Path $PSScriptRoot 'refresh-update-metadata.py'
@@ -31,12 +32,14 @@ $log = Join-Path $Work 'refresh.log'
 
 # One small wrapper so the log stays bounded instead of growing forever.
 $runner = Join-Path $Work 'run-refresh.ps1'
+$renew = ($Channel | ForEach-Object {
+    "& '$Python' '$script' --store '$Store' --work '$Work' --pages '$Pages' --channel $_ --push *>&1 |`n    Add-Content -LiteralPath `$log"
+}) -join "`n"
 @"
 `$ErrorActionPreference = 'Continue'
 `$log = '$log'
 "--- `$(Get-Date -Format o)" | Add-Content -LiteralPath `$log
-& '$Python' '$script' --store '$Store' --work '$Work' --pages '$Pages' --channel $Channel --push *>&1 |
-    Add-Content -LiteralPath `$log
+$renew
 `$lines = Get-Content -LiteralPath `$log -Tail 200
 Set-Content -LiteralPath `$log -Value `$lines
 "@ | Set-Content -LiteralPath $runner -Encoding UTF8

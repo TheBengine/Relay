@@ -31,6 +31,7 @@ import sys
 import urllib.request
 
 ROLE_FILES = ('targets.json', 'snapshot.json', 'timestamp.json')
+PLATFORMS = {**dict.fromkeys(('early', 'beta', 'stable'), 'windows-x64'), 'android': 'android-arm64'}
 RELEASES = 'https://github.com/TheBengine/Relay/releases/download/'
 
 
@@ -54,10 +55,14 @@ def due(timestamp_raw, snapshot_raw, now, min_days):
     return earliest - now < dt.timedelta(days=min_days), earliest
 
 
+def asset(channel):
+    return 'Relay-Android.apk' if channel == 'android' else 'Relay-Setup.exe'
+
+
 def package_for(release):
     """The fields publish-updates.py reads, rebuilt from the live release."""
     return {'client_build': {'version': release['version'], 'sequence': release['sequence']},
-            'assets': {'Relay-Setup.exe': {'sha256': release['installer_sha256'],
+            'assets': {asset(release['channel']): {'sha256': release['installer_sha256'],
                                            'bytes': release['installer_bytes']}}}
 
 
@@ -130,7 +135,7 @@ def refresh(args):
     git(pages, 'pull', '--ff-only', '--quiet', 'origin', 'gh-pages')
 
     metadata_dir = pages / 'updates' / args.channel / 'metadata'
-    live_release_path = pages / 'updates' / args.channel / 'targets/windows-x64' / args.channel / 'release.json'
+    live_release_path = pages / 'updates' / args.channel / 'targets' / PLATFORMS[args.channel] / args.channel / 'release.json'
     now = dt.datetime.now(dt.timezone.utc)
     needed, earliest = due((metadata_dir / 'timestamp.json').read_bytes(),
                            (metadata_dir / 'snapshot.json').read_bytes(), now, args.min_days)
@@ -150,7 +155,7 @@ def refresh(args):
         (run / 'package.json').write_text(json.dumps(package_for(release)), encoding='utf-8')
         (run / 'notes.txt').write_bytes(release['notes'].encode('utf-8'))
         installer = run / 'Relay-Setup.exe'
-        download(RELEASES + tag + '/Relay-Setup.exe', installer,
+        download(RELEASES + tag + '/' + asset(args.channel), installer,
                  release['installer_sha256'], release['installer_bytes'])
 
         publisher = load_publisher()
@@ -161,7 +166,7 @@ def refresh(args):
             notes=str(run / 'notes.txt'), handoff=release['handoff']))
 
         repository = output / 'repository'
-        staged_release = (repository / 'targets/windows-x64' / args.channel / 'release.json').read_bytes()
+        staged_release = (repository / 'targets' / PLATFORMS[args.channel] / args.channel / 'release.json').read_bytes()
         require(staged_release == live_release,
                 'The re-signed release.json differs from the live one; nothing was published.')
         names = metadata_files(p.name for p in (repository / 'metadata').iterdir())
@@ -191,7 +196,7 @@ def main():
     parser.add_argument('--store', required=True, help='Existing DPAPI publisher store')
     parser.add_argument('--work', required=True, help='Scratch folder; each run cleans up after itself')
     parser.add_argument('--pages', required=True, help='Clean git checkout of the gh-pages branch')
-    parser.add_argument('--channel', choices=('early', 'beta', 'stable'), default='beta')
+    parser.add_argument('--channel', choices=tuple(PLATFORMS), default='beta')
     parser.add_argument('--min-days', type=int, default=14, help='Refresh when less than this many days remain')
     parser.add_argument('--force', action='store_true', help='Refresh even if metadata is still fresh')
     parser.add_argument('--push', action='store_true', help='Push the metadata commit to gh-pages')
