@@ -83,13 +83,19 @@ def running(command, **more):
         time.sleep(1)
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--client", required=True, type=pathlib.Path)
-    parser.add_argument("--relay", required=True, action="append", help="name=folder")
-    options = parser.parse_args()
-    ctypes.WinDLL("winmm").timeBeginPeriod(1)
-    ctypes.WinDLL("user32").SetProcessDPIAware()
+@contextlib.contextmanager
+def contents_shown():
+    """Windows' "Show window contents while dragging": on for people, off on a Windows server."""
+    was = ctypes.c_int()
+    hands.user.SystemParametersInfoW(0x26, 0, ctypes.byref(was), 0)
+    hands.user.SystemParametersInfoW(0x25, 1, None, 0)
+    try:
+        yield
+    finally:
+        hands.user.SystemParametersInfoW(0x25, was.value, None, 0)
+
+
+def measure(options):
     found = {}
     with running([sys.executable, "-c", PLAIN]):
         found["plain window"] = drag(window_called("Plain"))
@@ -103,7 +109,18 @@ def main():
                 window = window_called("Relay")
                 time.sleep(15)  # The page is up and quiet.
                 found[name] = [drag(window) for _ in range(2)]
-    print(json.dumps(found, indent=1))
+    return found
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--client", required=True, type=pathlib.Path)
+    parser.add_argument("--relay", required=True, action="append", help="name=folder")
+    options = parser.parse_args()
+    ctypes.WinDLL("winmm").timeBeginPeriod(1)
+    ctypes.WinDLL("user32").SetProcessDPIAware()
+    with contents_shown():
+        print(json.dumps(measure(options), indent=1))
 
 
 if __name__ == "__main__":
