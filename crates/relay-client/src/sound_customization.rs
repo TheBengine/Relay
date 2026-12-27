@@ -340,14 +340,14 @@ pub(crate) fn repeat_interval(
 
 /// The only playback resolver: no files, decoding, device changes or recursion
 /// through another event's preferences. A borrowed built-in uses its raw sound.
-pub(crate) fn samples(cue: AudioCue, settings: &AudioSettings) -> Vec<f32> {
+pub(crate) fn samples(cue: AudioCue, settings: &AudioSettings) -> Vec<[f32; 2]> {
     let volume = gain(settings, cue);
     if volume <= 0.0 {
         return Vec::new();
     }
     match settings.event_sounds.get(cue).source {
         SoundSource::Custom { id, .. } => match settings.event_sounds.cache.get(&id) {
-            Some(samples) => samples.iter().map(|sample| sample * volume).collect(),
+            Some(samples) => samples.iter().map(|sample| [sample * volume; 2]).collect(),
             None => crate::sound_cues::samples(cue, volume),
         },
         SoundSource::BuiltIn { cue: source } => crate::sound_cues::samples(source, volume),

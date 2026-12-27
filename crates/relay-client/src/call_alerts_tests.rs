@@ -225,6 +225,10 @@ fn custom_five_second_ring_and_ringback_finish_before_the_next_repeat() {
     let source = temporary.path().join("five-seconds.wav");
     let data_bytes = crate::sound_customization::MAX_SAMPLES * 2;
     let mut wav = include_bytes!("../assets/sounds/join.wav")[..44].to_vec();
+    // One channel, as in the largest file that may be imported.
+    wav[22..24].copy_from_slice(&1u16.to_le_bytes());
+    wav[28..32].copy_from_slice(&96_000u32.to_le_bytes());
+    wav[32..34].copy_from_slice(&2u16.to_le_bytes());
     wav[4..8].copy_from_slice(&(36 + data_bytes as u32).to_le_bytes());
     wav[40..44].copy_from_slice(&(data_bytes as u32).to_le_bytes());
     wav.resize(44 + data_bytes, 0);

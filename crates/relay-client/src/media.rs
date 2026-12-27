@@ -67,7 +67,8 @@ const MAX_DEVICE_PLAYBACK_SAMPLES: usize = AUDIO_SAMPLE_RATE as usize / 5
 const MAX_TONE_SAMPLES: usize = crate::sound_customization::MAX_SAMPLES;
 const MAX_SPEAKERS: usize = 32;
 type SampleQueue = Arc<crate::device_queue::Queue>;
-type ToneQueue = Arc<Mutex<VecDeque<f32>>>;
+/// Cues waiting to be heard, as left and right at 48 kHz.
+type ToneQueue = Arc<Mutex<VecDeque<[f32; 2]>>>;
 fn sample_queue(samples: VecDeque<f32>) -> SampleQueue {
     Arc::new(crate::device_queue::Queue::from_samples(
         samples,
@@ -937,11 +938,13 @@ impl CallAlertAudio {
     }
     pub fn stop(&self) {
         self.controls.call_tone_epoch.fetch_add(1, Ordering::AcqRel);
-        self.controls
-            .call_tones
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .clear();
+        fade_out(
+            &mut self
+                .controls
+                .call_tones
+                .lock()
+                .unwrap_or_else(|e| e.into_inner()),
+        );
     }
     pub fn play(&self, cue: AudioCue, settings: AudioSettings) {
         if self.deafened.load(Ordering::Acquire)
@@ -1199,7 +1202,7 @@ impl MediaEngine {
             self.cancel_sound();
             if sounds_changed {
                 self.shared.controls.call_tone_epoch.fetch_add(1, Ordering::AcqRel);
-                self.shared.controls.call_tones.lock().unwrap_or_else(|error| error.into_inner()).clear();
+                fade_out(&mut self.shared.controls.call_tones.lock().unwrap_or_else(|error| error.into_inner()));
             }
             if let Some(sender) = &self.sender {
                 let _ = sender.try_send(AudioCommand::StopSound);
@@ -1819,7 +1822,7 @@ impl MediaEngine {
             }
         }
         if let Ok(mut tones) = self.shared.tones.lock() {
-            tones.clear();
+            fade_out(&mut tones);
         }
     }
 }
@@ -2016,11 +2019,12 @@ fn audio_owner<B: AudioBackend>(
                     if controls.call_tone_epoch.load(Ordering::Acquire) != epoch
                         || deafened.load(Ordering::Acquire)
                     {
-                        controls
-                            .call_tones
-                            .lock()
-                            .unwrap_or_else(|e| e.into_inner())
-                            .clear();
+                        fade_out(
+                            &mut controls
+                                .call_tones
+                                .lock()
+                                .unwrap_or_else(|e| e.into_inner()),
+                        );
                     }
                 }
             }
@@ -2069,8 +2073,14 @@ struct NativeAudio {
     errors: ErrorSlot,
     settings: AudioSettings,
     controls: Arc<AudioControls>,
+    /// Cues heard through the running call's output.
     tones: ToneQueue,
+    /// Cues heard through `sound_worker`'s own output. Kept apart from `tones`,
+    /// so a cue that began before a call can end while the call starts.
+    cue_tones: ToneQueue,
     sound_worker: Option<JoinHandle<()>>,
+    /// Set, under the lock of `cue_tones`, when the worker takes no more cues.
+    sound_done: Arc<AtomicBool>,
     sound_preview: bool,
     sound_stop: Arc<AtomicBool>,
     sound_errors: ErrorSlot,
@@ -2126,7 +2136,9 @@ impl NativeAudio {
             settings: AudioSettings::default(),
             controls: Arc::new(AudioControls::new(&AudioSettings::default())),
             tones: Arc::new(Mutex::new(VecDeque::new())),
+            cue_tones: Arc::new(Mutex::new(VecDeque::new())),
             sound_worker: None,
+            sound_done: Arc::new(AtomicBool::new(true)),
             sound_preview: false,
             sound_stop: Arc::new(AtomicBool::new(false)),
             sound_errors: Arc::new(Mutex::new(None)),
@@ -2159,7 +2171,7 @@ impl NativeAudio {
         }
         let host = host.as_str();
         self.stop_microphone_test();
-        self.stop_sound_output();
+        self.release_sound_output();
         self.errors = errors;
         self.counters = counters;
         self.settings = settings;
@@ -2579,7 +2591,17 @@ impl NativeAudio {
             self.controls.wake.notify();
             // Dropping both streams closes native devices before waiting on the worker.
             session.input.take();
+            if session.output.is_some() {
+                // Let the output's last, faded block reach the speakers.
+                thread::sleep(OUTPUT_DRAIN);
+            }
             session.output.take();
+            // The rest of a cue that was cut off must not open the next call.
+            for queue in [&self.tones, &self.controls.call_tones] {
+                if let Ok(mut queue) = queue.lock() {
+                    queue.clear();
+                }
+            }
             if let Some(worker) = session.worker.take() {
                 let _ = worker.join();
             }
@@ -2630,37 +2652,54 @@ impl NativeAudio {
         if !crate::sound_customization::audible(&settings, cue) {
             return Ok(());
         }
-        if preview || (self.sound_preview && !self.is_active()) {
+        let ring = matches!(cue, AudioCue::Ring | AudioCue::Ringback);
+        // The call's output takes the ring too; only one of them may.
+        // One that was cancelled may still hold the rest of its cue.
+        if preview
+            || (self.sound_worker.is_some() && self.sound_stop.load(Ordering::Acquire))
+            || (self.sound_preview && !self.is_active())
+            || (ring && self.is_active() && self.sound_worker.is_some())
+        {
             self.stop_sound_output();
         }
+        let samples = crate::sound_customization::samples(cue, &settings);
         // A preview has its own queue and output controls, even during a call.
         // Normal cues continue to use the call's existing output mixer.
+        if !preview && self.is_active() {
+            let queue = if ring { &self.controls.call_tones } else { &self.tones };
+            if let Ok(mut queue) = queue.lock() {
+                append_tone(&mut queue, samples);
+            }
+            return Ok(());
+        }
         let tones = if preview {
             Arc::new(Mutex::new(VecDeque::new()))
         } else {
-            self.tones.clone()
+            self.cue_tones.clone()
         };
-        let queued = if !preview && matches!(cue, AudioCue::Ring | AudioCue::Ringback) {
+        let queued = if ring && !preview {
             self.controls.call_tones.clone()
         } else {
             tones.clone()
         };
-        let samples = crate::sound_customization::samples(cue, &settings);
-        if let Ok(mut tones) = queued.lock() {
-            append_tone(&mut tones, samples);
-        }
-        if !preview
-            && (self.is_active()
-                || self
-                    .sound_worker
-                    .as_ref()
-                    .is_some_and(|worker| !worker.is_finished()))
         {
-            return Ok(());
+            // The worker decides that it is done under this lock.
+            let _deciding = (ring && !preview).then(|| tones.lock());
+            if let Ok(mut queued) = queued.lock() {
+                append_tone(&mut queued, samples);
+                if !preview
+                    && self.sound_worker.is_some()
+                    && !self.sound_done.load(Ordering::Acquire)
+                {
+                    return Ok(());
+                }
+            }
         }
         if let Some(worker) = self.sound_worker.take() {
             let _ = worker.join();
         }
+        self.sound_done = Arc::new(AtomicBool::new(false));
+        let done = self.sound_done.clone();
         self.sound_preview = preview;
         self.sound_stop = Arc::new(AtomicBool::new(false));
         if let Ok(mut stop) = self.sound_cancel.lock() {
@@ -2709,28 +2748,40 @@ impl NativeAudio {
                         let mut last_progress = began;
                         let mut previous_queued = usize::MAX;
                         while !stop.load(Ordering::Acquire) {
-                            let queued_samples = tones.lock().map(|q| q.len()).unwrap_or(0)
-                                + call_queue.lock().map(|q| q.len()).unwrap_or(0);
-                            if queued_samples != previous_queued {
-                                last_progress = Instant::now();
-                                previous_queued = queued_samples;
-                            }
-                            if began.elapsed() > Duration::from_millis(200)
-                                && queued_samples == 0
                             {
-                                break;
-                            }
-                            // A new event can arrive while output is already
-                            // playing. Let it finish; only a stalled device is
-                            // subject to a fixed watchdog.
-                            if last_progress.elapsed() > Duration::from_secs(crate::sound_customization::MAX_SECONDS as u64 + 1) {
-                                break;
+                                let waiting = tones.lock();
+                                let queued_samples = waiting.as_ref().map_or(0, |q| q.len())
+                                    + call_queue.lock().map(|q| q.len()).unwrap_or(0);
+                                if queued_samples != previous_queued {
+                                    last_progress = Instant::now();
+                                    previous_queued = queued_samples;
+                                }
+                                // An empty queue is not silence yet: the device
+                                // still holds the end of the cue.
+                                let finished = began.elapsed() > Duration::from_millis(200)
+                                    && queued_samples == 0
+                                    && last_progress.elapsed() > CUE_TAIL;
+                                // A new event can arrive while output is already
+                                // playing. Let it finish; only a stalled device is
+                                // subject to a fixed watchdog.
+                                let stalled = last_progress.elapsed()
+                                    > Duration::from_secs(crate::sound_customization::MAX_SECONDS as u64 + 1);
+                                if finished || stalled {
+                                    done.store(true, Ordering::Release);
+                                    break;
+                                }
                             }
                             thread::sleep(Duration::from_millis(10));
                         }
+                        if stop.load(Ordering::Acquire) {
+                            // Let the faded last block reach the speakers.
+                            thread::sleep(OUTPUT_DRAIN);
+                        }
                         Ok(())
                     };
-                    if let Err(error) = play() {
+                    let result = play();
+                    done.store(true, Ordering::Release);
+                    if let Err(error) = result {
                         if let Ok(mut queued) = queued.lock() {
                             queued.clear();
                         }
@@ -2743,14 +2794,43 @@ impl NativeAudio {
         );
         Ok(())
     }
+    /// A call begins: a cue that is being heard ends on its own output, beside
+    /// the call's. A ring only fades, because the call's output takes the next.
+    fn release_sound_output(&mut self) {
+        if self.sound_preview || self.sound_done.load(Ordering::Acquire) {
+            self.stop_sound_output();
+            return;
+        }
+        let (Ok(mut cues), Ok(mut ring)) =
+            (self.cue_tones.lock(), self.controls.call_tones.lock())
+        else {
+            return;
+        };
+        fade_out(&mut ring);
+        for (index, [left, right]) in ring.drain(..).enumerate() {
+            match cues.get_mut(index) {
+                Some(cue) => *cue = [cue[0] + left, cue[1] + right],
+                None => cues.push_back([left, right]),
+            }
+        }
+    }
     fn stop_sound_output(&mut self) {
         self.sound_preview = false;
         self.sound_stop.store(true, Ordering::Release);
         if let Some(worker) = self.sound_worker.take() {
             let _ = worker.join();
         }
-        if let Ok(mut tones) = self.tones.lock() {
+        self.sound_done.store(true, Ordering::Release);
+        if let Ok(mut tones) = self.cue_tones.lock() {
             tones.clear();
+        }
+        if self.is_active() {
+            if let Ok(mut tones) = self.tones.lock() {
+                fade_out(&mut tones);
+            }
+        } else if let Ok(mut ring) = self.controls.call_tones.lock() {
+            // Nobody is left to play the end of a faded ring.
+            ring.clear();
         }
     }
     pub fn is_active(&self) -> bool {
@@ -2830,11 +2910,52 @@ impl AudioBackend for NativeAudio {
 }
 
 #[cfg(test)]
-fn tone_samples(cue: AudioCue, volume: f32) -> Vec<f32> {
+fn tone_samples(cue: AudioCue, volume: f32) -> Vec<[f32; 2]> {
     crate::sound_cues::samples(cue, volume)
 }
 
-fn append_tone(queue: &mut VecDeque<f32>, mut samples: Vec<f32>) {
+/// How long the end of a cue may still wait in the device after its last
+/// sample was handed over.
+const CUE_TAIL: Duration = Duration::from_millis(100);
+/// How long a stopped output stays open, so its fade is heard.
+const OUTPUT_DRAIN: Duration = Duration::from_millis(60);
+/// A cue that is stopped early fades over this many samples (120 ms).
+const CUE_FADE_SAMPLES: usize = AUDIO_SAMPLE_RATE as usize * 120 / 1000;
+
+/// Ends what is being heard softly; cutting it off is an audible click.
+fn fade_out(queue: &mut VecDeque<[f32; 2]>) {
+    if queue.len() <= CUE_FADE_SAMPLES {
+        return; // Its own end, or a fade already under way.
+    }
+    queue.truncate(CUE_FADE_SAMPLES);
+    for (index, sample) in queue.iter_mut().enumerate() {
+        let gain = fade_gain(index + 1, CUE_FADE_SAMPLES);
+        *sample = sample.map(|value| value * gain);
+    }
+}
+
+/// From one down to exactly zero at `length`, without corners.
+fn fade_gain(position: usize, length: usize) -> f32 {
+    if position >= length {
+        return 0.0;
+    }
+    0.5 + 0.5 * (std::f32::consts::PI * position as f32 / length as f32).cos()
+}
+
+/// For the audio callback: a queue is only ever locked for microseconds, and
+/// giving up at once would leave a hole in the middle of a cue.
+fn try_lock_briefly<T>(queue: &Mutex<T>) -> Option<std::sync::MutexGuard<'_, T>> {
+    for _ in 0..2_000 {
+        match queue.try_lock() {
+            Ok(guard) => return Some(guard),
+            Err(std::sync::TryLockError::Poisoned(_)) => return None,
+            Err(std::sync::TryLockError::WouldBlock) => std::hint::spin_loop(),
+        }
+    }
+    None
+}
+
+fn append_tone(queue: &mut VecDeque<[f32; 2]>, mut samples: Vec<[f32; 2]>) {
     samples.truncate(MAX_TONE_SAMPLES);
     let excess = (queue.len() + samples.len()).saturating_sub(MAX_TONE_SAMPLES);
     queue.drain(..excess.min(queue.len()));
@@ -3342,6 +3463,71 @@ pub(crate) fn application_audio_test_renderer(
     )
 }
 
+/// Cues at the device's rate, from both cue queues.
+struct ToneOutput {
+    step: f64,
+    phase: f64,
+    stereo: bool,
+    previous: [f32; 2],
+    next: [f32; 2],
+}
+impl ToneOutput {
+    fn new(step: f64, stereo: bool) -> Self {
+        Self {
+            step,
+            phase: 1.0,
+            stereo,
+            previous: [0.0; 2],
+            next: [0.0; 2],
+        }
+    }
+    /// `muted` silences the ring, which still goes on in its queue.
+    fn frame(
+        &mut self,
+        mut tones: Option<&mut VecDeque<[f32; 2]>>,
+        mut ring: Option<&mut VecDeque<[f32; 2]>>,
+        muted: bool,
+    ) -> [f32; 2] {
+        while self.phase >= 1.0 {
+            self.previous = self.next;
+            self.next = tones
+                .as_mut()
+                .and_then(|queue| queue.pop_front())
+                .unwrap_or_default();
+            let ring = ring
+                .as_mut()
+                .and_then(|queue| queue.pop_front())
+                .unwrap_or_default();
+            if !muted {
+                self.next = [self.next[0] + ring[0], self.next[1] + ring[1]];
+            }
+            self.phase -= 1.0;
+        }
+        let tone: [f32; 2] = std::array::from_fn(|side| {
+            self.previous[side] + (self.next[side] - self.previous[side]) * self.phase as f32
+        });
+        self.phase += self.step;
+        if self.stereo {
+            tone
+        } else {
+            [(tone[0] + tone[1]) * 0.5; 2]
+        }
+    }
+}
+
+fn write_frame<T>(frame: &mut [T], values: [f32; 2])
+where
+    T: cpal::SizedSample + cpal::FromSample<f32>,
+{
+    if frame.len() == 2 {
+        frame[0] = T::from_sample(values[0]);
+        frame[1] = T::from_sample(values[1]);
+    } else {
+        // Preserve existing mono fallback for non-stereo device layouts.
+        frame.fill(T::from_sample(values[0]));
+    }
+}
+
 fn output_callback_observed<T>(
     config: &cpal::StreamConfig,
     state: OutputState,
@@ -3363,7 +3549,7 @@ where
     let mut consumer = queue.consumer();
     let channels = config.channels as usize;
     let step = AUDIO_SAMPLE_RATE as f64 / config.sample_rate.0 as f64;
-    let mut phase = 1.0;
+    let mut tone_output = ToneOutput::new(step, channels == 2);
     let mut voice_output = crate::voice_output::VoiceOutput::new(
         config.sample_rate.0,
         MAX_PLAYBACK_SAMPLES,
@@ -3372,8 +3558,11 @@ where
     let mut voice_seen = false;
     let mut preview_generation = controls.privacy_generation.load(Ordering::Acquire);
     let mut output_limiter = crate::voice_limiter::OutputLimiter::new(config.sample_rate.0);
-    let mut previous_tone = 0.0f32;
-    let mut next_tone = 0.0f32;
+    // The last voice and application sound, and how far the fade after a stop is.
+    let mut last_sound = [0.0f32; 2];
+    let mut stopped_frames = 0usize;
+    let sound_fade = (config.sample_rate.0 / 200) as usize; // 5 ms
+    let tone_fade = (config.sample_rate.0 / 33) as usize; // 30 ms
     #[cfg(feature = "native-rtc")]
     let mut application_output = crate::voice_output::PlaybackOutput::<2>::new(
         config.sample_rate.0,
@@ -3393,7 +3582,29 @@ where
             output_limiter.reset();
             #[cfg(feature = "native-rtc")]
             application_output.reset();
-            data.fill(T::from_sample(0.0));
+            // No more voice is rendered: only its last value glides to zero, and
+            // a cue fades a little longer. A jump there is the click that was
+            // heard after hanging up.
+            let mut tone_samples = try_lock_briefly(&tones);
+            let mut call_tone_samples = try_lock_briefly(&controls.call_tones);
+            let muted = deafened.load(Ordering::Relaxed);
+            for frame in data.chunks_mut(channels) {
+                stopped_frames = stopped_frames.saturating_add(1);
+                let mut values = [0.0; 2];
+                if stopped_frames < tone_fade {
+                    let sound = fade_gain(stopped_frames, sound_fade);
+                    let cue = fade_gain(stopped_frames, tone_fade);
+                    let tone = tone_output.frame(
+                        tone_samples.as_deref_mut(),
+                        call_tone_samples.as_deref_mut(),
+                        muted,
+                    );
+                    values = std::array::from_fn(|side| {
+                        (last_sound[side] * sound + tone[side] * cue).clamp(-1.0, 1.0)
+                    });
+                }
+                write_frame(frame, values);
+            }
             return;
         }
         let preview_closed = controls.local_preview
@@ -3401,8 +3612,8 @@ where
             && !controls.ptt_pressed.load(Ordering::Acquire);
         let muted = deafened.load(Ordering::Relaxed) || preview_closed;
         let volume = f32::from_bits(controls.playback_volume.load(Ordering::Relaxed));
-        let mut tone_samples = tones.try_lock().ok();
-        let mut call_tone_samples = controls.call_tones.try_lock().ok();
+        let mut tone_samples = try_lock_briefly(&tones);
+        let mut call_tone_samples = try_lock_briefly(&controls.call_tones);
         consumer.synchronize();
         if controls.local_preview {
             let generation = controls.privacy_generation.load(Ordering::Acquire);
@@ -3503,24 +3714,13 @@ where
                 }
                 sample.value
             };
-            while phase >= 1.0 {
-                previous_tone = next_tone;
-                next_tone = tone_samples
-                    .as_mut()
-                    .and_then(|q| q.pop_front())
-                    .unwrap_or(0.0);
-                let ring = call_tone_samples
-                    .as_mut()
-                    .and_then(|q| q.pop_front())
-                    .unwrap_or(0.0);
-                if !muted {
-                    next_tone += ring;
-                }
-                phase -= 1.0;
-            }
             // Notification cues keep their nominal clock. Application audio and
             // voice each follow their own bounded queue, independently.
-            let tone = previous_tone + (next_tone - previous_tone) * phase as f32;
+            let tone = tone_output.frame(
+                tone_samples.as_deref_mut(),
+                call_tone_samples.as_deref_mut(),
+                muted,
+            );
             #[cfg(feature = "native-rtc")]
             let application = if muted {
                 [0.0; 2]
@@ -3538,23 +3738,18 @@ where
             };
             #[cfg(not(feature = "native-rtc"))]
             let application = [0.0; 2];
-            let rendered =
-                output_limiter.frame(application.map(|sample| (voice + sample) * volume + tone));
-            phase += step;
-            if channels == 2 && frame.len() == 2 {
-                frame[0] = T::from_sample(rendered[0]);
-                frame[1] = T::from_sample(rendered[1]);
-            } else {
-                // Preserve existing mono fallback for non-stereo device layouts.
-                frame.fill(T::from_sample(rendered[0]));
-            }
+            let rendered = output_limiter.frame(std::array::from_fn(|side| {
+                (voice + application[side]) * volume + tone[side]
+            }));
+            write_frame(frame, rendered);
+            last_sound = std::array::from_fn(|side| rendered[side] - tone[side]);
             #[cfg(feature = "native-rtc")]
             if controls.echo_enabled.load(Ordering::Acquire) {
                 // In Listen to Myself the voice is the person's own microphone.
                 // As a reference it would make the canceller remove their live
                 // voice, so the monitor rises and falls; only other sounds count.
                 let reference = if controls.local_preview {
-                    application.map(|sample| sample * volume + tone)
+                    std::array::from_fn(|side| application[side] * volume + tone[side])
                 } else {
                     rendered
                 };
@@ -7400,9 +7595,12 @@ mod tests {
             output(&mut data);
             assert!(data.iter().any(|v| *v > 0.1));
             assert!(data.iter().all(|v| v.abs() < 0.2));
+            let last = *data.last().unwrap();
             state.stop.store(true, Ordering::Release);
             output(&mut data);
-            assert!(data.iter().all(|v| *v == 0.0));
+            // Only the last value, falling to zero within these 5 ms.
+            assert!(data[0] <= last && data.windows(2).all(|pair| pair[1] <= pair[0]));
+            assert_eq!(data.last(), Some(&0.0));
             output(&mut data);
             assert!(data.iter().all(|v| *v == 0.0));
         }
@@ -7419,7 +7617,7 @@ mod tests {
                 errors: Arc::new(Mutex::new(None)),
                 controls: Arc::new(AudioControls::new(&AudioSettings::default())),
                 tones: Arc::new(Mutex::new(
-                    (0..20_000).map(|n| (n as f32 * 0.17).sin() * 0.1).collect(),
+                    (0..20_000).map(|n| [(n as f32 * 0.17).sin() * 0.1; 2]).collect(),
                 )),
                 stop: Arc::new(AtomicBool::new(false)),
             };
@@ -7547,9 +7745,11 @@ mod tests {
             capture(&[0.4; AUDIO_FRAME_SAMPLES]);
             assert!(request.capture.lock().unwrap().is_empty());
             assert_eq!(engine.input_level(), 0.0);
+            let last = *rendered.last().unwrap();
             rendered.fill(0.9);
             output(&mut rendered);
-            assert!(rendered.iter().all(|sample| *sample == 0.0));
+            assert!(rendered.iter().all(|sample| sample.abs() <= last.abs()));
+            assert!(rendered[240..].iter().all(|sample| *sample == 0.0));
             let error = engine.take_error().unwrap();
             assert!(error.starts_with(if input {
                 "Microphone stopped."
@@ -7628,14 +7828,14 @@ mod tests {
                 .controls
                 .privacy_generation
                 .load(Ordering::Acquire);
-            engine.shared.tones.lock().unwrap().push_back(0.25);
+            engine.shared.tones.lock().unwrap().extend(std::iter::repeat([0.25; 2]).take(48_000));
             engine
                 .shared
                 .controls
                 .call_tones
                 .lock()
                 .unwrap()
-                .push_back(0.5);
+                .extend(std::iter::repeat([0.5; 2]).take(48_000));
             audio.play(AudioCue::Ring, AudioSettings::default());
             if cancelled {
                 audio.stop();
@@ -7666,9 +7866,9 @@ mod tests {
                     .load(Ordering::Acquire),
                 privacy
             );
-            assert_eq!(engine.shared.tones.lock().unwrap().front(), Some(&0.25));
+            assert_eq!(engine.shared.tones.lock().unwrap().len(), 48_000);
             if cancelled {
-                assert!(engine.shared.controls.call_tones.lock().unwrap().is_empty());
+                assert_faded(&engine.shared.controls.call_tones);
             }
         }
     }
@@ -7824,8 +8024,8 @@ mod tests {
                 _ => panic!("expected active voice request"),
             };
             assert!(publish_phase(&engine.state, generation, AudioPhase::ActiveVoice));
-            engine.shared.tones.lock().unwrap().push_back(0.25);
-            engine.shared.controls.call_tones.lock().unwrap().push_back(0.5);
+            engine.shared.tones.lock().unwrap().extend(std::iter::repeat([0.25; 2]).take(48_000));
+            engine.shared.controls.call_tones.lock().unwrap().extend(std::iter::repeat([0.5; 2]).take(48_000));
             let preview_stop = Arc::new(AtomicBool::new(false));
             *engine.shared.sound_cancel.lock().unwrap() = Some(preview_stop.clone());
             let privacy = engine.shared.controls.privacy_generation.load(Ordering::Acquire);
@@ -7841,8 +8041,8 @@ mod tests {
             assert!(!engine.configure(edited), "Sound changes must not reopen voice devices");
             assert!(matches!(receiver.recv().unwrap(), AudioCommand::StopSound));
             assert!(preview_stop.load(Ordering::Acquire));
-            assert!(engine.shared.tones.lock().unwrap().is_empty());
-            assert!(engine.shared.controls.call_tones.lock().unwrap().is_empty());
+            assert_faded(&engine.shared.tones);
+            assert_faded(&engine.shared.controls.call_tones);
             assert!(engine.shared.controls.call_tone_epoch.load(Ordering::Acquire) > old_ring);
             assert_eq!(engine.shared.controls.privacy_generation.load(Ordering::Acquire), privacy);
             assert!(engine.is_active() && !voice.stop.load(Ordering::Acquire));
@@ -9361,7 +9561,19 @@ mod tests {
                         drop(busy);
                     }
                     _ => {
+                        let last = data.len() - 2;
+                        let mut held = [data[last], data[last + 1]];
                         stop.store(true, Ordering::Release);
+                        // Nothing of the sound itself: only the value the
+                        // device already had, falling to zero within 5 ms.
+                        for _ in 0..2 {
+                            render(&mut data);
+                            for frame in data.chunks_exact(2) {
+                                assert!(frame[0] >= 0.0 && frame[0] <= held[0]);
+                                assert!(frame[1] <= 0.0 && frame[1] >= held[1]);
+                                held = [frame[0], frame[1]];
+                            }
+                        }
                         render(&mut data);
                     }
                 }
@@ -10099,9 +10311,10 @@ mod tests {
         assert!(muted.len() < MAX_TONE_SAMPLES);
         assert!(muted
             .iter()
+            .flatten()
             .all(|sample| sample.is_finite() && sample.abs() <= 0.25));
-        assert_eq!(muted[0], 0.0);
-        assert_eq!(muted.last().copied(), Some(0.0));
+        assert_eq!(muted[0], [0.0; 2]);
+        assert_eq!(muted.last().copied(), Some([0.0; 2]));
         let mut engine = MediaEngine::new().unwrap();
         engine.configure(AudioSettings {
             sounds_enabled: false,
@@ -10111,20 +10324,80 @@ mod tests {
         assert!(engine.owner.is_none());
         assert!(!engine.is_microphone_test_active() && !engine.is_active());
     }
+    fn assert_faded(queue: &ToneQueue) {
+        let queue = queue.lock().unwrap();
+        assert_eq!(queue.len(), CUE_FADE_SAMPLES);
+        assert_eq!(queue.back(), Some(&[0.0; 2]));
+    }
+
+    /// The real render callback at the rates and block sizes devices use. A
+    /// click is a jump between neighbouring samples that the sound itself
+    /// does not have.
+    #[test]
+    fn stopping_a_ring_or_the_output_leaves_no_jump_in_what_is_heard() {
+        for rate in [44_100u32, 48_000] {
+            for whole_output in [false, true] {
+                let controls = Arc::new(AudioControls::new(&AudioSettings::default()));
+                let stop = Arc::new(AtomicBool::new(false));
+                controls.call_tones.lock().unwrap().extend(tone_samples(AudioCue::Ring, 1.0));
+                let config = cpal::StreamConfig {
+                    channels: 2,
+                    sample_rate: cpal::SampleRate(rate),
+                    buffer_size: cpal::BufferSize::Default,
+                };
+                let mut output = output_callback::<f32>(
+                    &config,
+                    OutputState {
+                        playback_limit: Arc::new(AtomicUsize::new(MAX_PLAYBACK_SAMPLES)),
+                        counters: Arc::new(Counters::default()),
+                        queue: sample_queue(VecDeque::new()),
+                        deafened: Arc::new(AtomicBool::new(false)),
+                        errors: Arc::new(Mutex::new(None)),
+                        controls: controls.clone(),
+                        tones: Arc::new(Mutex::new(VecDeque::new())),
+                        stop: stop.clone(),
+                    },
+                );
+                let mut heard = Vec::new();
+                let mut block = vec![0.0f32; rate as usize / 100 * 2];
+                for _ in 0..47 {
+                    output(&mut block);
+                    heard.extend(block.chunks(2).map(|frame| frame[0]));
+                }
+                let jump = |heard: &[f32]| {
+                    heard.windows(2).map(|pair| (pair[1] - pair[0]).abs()).fold(0.0, f32::max)
+                };
+                let (natural, before) = (jump(&heard), heard.len());
+                assert!(heard.last().unwrap().abs() > natural * 2.0, "cut where a jump would show");
+                if whole_output {
+                    stop.store(true, Ordering::Release);
+                } else {
+                    fade_out(&mut controls.call_tones.lock().unwrap());
+                }
+                for _ in 0..20 {
+                    output(&mut block);
+                    heard.extend(block.chunks(2).map(|frame| frame[0]));
+                }
+                assert!(jump(&heard[before - 1..]) <= natural, "a click at {rate} Hz");
+                assert_eq!(heard.last(), Some(&0.0));
+            }
+        }
+    }
+
     #[test]
     fn long_custom_events_and_repeated_appends_keep_a_bounded_cue_queue() {
         let mut queue = VecDeque::new();
         // Longer than the former one-second cap: previously drain(..excess)
         // indexed beyond an empty queue and panicked.
-        append_tone(&mut queue, vec![0.25; AUDIO_SAMPLE_RATE as usize * 3]);
+        append_tone(&mut queue, vec![[0.25; 2]; AUDIO_SAMPLE_RATE as usize * 3]);
         assert_eq!(queue.len(), AUDIO_SAMPLE_RATE as usize * 3);
-        append_tone(&mut queue, vec![0.5; AUDIO_SAMPLE_RATE as usize * 3]);
+        append_tone(&mut queue, vec![[0.5; 2]; AUDIO_SAMPLE_RATE as usize * 3]);
         assert_eq!(queue.len(), MAX_TONE_SAMPLES);
-        assert_eq!(queue.front(), Some(&0.25));
-        assert_eq!(queue.back(), Some(&0.5));
-        append_tone(&mut queue, vec![0.75; MAX_TONE_SAMPLES + 1]);
+        assert_eq!(queue.front(), Some(&[0.25; 2]));
+        assert_eq!(queue.back(), Some(&[0.5; 2]));
+        append_tone(&mut queue, vec![[0.75; 2]; MAX_TONE_SAMPLES + 1]);
         assert_eq!(queue.len(), MAX_TONE_SAMPLES);
-        assert!(queue.iter().all(|sample| *sample == 0.75));
+        assert!(queue.iter().all(|sample| *sample == [0.75; 2]));
     }
     #[test]
     fn capture_resampling_keeps_a_fixed_queue_under_a_slow_consumer() {
