@@ -1,5 +1,4 @@
-//! Embedded PCM cues, without disk I/O. The source files are stereo; these are
-//! mixed to the mono the output mixer takes.
+//! Embedded PCM cues, without disk I/O, in stereo as they were made.
 use crate::audio_settings::AudioCue;
 use relay_protocol::Bootstrap;
 use std::collections::HashSet;
@@ -26,20 +25,23 @@ fn wav(cue: AudioCue) -> &'static [u8] {
 
 /// How many 48 kHz samples the built-in sound of `cue` has.
 pub(crate) fn length(cue: AudioCue) -> usize {
-    (wav(cue).len() - 44) / 2
+    (wav(cue).len() - 44) / 4
 }
 
-pub(crate) fn samples(cue: AudioCue, volume: f32) -> Vec<f32> {
+pub(crate) fn samples(cue: AudioCue, volume: f32) -> Vec<[f32; 2]> {
     // These immutable embedded assets are verified as a canonical 44-byte WAV
-    // header followed by 48kHz mono signed 16-bit PCM before they are shipped.
+    // header followed by 48kHz stereo signed 16-bit PCM before they are shipped.
     let gain = if volume.is_finite() {
         volume.clamp(0.0, 1.0)
     } else {
         0.0
     };
     wav(cue)[44..]
-        .chunks_exact(2)
-        .map(|pair| i16::from_le_bytes([pair[0], pair[1]]) as f32 / 32768.0 * gain)
+        .chunks_exact(4)
+        .map(|frame| {
+            [[frame[0], frame[1]], [frame[2], frame[3]]]
+                .map(|side| i16::from_le_bytes(side) as f32 / 32768.0 * gain)
+        })
         .collect()
 }
 
@@ -122,14 +124,14 @@ pub(crate) fn room_change(
 mod tests {
     use super::*;
     #[test]
-    fn every_built_in_cue_is_canonical_mono_pcm_that_fades_out() {
+    fn every_built_in_cue_is_canonical_stereo_pcm_that_fades_out() {
         for cue in AudioCue::ALL {
             let bytes = wav(cue);
             assert_eq!(&bytes[..4], b"RIFF");
             assert_eq!(&bytes[8..16], b"WAVEfmt ");
-            assert_eq!(&bytes[20..24], &[1, 0, 1, 0]); // PCM, mono
+            assert_eq!(&bytes[20..24], &[1, 0, 2, 0]); // PCM, stereo
             assert_eq!(u32::from_le_bytes(bytes[24..28].try_into().unwrap()), 48000);
-            assert_eq!(&bytes[32..36], &[2, 0, 16, 0]); // two-byte block, 16 bits
+            assert_eq!(&bytes[32..36], &[4, 0, 16, 0]); // four-byte block, 16 bits
             assert_eq!(&bytes[36..40], b"data");
             assert_eq!(
                 u32::from_le_bytes(bytes[40..44].try_into().unwrap()) as usize,
@@ -138,10 +140,10 @@ mod tests {
             let audio = samples(cue, 1.0);
             assert_eq!(audio.len(), length(cue));
             assert!(audio.len() <= crate::sound_customization::MAX_SAMPLES);
-            assert!(audio.iter().any(|v| v.abs() > 0.1), "{cue:?} is audible");
-            assert!(audio.iter().all(|v| v.abs() < 0.5), "{cue:?} is not too loud");
-            assert!(audio[0].abs() < 0.005, "{cue:?} starts without a click");
-            assert_eq!(*audio.last().unwrap(), 0.0);
+            assert!(audio.iter().flatten().any(|v| v.abs() > 0.1), "{cue:?} is audible");
+            assert!(audio.iter().flatten().all(|v| v.abs() < 0.5), "{cue:?} is not too loud");
+            assert!(audio[0].iter().all(|v| v.abs() < 0.005), "{cue:?} starts without a click");
+            assert_eq!(*audio.last().unwrap(), [0.0; 2]);
         }
     }
     #[test]
@@ -157,10 +159,10 @@ mod tests {
     fn volume_preserves_waveform_and_mutes_invalid_values() {
         let full = samples(AudioCue::Message, 1.0);
         let quarter = samples(AudioCue::Message, 0.25);
-        assert!(full.iter().zip(quarter).all(|(a, b)| *a * 0.25 == b));
+        assert!(full.iter().zip(quarter).all(|(a, b)| a.map(|v| v * 0.25) == b));
         assert_eq!(full, samples(AudioCue::Message, 9.0));
         for value in [0.0, -1.0, f32::NAN, f32::INFINITY] {
-            assert!(samples(AudioCue::Message, value).iter().all(|v| *v == 0.0));
+            assert!(samples(AudioCue::Message, value).iter().all(|v| *v == [0.0; 2]));
         }
     }
     fn bootstrap(ids: &[(&str, &str)]) -> Bootstrap {
