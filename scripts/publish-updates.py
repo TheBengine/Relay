@@ -31,9 +31,11 @@ TUF authenticates publisher-approved bytes. It is not Windows Authenticode:
 an unsigned installer may still show Windows reputation/security prompts.
 """
 import argparse
+import base64
 import contextlib
 import csv
 import datetime as dt
+import getpass
 import hashlib
 import io
 import json
@@ -48,6 +50,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey,
 
 from dev_profile_core import direct
 from friends_backup_crypto import dpapi
+import publisher_backup_crypto
 
 APP_ID = '3bed570c-afb7-4f36-8a88-8c6f1772d6af'
 BASE = 'https://thebengine.github.io/Relay/updates/'
@@ -494,6 +497,91 @@ def publish(args):
         return receipt
 
 
+BACKUP_PURPOSE = 'relay-update-publisher-backup-v1'
+ROOT_SEED_PREFIX = b'relay-publisher-root-v1\0'
+
+
+def _new_passphrase():
+    first = getpass.getpass('New backup passphrase (keep it safe; it cannot be recovered): ')
+    require(len(first) >= publisher_backup_crypto.MIN_PASSPHRASE,
+            f'Passphrase must be at least {publisher_backup_crypto.MIN_PASSPHRASE} characters.')
+    require(first == getpass.getpass('Repeat passphrase: '), 'Passphrases did not match.')
+    return first
+
+
+def export_backup(args):
+    """Write a portable, passphrase-wrapped copy of the signing keys. Unlike the
+    DPAPI store, it can be restored on any Windows user or PC with the passphrase."""
+    store, output = local(args.store, False), local(args.output)
+    require(not output.exists(), 'Choose a new backup file that does not already exist.')
+    with locked(store):
+        state = decode(dpapi(read(store / 'online.dpapi', 65536), False))
+        require(state.get('schema') == 1 and state.get('purpose') == 'relay-update-publisher-v1',
+                'Unknown publisher store.')
+        require(set(state.get('keys', {})) == set(ROLES), 'The store must have separate online role keys.')
+        root_seeds = []
+        index = 1
+        while True:
+            path = local(store / f'root-{index}.dpapi', False)
+            if not path.is_file():
+                break
+            raw = dpapi(read(path, 65536), False)
+            require(raw.startswith(ROOT_SEED_PREFIX) and len(raw) == len(ROOT_SEED_PREFIX) + 32,
+                    'A root key file is damaged.')
+            root_seeds.append(raw[len(ROOT_SEED_PREFIX):].hex())
+            index += 1
+        require(len(root_seeds) >= 2, 'The store must hold at least two root keys to back up.')
+        roots_dir = local(store / 'roots', False)
+        require(roots_dir.is_dir(), 'Publisher root history is missing.')
+        roots_meta = {}
+        for entry in sorted(roots_dir.iterdir()):
+            require(re.fullmatch(r'[1-9][0-9]*\.root\.json', entry.name),
+                    'Unexpected file in publisher root history.')
+            roots_meta[entry.name] = base64.b64encode(read(entry)).decode('ascii')
+    bundle = encoded({'schema': 1, 'purpose': BACKUP_PURPOSE,
+                      'root_seeds': root_seeds, 'online': state, 'roots_meta': roots_meta})
+    blob = publisher_backup_crypto.seal(bundle, _new_passphrase())
+    write_new(output, blob)
+    return {'status': 'portable publisher backup written; opens with the passphrase alone',
+            'root_sha256': state.get('initial_root_sha256', '')}
+
+
+def import_backup(args):
+    """Restore a portable backup into a new DPAPI store on this Windows user."""
+    store = local(args.store)
+    require(not store.exists(), 'Import needs a new, empty private store directory.')
+    blob = read(args.input, publisher_backup_crypto.MAX_BYTES)
+    bundle = decode(publisher_backup_crypto.open_backup(blob, getpass.getpass('Backup passphrase: ')))
+    require(bundle.get('schema') == 1 and bundle.get('purpose') == BACKUP_PURPOSE,
+            'This file is not a publisher backup.')
+    seeds, state, roots_meta = bundle.get('root_seeds'), bundle.get('online'), bundle.get('roots_meta')
+    require(isinstance(seeds, list) and len(seeds) >= 2
+            and all(isinstance(value, str) and re.fullmatch(r'[0-9a-f]{64}', value) for value in seeds),
+            'Backup root keys are malformed.')
+    require(isinstance(state, dict) and state.get('schema') == 1
+            and state.get('purpose') == 'relay-update-publisher-v1'
+            and set(state.get('keys', {})) == set(ROLES), 'Backup online state is malformed.')
+    require(isinstance(roots_meta, dict) and roots_meta
+            and all(re.fullmatch(r'[1-9][0-9]*\.root\.json', name) for name in roots_meta),
+            'Backup root history is malformed.')
+    # Parse every private key before writing anything, so a corrupt backup fails
+    # closed with no partial store.
+    for value in seeds:
+        Ed25519PrivateKey.from_private_bytes(bytes.fromhex(value))
+    for role in ROLES:
+        Ed25519PrivateKey.from_private_bytes(bytes.fromhex(state['keys'][role]))
+    make_directory(store)
+    restrict_store(store)
+    for index, value in enumerate(seeds, 1):
+        write_new(store / f'root-{index}.dpapi', dpapi(ROOT_SEED_PREFIX + bytes.fromhex(value), True))
+    make_directory(store / 'roots')
+    for name, payload in sorted(roots_meta.items()):
+        write_new(store / 'roots' / name, base64.b64decode(payload, validate=True))
+    save_online(store, state)
+    return {'status': 'publisher store restored from the portable backup on this Windows user',
+            'root_sha256': state.get('initial_root_sha256', '')}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest='command', required=True)
@@ -510,12 +598,21 @@ def main():
     commands.add_parser('check-source', help='Before building a release: is this checkout clean and on main?')
     stage.add_argument('--without-trial', action='store_true',
                        help='Urgent fix: give everybody a build that was never on the early channel')
+    export = commands.add_parser('export-backup',
+                                 help='Write a portable, passphrase-protected backup of the signing keys')
+    export.add_argument('--store', required=True)
+    export.add_argument('--output', required=True, help='New backup file to create; keep it on separate removable media')
+    restore = commands.add_parser('import-backup',
+                                  help='Restore a portable backup into a new store on this Windows user')
+    restore.add_argument('--store', required=True, help='New, empty private store directory to create')
+    restore.add_argument('--input', required=True, help='The portable backup file written by export-backup')
     args = parser.parse_args()
     try:
         if args.command == 'check-source':
             return print(json.dumps(check_source(), indent=2))
         require(os.name == 'nt', 'Publisher storage requires Windows current-user DPAPI and direct local C:/D: paths.')
-        result = init(args) if args.command == 'init' else publish(args)
+        result = {'init': init, 'publish': publish,
+                  'export-backup': export_backup, 'import-backup': import_backup}[args.command](args)
         print(json.dumps({key: result[key] for key in ('status', 'root_sha256')}, indent=2))
     except PublisherError as error:
         parser.exit(1, 'Publisher stopped: ' + str(error) + '\n')

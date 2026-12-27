@@ -172,6 +172,11 @@ struct Inner {
     unencrypted_sessions: unencrypted_sessions::Marks,
     history_transfer: history_transfer::Store,
     mutation_rates: Mutex<HashMap<String, (u64, u32)>>,
+    /// Failed password sign-ins per username. Complements the per-source
+    /// `auth_rates` budget with a per-account ceiling that does not depend on
+    /// the caller's address. Bounded and pruned the same way; cleared on a
+    /// correct password.
+    login_failures: Mutex<HashMap<String, (u64, u32)>>,
     password_jobs: Arc<tokio::sync::Semaphore>,
     transfer_jobs: Arc<tokio::sync::Semaphore>,
     avatar_jobs: Arc<tokio::sync::Semaphore>,
@@ -586,6 +591,7 @@ impl AppState {
             unencrypted_sessions: Default::default(),
             history_transfer: history_transfer::Store::default(),
             mutation_rates: Mutex::new(HashMap::new()),
+            login_failures: Mutex::new(HashMap::new()),
             password_jobs: Arc::new(tokio::sync::Semaphore::new(4)),
             transfer_jobs: Arc::new(tokio::sync::Semaphore::new(8)),
             avatar_jobs: Arc::new(tokio::sync::Semaphore::new(4)),
@@ -1930,11 +1936,66 @@ async fn register(
     Ok(Json(session))
 }
 
+/// Window and ceiling of the per-username sign-in brake.
+const LOGIN_FAILURE_WINDOW_MS: u64 = 60_000;
+const LOGIN_FAILURES_PER_WINDOW: u32 = 10;
+
+/// Lower-cased username key. SQLite compares usernames `COLLATE NOCASE`
+/// (ASCII), so one account cannot earn a fresh budget by varying letter case.
+fn login_failure_key(username: &str) -> String {
+    username.trim().to_ascii_lowercase()
+}
+
+/// Returns a cooldown in ms once a username has had too many failed passwords
+/// inside the window, whatever address each attempt came from; `None` lets the
+/// attempt proceed. Bounded and pruned like the per-source budgets, and fails
+/// closed with a short cooldown when the map is full.
+fn login_brake(state: &AppState, username: &str) -> Option<u64> {
+    let key = login_failure_key(username);
+    let mut map = lock(&state.0.login_failures);
+    let timestamp = now_ms();
+    map.retain(|_, (start, _)| timestamp.saturating_sub(*start) < LOGIN_FAILURE_WINDOW_MS);
+    if map.len() >= 10000 && !map.contains_key(&key) {
+        return Some(1000);
+    }
+    match map.get(&key) {
+        Some(record) if record.1 >= LOGIN_FAILURES_PER_WINDOW => Some(
+            record
+                .0
+                .saturating_add(LOGIN_FAILURE_WINDOW_MS)
+                .saturating_sub(timestamp)
+                .clamp(1, LOGIN_FAILURE_WINDOW_MS),
+        ),
+        _ => None,
+    }
+}
+
+fn record_login_failure(state: &AppState, username: &str) {
+    let key = login_failure_key(username);
+    let mut map = lock(&state.0.login_failures);
+    let timestamp = now_ms();
+    map.retain(|_, (start, _)| timestamp.saturating_sub(*start) < LOGIN_FAILURE_WINDOW_MS);
+    map.entry(key).or_insert((timestamp, 0)).1 += 1;
+}
+
+fn clear_login_failures(state: &AppState, username: &str) {
+    lock(&state.0.login_failures).remove(&login_failure_key(username));
+}
+
 async fn login(
     State(state): State<AppState>,
     Json(input): Json<AuthRequest>,
 ) -> ApiResult<Json<Session>> {
     validate_auth(&input)?;
+    // Per-account ceiling, checked before the hashing permit.
+    if let Some(delay) = login_brake(&state, input.username.trim()) {
+        return Err(ApiError::cooldown(
+            "rate_limited",
+            "Too many sign-in attempts for this account. Retry after the cooldown",
+            delay,
+            None,
+        ));
+    }
     let permit = state
         .0
         .password_jobs
@@ -2003,6 +2064,7 @@ async fn login(
         ));
     }
     if !valid {
+        record_login_failure(&state, input.username.trim());
         return Err(ApiError::new(
             StatusCode::UNAUTHORIZED,
             "Incorrect username or password",
@@ -2048,6 +2110,7 @@ async fn login(
     }
     let result = new_session(&tx, &state.0.seal, user)?;
     tx.commit()?;
+    clear_login_failures(&state, input.username.trim());
     Ok(Json(result))
 }
 
