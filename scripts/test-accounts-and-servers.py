@@ -545,9 +545,11 @@ def waiting(bench, start):
         other.steps.see(second)
         time.sleep(5)
         for pc in (one, other):
-            shown = pc.steps.page.evaluate("document.body.innerText")
+            # Only the messages: the page also reads a new one out ("Direct message from noor: ...").
+            shown = pc.steps.page.evaluate(
+                "[...document.querySelectorAll('[role=article][data-message-id]')].map(row => row.innerText).join('\\n')")
             if not shown.count(first) == shown.count(second) == 1 or shown.index(first) > shown.index(second):
-                pc.steps.stop("the messages are not there once and in order")
+                pc.steps.stop(f"the messages are not there once and in order: {shown!r}")
         if len(sent()) != 3:
             sys.exit(f"FAILED: {len(sent())} messages on the server, not 3")
         other.steps.done("once-each")
