@@ -608,9 +608,11 @@ fn finish(core: &mut Core, group: u64) {
     let mut attachment_ids = sending.attachment_ids;
     attachment_ids.extend(sending.slots.into_iter().flatten());
     // Answered like any sent message, when Relay confirms it.
+    let private = !super::protection::sends_plain(core, &origin.server_id);
     super::queue_send(
         core,
         super::outbox::Draft {
+            private,
             server_id: origin.server_id.clone(),
             origin: Some(origin),
             target: sending.target,

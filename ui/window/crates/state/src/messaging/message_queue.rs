@@ -134,6 +134,9 @@ impl MessageQueueStore {
             return success(Err(error));
         }
         let line = self.conversations.borrow_mut().entry(message.channel_id).or_default().clone();
+        if line.is_draining.get() {
+            spawn(sending::keep_in_line(&message));
+        }
         line.queue.borrow_mut().push_back(Entry { message, success: Box::new(success) });
         if line.is_draining.replace(true) {
             return;

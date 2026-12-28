@@ -100,6 +100,18 @@ pub(super) fn describe(core: &Core, server_id: &str) -> Option<Value> {
     }))
 }
 
+/// This person agreed to send without end-to-end encryption there.
+pub(super) fn sends_plain(core: &Core, server_id: &str) -> bool {
+    protection_of(core, server_id).is_some_and(|protection| {
+        // Asked for every message, and hardly any community is open.
+        protection.level == ProtectionLevel::Open
+            && protection::standing(
+                &protection,
+                protection::retained_consent(&protection, accepted(server_id)),
+            ) == Standing::Accepted
+    })
+}
+
 /// Tells the core what this person just chose. Not deduplicated: the
 /// Encryption tab (e2ee.open_mode.accept) can change the choice in between.
 fn tell(core: &mut Core, server_id: &str, revision: Option<u64>) -> bool {

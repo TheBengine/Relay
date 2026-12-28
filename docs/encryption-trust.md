@@ -56,6 +56,8 @@ A listing without a KeyPackage (an existing member whose spare package was used)
 - `KeyChangeReview`: a verified person's new device or code holds this conversation.
 - `KeyRotation`, `KeyUpdates`: unchanged.
 
+A message that waits for `DeviceApproval`, `KeyRotation` or `KeyUpdates` is sent by itself when the wait ends, for up to seven days. Until then it is kept in `waiting-messages.bin` in the settings folder, protected with Windows' own key store like the messages this device has read, so it survives a restart or an update (`fluxer_bridge/messaging_outbox.rs`). It is sent only for the person who wrote it, never unencrypted if it was written while messages were encrypted, and its send ID keeps the server from taking it twice.
+
 The former `PeerVerification` and `AddingDevices` waits are gone.
 
 **UI.** The DM banner no longer asks you to verify anyone. It shows only a wait the worker reported, or a key change of the other person. The Encryption page says "Messages are end-to-end encrypted" in normal use. Only a change for a verified person is shown as needing attention; announced key changes and new own devices are listed as dismissible notices.
