@@ -25032,7 +25032,12 @@ from the remaining deadlines. Visible redraws and future deadlines are retained.
 Relay's tray pump continues handling background work and wakes explicitly on
 restore/quit. The iOS workaround is retained; non-Windows visibility is unchanged.
 
-Focused scheduling regressions are in native/run.rs (relay_repaint_tests).
+A window that is only moved is no longer painted anew (native/epi_integration.rs,
+`leaves_picture_as_is`). Each paint waited for the screen on the thread that also
+moves the window, so Relay's window lagged behind the mouse while it was dragged.
+
+Focused scheduling regressions are in native/run.rs (relay_repaint_tests) and
+native/epi_integration.rs (relay_move_tests).
 The upstream MIT OR Apache-2.0 license still applies to this modified dependency.
 
 
@@ -30142,7 +30147,7 @@ the following restrictions:
 
 
 ========================================================================
-form_urlencoded 1.2.2
+form_urlencoded 1.2.3
 License: MIT OR Apache-2.0
 Repository: https://github.com/servo/rust-url
 
@@ -81458,7 +81463,7 @@ DEALINGS IN THE SOFTWARE.
 
 
 ========================================================================
-serde_json 1.0.151
+serde_json 1.0.157
 License: MIT OR Apache-2.0
 Repository: https://github.com/serde-rs/json
 
@@ -98817,7 +98822,7 @@ Repository: https://github.com/briansmith/untrusted
 
 
 ========================================================================
-url 2.5.8
+url 2.5.9
 License: MIT OR Apache-2.0
 Repository: https://github.com/servo/rust-url
 
