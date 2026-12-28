@@ -1,0 +1,11 @@
+Relay 2.2.1 repairs screen sharing, sounds, notifications and moving the window, and has security updates.
+
+- You stay signed in, and settings and drafts are kept.
+- A screen share keeps its quality when people open it.
+- Sounds no longer click, and the built-in ones play in stereo.
+- "… is now your friend" is shown once, not again after a restart.
+- New people in an encrypted community get into its text channels while Relay runs at the person who manages the keys.
+
+If you host a server, please update. Its members are disconnected while Relay restarts.
+
+This update is about 155 MB. Relay can be gone for up to a minute while it installs.

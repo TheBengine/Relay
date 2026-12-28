@@ -4,7 +4,7 @@ Relay 2.2.0 brings better noise removal, steadier screen sharing and a much smal
 - New noise removal choices: Quality and Balanced. They use more processor power than Enhanced, which stays the standard.
 - A screen share keeps the pictures per second you chose, up to 60.
 - Large files get through on a slow connection. The host needs 2.2.0 too.
-- Windows notifications about new messages are now on from the start. Turn them off under Settings, Notifications.
+- Windows notifications are now on from the start, in communities only when somebody mentions you. Turn them off under Settings, Notifications.
 - A line above your name shows how Relay reaches the server.
 
 If you host a server, its members are disconnected while Relay restarts.
