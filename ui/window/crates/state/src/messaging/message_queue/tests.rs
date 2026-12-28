@@ -140,6 +140,30 @@ fn a_line_holds_fifty_and_other_conversations_have_their_own() {
 }
 
 #[test]
+fn messages_behind_one_that_waits_are_handed_over_to_be_kept() {
+    let kept = Rc::new(RefCell::new(Vec::new()));
+    let texts = kept.clone();
+    begin(move |out, _| {
+        let body = out.body.json().unwrap();
+        if out.url.contains("relay_in_line=1") {
+            texts.borrow_mut().push(format!("{} {}", body["nonce"].as_str().unwrap(), body["content"].as_str().unwrap()));
+            return Reply::of(204, Value::Null);
+        }
+        let nonce = Id::parse(body["nonce"].as_str().unwrap());
+        Reply::of(200, wire_message(Id(9_000_000 + nonce.unwrap().0), nonce, body["content"].as_str().unwrap()))
+    });
+    ready();
+    for (nonce, text) in [(5_000_000, "one"), (5_000_001, "two"), (5_000_002, "three")] {
+        write(Id(nonce), text, None, Vec::new());
+        commands::send(CHANNEL, params(Id(nonce), text));
+    }
+    settle();
+    settle();
+    assert_eq!(*kept.borrow(), ["5000001 two", "5000002 three"]);
+    assert!(shown().iter().all(|(.., state)| state == "SENT"));
+}
+
+#[test]
 fn five_messages_in_two_seconds() {
     let (_, dialogs) = begin(|_, _| Reply::of(500, json!({})));
     (0..5).for_each(|nonce| assert!(commands::reserve_send(CHANNEL, Id(nonce))));

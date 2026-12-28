@@ -8,7 +8,7 @@
     cargo build --locked --manifest-path iroh-helper/Cargo.toml --target-dir target
     xvfb-run -a python3 scripts/test-accounts-and-servers.py --client web --bin target/debug --out shots
 
-Six parts, each what a person does, clicked and typed in the window against
+Seven parts, each what a person does, clicked and typed in the window against
 real servers. They run at the same time and take about a minute together;
 name some of them to run only those.
 
@@ -39,6 +39,10 @@ make-a-server   Host a server on this PC, make its first account, invite a
 groups          Two friends in a group: each reads what the other writes there,
                 encrypted. One asks something in a poll, the other votes. One
                 rings for the first time and is told that nobody answered.
+waiting         Someone new in a group writes twice while nobody is there to let
+                their Relay in, then closes Relay and opens it again. Relay
+                says what still waits. Both messages arrive, in order and once,
+                when the other opens Relay.
 upkeep          The owner renames an emoji: the new name stays, with no error.
                 Each start of Relay uses one connection to its window, and when
                 that one breaks the next takes over and messages keep coming.
@@ -446,52 +450,129 @@ def private_calls(friends, mira, mira_id, noor_id, one, other):
     steps.done("the-other-hung-up")
 
 
-def groups(bench, start):
-    service = AccountService(bench.folder)
-    where = {"RELAY_ACCOUNT_ISSUER": service.issuer, "RELAY_ACCOUNT_COMMUNITY_URL": "http://127.0.0.1:PORT"}
-    friends = bench.server(start, "friends", where, "--people")
-    env = {"RELAY_ACCOUNT_ISSUER": service.issuer, "RELAY_PEOPLE_URL": friends.base}
+class Weekend:
+    """The Friends service with Mira, Noor and a group that Mira made."""
+
     group = "Weekend plans"
 
-    def account(name):
-        asked = friends.call(
-            "POST", "/api/account-login/challenge", payload={"destination": friends.base, "register": True})
+    def __init__(self, bench, start):
+        self.service = AccountService(bench.folder)
+        where = {"RELAY_ACCOUNT_ISSUER": self.service.issuer, "RELAY_ACCOUNT_COMMUNITY_URL": "http://127.0.0.1:PORT"}
+        self.friends = bench.server(start, "friends", where, "--people")
+        self.env = {"RELAY_ACCOUNT_ISSUER": self.service.issuer, "RELAY_PEOPLE_URL": self.friends.base}
+        self.mira, self.mira_id = self.account("mira")
+        self.noor, self.noor_id = self.account("noor")
+        self.friends.call("POST", "/api/people/requests", self.mira, {"handle": "noor"})
+        self.friends.call("POST", f"/api/friends/{self.mira_id}", self.noor)
+
+    def account(self, name):
+        asked = self.friends.call(
+            "POST", "/api/account-login/challenge", payload={"destination": self.friends.base, "register": True})
         proof = {"challenge_id": asked["challenge_id"],
-                 "id_token": service.identity(asked["nonce"], "account-of-" + name, name)}
-        token = friends.call("POST", "/api/account-login", payload=proof)["token"]
-        return token, friends.call("GET", "/api/bootstrap", token)["user"]["id"]
+                 "id_token": self.service.identity(asked["nonce"], "account-of-" + name, name)}
+        token = self.friends.call("POST", "/api/account-login", payload=proof)["token"]
+        return token, self.friends.call("GET", "/api/bootstrap", token)["user"]["id"]
 
-    mira, mira_id = account("mira")
-    noor, noor_id = account("noor")
-    friends.call("POST", "/api/people/requests", mira, {"handle": "noor"})
-    friends.call("POST", f"/api/friends/{mira_id}", noor)
-
-    def sign_in(pc, name):
+    def sign_in(self, pc, name):
         with SIGNING_IN:
             pc.steps.click("Sign in to Relay", seconds=60)
             # Relay's own sign-in, then the Friends service's.
             for _ in range(2):
-                service.visit(pc.account_page(), name)
+                self.service.visit(pc.account_page(), name)
             pc.inside()
 
-    def ready(pc):
+    def make_group(self):
+        made = self.friends.call(
+            "POST", "/api/conversations", self.mira,
+            {"name": self.group, "kind": "group", "member_ids": [self.noor_id]})
+        self.friends.call("POST", f"/api/group-invitations/{made['channel_id']}/accept", self.noor)
+        return made["channel_id"]
+
+    def ready(self, pc):
         find = "document.querySelector('[contenteditable=true][role=textbox]')"
-        pc.steps.click(group, seconds=60)
+        pc.steps.click(self.group, seconds=60)
         pc.steps.until("a place to write", lambda: pc.steps.page.evaluate(f"Boolean({find})"))
 
+
+def waiting(bench, start):
+    weekend = Weekend(bench, start)
+    channel = weekend.make_group()
+    first, second = "Is the cabin free?", "I can bring food."
+    sent = lambda: weekend.friends.call("GET", f"/api/messages?channel_id={channel}", weekend.noor)
+    with Pc(bench, "mira", weekend.env) as one, Pc(bench, "noor", weekend.env) as other:
+        # Mira's Relay looks after the group's keys, and closes before Noor's
+        # is there for the first time.
+        weekend.sign_in(one, "mira")
+        weekend.ready(one)
+        one.say("Here we are.")
+        one.steps.until("the first message on the server", lambda: len(sent()) == 1)
+        one.start.stop()
+
+        weekend.sign_in(other, "noor")
+        weekend.ready(other)
+        other.say(first)
+        other.steps.see("Your message is sent as soon as that is done.")
+        other.say(second)
+        other.steps.see(second)
+        time.sleep(2)
+        other.steps.done("waiting-for-keys")
+        other.start.stop()
+        if len(sent()) != 1:
+            sys.exit("FAILED: a message left without its keys")
+
+        other.on()
+        other.inside()
+        weekend.ready(other)
+        other.steps.see("Waiting since before Relay restarted")
+        for text in (first, second):
+            other.steps.see(text)
+        other.steps.done("still-waiting-after-a-restart")
+
+        one.on()
+        one.inside()
+        weekend.ready(one)
+        for pc in (one, other):
+            for text in (first, second):
+                pc.steps.see(text, 90)
+        other.steps.until("the end of the notice", lambda: not other.steps.has("Waiting since before Relay restarted"))
+        other.steps.done("sent-by-itself")
+
+        # Nothing is left to send at the next start.
+        other.start.stop()
+        other.on()
+        other.inside()
+        weekend.ready(other)
+        other.steps.see(second)
+        time.sleep(5)
+        for pc in (one, other):
+            # Only the messages: the page also reads a new one out ("Direct message from noor: ...").
+            shown = pc.steps.page.evaluate(
+                "[...document.querySelectorAll('[role=article][data-message-id]')].map(row => row.innerText).join('\\n')")
+            if not shown.count(first) == shown.count(second) == 1 or shown.index(first) > shown.index(second):
+                pc.steps.stop(f"the messages are not there once and in order: {shown!r}")
+        if len(sent()) != 3:
+            sys.exit(f"FAILED: {len(sent())} messages on the server, not 3")
+        other.steps.done("once-each")
+
+
+def groups(bench, start):
+    weekend = Weekend(bench, start)
+    friends, env, group = weekend.friends, weekend.env, weekend.group
+    mira, mira_id, noor, noor_id = weekend.mira, weekend.mira_id, weekend.noor, weekend.noor_id
+    ready = weekend.ready
+
     with Pc(bench, "mira", env) as one, Pc(bench, "noor", env) as other:
-        sign_in(one, "mira")
-        sign_in(other, "noor")
+        weekend.sign_in(one, "mira")
+        weekend.sign_in(other, "noor")
         # The group comes while both windows are open.
-        made = friends.call("POST", "/api/conversations", mira, {"name": group, "kind": "group", "member_ids": [noor_id]})
-        friends.call("POST", f"/api/group-invitations/{made['channel_id']}/accept", noor)
+        channel = weekend.make_group()
         both(lambda: ready(one), lambda: ready(other))
         one.say("Shall we go somewhere?")
         other.steps.see("Shall we go somewhere?", 90)
         other.say("Yes, but where?")
         one.steps.see("Yes, but where?")
         one.steps.done("we-read-each-other")
-        kept = json.dumps(friends.call("GET", f"/api/messages?channel_id={made['channel_id']}", mira))
+        kept = json.dumps(friends.call("GET", f"/api/messages?channel_id={channel}", mira))
         if "somewhere" in kept or "where" in kept:
             sys.exit("FAILED: the Friends service can read what is written in a group")
 
@@ -1154,6 +1235,7 @@ PARTS = {
     "join": join,
     "make-a-server": make_a_server,
     "groups": groups,
+    "waiting": waiting,
     "upkeep": upkeep,
 }
 
