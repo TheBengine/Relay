@@ -334,10 +334,8 @@ rtc:
   use_external_ip: false
   enable_loopback_candidate: true
   node_ip: 127.0.0.1
-keys:
-  relay-test: "{secret}"
 """, encoding="utf-8")
-    start("video-server", [str(program), "--config", str(config)])
+    start("video-server", [str(program), "--config", str(config)], os.environ | {"LIVEKIT_KEYS": f"relay-test: {secret}"})
     return {"RELAY_RTC_API_URL": f"http://127.0.0.1:{port}", "RELAY_RTC_API_KEY": "relay-test", "RELAY_RTC_API_SECRET": secret}
 
 
