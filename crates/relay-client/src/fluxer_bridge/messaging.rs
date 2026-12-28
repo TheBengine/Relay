@@ -255,8 +255,14 @@ struct State {
     gif_waiters: HashMap<String, Vec<Ticket>>,
     gif_queue: VecDeque<(String, u8)>,
     gif_reads: usize,
-    /// Conversations whose composer shows why a send waits (`target_key`).
-    waited: HashMap<String, relay_fluxer_bridge::messaging::waits::Wait>,
+    /// Conversations whose composer shows why a send waits (`target_key`),
+    /// with the event that says so.
+    waited: HashMap<String, Value>,
+    /// Events about messages from before a restart that were not sent, until
+    /// the page listens.
+    not_sent: Vec<Value>,
+    /// The page has asked about a conversation, so it hears these events.
+    listening: bool,
 }
 
 /// Conversations a paged read (mention inbox) still has to go through,
@@ -806,7 +812,34 @@ fn send_waiting(core: &mut Core, request_id: u64, command: Command, waiting: Wai
 fn rest(core: &mut Core, request: &Request) -> Option<Outcome> {
     let view = View::of(core);
     let plan = area::route(request, core.ids(), &view)?;
+    if request.query.iter().any(|(name, _)| name == routes::IN_LINE) {
+        return Some(line_up(core, plan));
+    }
     Some(run(core, plan))
+}
+
+/// The page sends the messages of a conversation one after the other. While
+/// one waits it hands over the next ones like this, only to be kept should
+/// Relay close before their turn.
+fn line_up(core: &mut Core, plan: Plan) -> Outcome {
+    if let Plan::Send {conversation, content, mentions, reply_to, nonce, uploads, saved: None} = plan {
+        if !nonce.is_empty() && uploads.is_empty() {
+            let draft = outbox::Draft {
+                private: !protection::sends_plain(core, &conversation.server_id),
+                origin: origin(core, &conversation.server_id),
+                target: target_of(&conversation),
+                server_id: conversation.server_id,
+                content,
+                attachment_ids: Vec::new(),
+                client_id: nonce,
+                reply_to_id: reply_to,
+                mentions,
+            };
+            let now = core.now_ms();
+            state(|state| state.outbox.line_up(draft, now));
+        }
+    }
+    Outcome::Now(Response::no_content())
 }
 
 fn run(core: &mut Core, plan: Plan) -> Outcome {
@@ -889,9 +922,11 @@ fn run(core: &mut Core, plan: Plan) -> Outcome {
                 );
             }
             let ticket = core.defer();
+            let private = !protection::sends_plain(core, &conversation.server_id);
             queue_send(
                 core,
                 outbox::Draft {
+                    private,
                     server_id: conversation.server_id.clone(),
                     origin,
                     target: target_of(&conversation),
@@ -3450,6 +3485,9 @@ fn invoke(core: &mut Core, id: u64, method: &str, params: &Value) -> bool {
         files::call(core, id, method, params);
         return true;
     }
+    if method == "messaging.protection" {
+        tell_waits(core);
+    }
     let answer = match method {
         // How a community protects its messages, for the composer's notice.
         // A direct conversation follows the server it is on, and is answered
@@ -4339,7 +4377,17 @@ fn complete_send(core: &mut Core, server_id: &str, client_id: &str, message: &Me
         return;
     };
     let guild = guild_of(core, server_id, &target);
-    told(server_id, &message.id);
+    let news = told(server_id, &message.id);
+    let Some(ticket) = ticket else {
+        // From before a restart: the page did not ask, so it hears of it like
+        // of anybody's message.
+        if news {
+            if let Some(value) = to_json(core, server_id, std::slice::from_ref(message)).pop() {
+                core.dispatch(events::message_event("MESSAGE_CREATE", value, guild.as_deref()));
+            }
+        }
+        return;
+    };
     match to_json(core, server_id, std::slice::from_ref(message)).pop() {
         Some(value) => core.complete(
             ticket,
@@ -4416,25 +4464,127 @@ fn send_waiting_for(
     let (headline, _) = wait.text(peer.as_deref());
     clip_sent(core, None, Some(target), Some(&headline));
     let origin = origin(core, server_id);
+    if wait.passes() {
+        // The page's request waits as long as the message does.
+        if let Some(ticket) = state(|state| state.outbox.wait_for_keys(server_id, target)) {
+            let until = core.now_ms() + outbox::PATIENT_MS + 60_000;
+            core.engine().extend(ticket, until);
+        }
+    }
+    let earlier: Vec<String> = state(|state| {
+        let texts = state.outbox.from_before(server_id, target);
+        texts.into_iter().map(shortened).collect()
+    });
     send_failed(
         core,
         origin.as_ref(),
         target,
         wait.response(peer.as_deref()),
-        wait.passes().then_some(3_000),
+        // The page cannot send a message from before a restart again.
+        (wait.passes() || !earlier.is_empty()).then_some(3_000),
     );
     if let Some(channel) = conversation_channel(core, server_id, target) {
         // Every new try finds the same wait: one notice is enough.
+        let mut event = wait.event(&channel, peer.as_deref());
+        if !earlier.is_empty() {
+            // The page does not show these messages until they are sent.
+            let next = event["value"]["next"].as_str().unwrap_or_default();
+            let texts = earlier.join(", ");
+            event["value"]["next"] =
+                json!(format!("{next} Waiting since before Relay restarted: {texts}"));
+        }
         let told = state(|state| {
             state
                 .waited
-                .insert(target_key(server_id, target), wait)
-                == Some(wait)
+                .insert(target_key(server_id, target), event.clone())
+                .is_some_and(|before| before == event)
         });
         if !told {
-            core.deliver(&wait.event(&channel, peer.as_deref()));
+            core.deliver(&event);
         }
     }
+}
+
+/// A message's text for a notice of one or two lines.
+fn shortened(text: &str) -> String {
+    const MOST: usize = 80;
+    let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    match text.char_indices().nth(MOST) {
+        Some((end, _)) => format!("“{}…”", &text[..end]),
+        None if text.is_empty() => "a file".into(),
+        None => format!("“{text}”"),
+    }
+}
+
+/// The page opened a conversation. After a start it may have missed why
+/// messages wait there: it listens only from now on.
+fn tell_waits(core: &mut Core) {
+    let events = state(|state| {
+        state.listening = true;
+        let mut events: Vec<Value> = state.waited.values().cloned().collect();
+        events.append(&mut state.not_sent);
+        events
+    });
+    for event in events {
+        core.deliver(&event);
+    }
+}
+
+/// Answers the page's request with why its message was not sent. For a
+/// message from before a restart there is no request: the conversation gets
+/// a notice with the text, which is nowhere else any more.
+fn refuse(core: &mut Core, refused: outbox::Refused) {
+    let outbox::Refused { ticket, draft, answer } = refused;
+    if let Some(ticket) = ticket {
+        return core.complete(ticket, answer);
+    }
+    let why = answer.body["message"].as_str().unwrap_or_default().to_owned();
+    // The server took it just before Relay closed.
+    if ["already sent and subsequently deleted", "outside the retained retry window"]
+        .iter()
+        .any(|sent| why.contains(sent))
+    {
+        return;
+    }
+    log_line!("messages", "a message from before the restart was not sent: {why}");
+    let Some(channel) = conversation_channel(core, &draft.server_id, &draft.target) else {
+        return;
+    };
+    let text = if draft.content.is_empty() { "(a file)" } else { &draft.content };
+    let event = json!({
+        "kind": "event",
+        "topic": relay_fluxer_bridge::messaging::waits::TOPIC,
+        "value": {
+            "channel_id": channel,
+            "wait": "not_sent",
+            "headline": "A message from before Relay restarted was not sent.",
+            "next": format!("{why} You wrote: {text}"),
+        },
+    });
+    if state(|state| state.listening) {
+        core.deliver(&event);
+    } else {
+        state(|state| state.not_sent.push(event));
+    }
+}
+
+/// A community was removed from this PC, with what still waited for it.
+pub(super) fn forget_waiting(core: &mut Core, url: &str, server_id: Option<&str>) {
+    let gone = state(|state| {
+        state.outbox.forget(
+            |draft| {
+                server_id == Some(draft.server_id.as_str())
+                    || draft.origin.as_ref().is_some_and(|origin| origin.url == url)
+            },
+            &not_connected(),
+        )
+    });
+    for refused in gone {
+        if let Some(ticket) = refused.ticket {
+            core.complete(ticket, refused.answer);
+        }
+    }
+    store_outbox(core);
 }
 
 fn send_failed(
@@ -4449,12 +4599,12 @@ fn send_failed(
         .or_else(|| core.active_server().map(str::to_owned))
         .unwrap_or_default();
     let now = core.now_ms();
-    if let Some((ticket, response)) = state(|state| {
+    if let Some(refused) = state(|state| {
         state
             .outbox
             .failed(&server_id, target, response, again_ms, now)
     }) {
-        core.complete(ticket, response);
+        refuse(core, refused);
     }
 }
 
@@ -4482,9 +4632,11 @@ pub(super) fn send_text(core: &mut Core, ticket: Ticket, channel: &str, content:
     let Some(origin) = origin(core, &here.server_id) else {
         return core.complete(ticket, not_connected());
     };
+    let private = !protection::sends_plain(core, &origin.server_id);
     queue_send(
         core,
         outbox::Draft {
+            private,
             server_id: origin.server_id.clone(),
             origin: Some(origin),
             target: target_of(&here),
@@ -4510,8 +4662,21 @@ fn queue_send(core: &mut Core, draft: outbox::Draft, ticket: Ticket) {
 /// Sends what is due and answers what waited too long.
 fn send_outbox(core: &mut Core) {
     let now = core.now_ms();
-    for (ticket, response) in state(|state| state.outbox.expired(now)) {
-        core.complete(ticket, response);
+    let folder = core.data_dir().to_owned();
+    for refused in state(|state| {
+        state.outbox.open(&folder, now);
+        state.outbox.expired(now)
+    }) {
+        refuse(core, refused);
+    }
+    // Agreeing to send unencrypted is about what one writes from then on.
+    for server_id in state(|state| state.outbox.private_from_before()) {
+        if protection::sends_plain(core, &server_id) {
+            let answer = failed("Messages here are no longer encrypted, and this one was written while they were.");
+            for refused in state(|state| state.outbox.withdraw_private(&server_id, &answer)) {
+                refuse(core, refused);
+            }
+        }
     }
     let in_call = super::voice::call_server();
     let due = state(|state| {
@@ -4523,7 +4688,9 @@ fn send_outbox(core: &mut Core) {
             // it, which would end a call.
             let free = core.active_server() == Some(server_id)
                 || in_call.as_deref().is_none_or(|call| call == server_id);
-            origin(core, server_id).filter(|_| !away && free)
+            let origin = origin(core, server_id).filter(|_| !away && free)?;
+            let in_use = core.active_server() == Some(server_id);
+            Some(outbox::Open { origin, in_use })
         })
     });
     for (origin, target, command) in due {
@@ -4532,6 +4699,25 @@ fn send_outbox(core: &mut Core) {
             send_failed(core, Some(&origin), &target, response, Some(500));
         }
     }
+    store_outbox(core);
+}
+
+/// Writes down what waits. A server that has not answered in this run is
+/// known by the login saved for it.
+fn store_outbox(core: &Core) {
+    let now = core.now_ms();
+    state(|state| {
+        state.outbox.store(now, |server_id| {
+            let url = core.server_url(server_id)?;
+            let login = crate::credential_vault::load(url).ok().flatten()?;
+            let here = login.server_id.as_deref().is_none_or(|id| id == server_id);
+            here.then(|| CommandOrigin {
+                url: url.to_owned(),
+                server_id: server_id.to_owned(),
+                user_id: login.session.user.id.clone(),
+            })
+        })
+    });
 }
 
 fn edited(core: &mut Core, message_id: &str) {
@@ -5104,6 +5290,124 @@ mod live_tests {
         assert_eq!(answer.body["has_more"], false);
     }
 
+    fn open(core: &Core, server_id: &str) -> Option<outbox::Open> {
+        Some(outbox::Open { origin: origin(core, server_id)?, in_use: true })
+    }
+
+    /// What `POST /channels/<room>/messages` answers.
+    fn write(core: &mut Core, text: &str, nonce: &str, in_line: bool) -> Outcome {
+        let scope = Scope { server_id: SERVER, own_user_id: "me", now_ms: 1 };
+        let channel = scope.channel_id(core.ids(), "room");
+        let query = in_line.then(|| (routes::IN_LINE.to_owned(), "1".to_owned()));
+        let request = Request {
+            method: "POST".into(),
+            path: format!("/channels/{channel}/messages"),
+            query: query.into_iter().collect(),
+            raw: Default::default(),
+            body: json!({"content": text, "nonce": nonce}),
+        };
+        rest(core, &request).expect("a message is not for this area")
+    }
+
+    fn keys_missing(core: &mut Core) {
+        let update = Update::SendWaiting {
+            target: room(),
+            origin: origin(core, SERVER).unwrap(),
+            wait: crate::network::SendWait::DeviceApproval,
+        };
+        on_update(core, &update);
+    }
+
+    /// The same PC after Relay was closed and started.
+    fn restarted(dir: &std::path::Path) -> Core {
+        state(|s| *s = State::default());
+        core(dir)
+    }
+
+    fn due(core: &Core) -> Vec<String> {
+        state(|s| s.outbox.due(core.now_ms(), |id| open(core, id)))
+            .into_iter()
+            .map(|(_, _, command)| match command {
+                Command::SendRich { client_id, content, .. } => format!("{client_id} {content}"),
+                _ => panic!("not a message"),
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_message_that_waits_for_its_keys_is_sent_once_after_a_restart() {
+        // Outside Windows only the development key store can keep messages.
+        if crate::e2ee::protect_waiting_messages(b"[]").is_err() {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let mut core = core(dir.path());
+        assert!(matches!(write(&mut core, "first", "client-11", false), Outcome::Later(_)));
+        keys_missing(&mut core);
+        // The page holds this one back until the first has gone.
+        assert!(matches!(write(&mut core, "second", "client-12", true), Outcome::Now(answer) if answer.status == 204));
+        store_outbox(&core);
+
+        let mut core = restarted(dir.path());
+        page_opens_room(&mut core, &[row(9, "friend")]);
+        let folder = core.data_dir().to_owned();
+        state(|s| s.outbox.open(&folder, core.now_ms()));
+        assert_eq!(due(&core), ["client-11 first"]);
+        // Still no keys: the conversation says so, with the text.
+        keys_missing(&mut core);
+        let event = state(|s| s.waited.values().next().cloned()).unwrap();
+        let next = event["value"]["next"].as_str().unwrap();
+        assert!(next.contains("“first”, “second”"), "{next}");
+        state(|s| s.outbox.hurry(SERVER, 0));
+        assert_eq!(due(&core), ["client-11 first"]);
+        sent(&mut core, SERVER, &room(), "client-11");
+        change(&mut core, "created", row(11, "me"));
+        assert_eq!(shown(&mut core), [event_of("line 11")]);
+        assert_eq!(due(&core), ["client-12 second"]);
+        // This one is found in the history first.
+        sent(&mut core, SERVER, &room(), "client-12");
+        state(|s| s.waiting.insert(2, Waiting::SendLookup { server_id: SERVER.into() }));
+        history_arrived(&mut core, 2, &[row(11, "me"), row(12, "me")], true);
+        assert_eq!(shown(&mut core), [event_of("line 12")]);
+        store_outbox(&core);
+
+        let core = restarted(dir.path());
+        state(|s| s.outbox.open(&folder, core.now_ms()));
+        assert!(due(&core).is_empty());
+    }
+
+    fn event_of(text: &str) -> (String, String) {
+        event("MESSAGE_CREATE", text)
+    }
+
+    #[test]
+    fn an_earlier_message_that_is_refused_gives_its_text_back() {
+        if crate::e2ee::protect_waiting_messages(b"[]").is_err() {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let mut core = core(dir.path());
+        write(&mut core, "first", "client-11", false);
+        keys_missing(&mut core);
+        store_outbox(&core);
+        let mut core = restarted(dir.path());
+        let folder = core.data_dir().to_owned();
+        state(|s| s.outbox.open(&folder, core.now_ms()));
+        assert_eq!(due(&core).len(), 1);
+        let update = Update::SendFailed {
+            target: room(),
+            origin: origin(&core, SERVER),
+            error: "Access denied".into(),
+        };
+        on_update(&mut core, &update);
+        let told = state(|s| s.not_sent.clone());
+        assert_eq!(told[0]["value"]["next"], "Access denied You wrote: first");
+        assert!(due(&core).is_empty());
+        // The page hears it once, when it opens a conversation.
+        tell_waits(&mut core);
+        assert!(state(|s| s.not_sent.is_empty()));
+    }
+
     #[test]
     fn a_message_written_before_its_server_has_answered_waits_for_it() {
         let dir = tempfile::tempdir().unwrap();
@@ -5122,7 +5426,7 @@ mod live_tests {
         assert!(matches!(rest(&mut core, &request), Some(Outcome::Now(answer)) if answer.status >= 400));
         core.keep("https://server.example", SERVER);
         assert!(matches!(rest(&mut core, &request), Some(Outcome::Later(_))));
-        let due = |core: &Core| state(|s| s.outbox.due(u64::MAX, |id| origin(core, id)).len());
+        let due = |core: &Core| state(|s| s.outbox.due(u64::MAX, |id| open(core, id)).len());
         assert_eq!(due(&core), 0);
         core.engine().set_server(server);
         assert_eq!(due(&core), 1);
@@ -5143,10 +5447,11 @@ mod live_tests {
             client_id: "client-12".into(),
             reply_to_id: None,
             mentions: Vec::new(),
+            private: true,
         };
         state(|s| {
             s.outbox.push(draft, ticket, 0);
-            assert_eq!(s.outbox.due(0, |_| origin(&core, SERVER)).len(), 1);
+            assert_eq!(s.outbox.due(0, |_| open(&core, SERVER)).len(), 1);
             s.waiting.insert(2, Waiting::SendLookup { server_id: SERVER.into() });
         });
         // Reading my message back finds the friend's, which the page has not

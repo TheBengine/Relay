@@ -1,0 +1,82 @@
+diff --git a/fluxer_app/src/features/messaging/state/MessageQueue.tsx b/fluxer_app/src/features/messaging/state/MessageQueue.tsx
+--- a/fluxer_app/src/features/messaging/state/MessageQueue.tsx
++++ b/fluxer_app/src/features/messaging/state/MessageQueue.tsx
+@@ -273,6 +273,7 @@
+ // must not hold back messages to every other conversation.
+ class ConversationQueue extends Queue<MessageQueuePayload, RestResponse<Message> | undefined> {
+ 	private readonly send: MessageQueue['drain'];
++	busy = false;
+ 
+ 	constructor(send: MessageQueue['drain']) {
+ 		super({logger, defaultRetryAfter: 100});
+@@ -283,10 +284,41 @@
+ 		message: MessageQueuePayload,
+ 		complete: (retry: RetryError | null, result?: RestResponse<Message>, error?: unknown) => void,
+ 	): Promise<unknown> | undefined {
+-		return this.send(message, complete);
++		this.busy = true;
++		return this.send(message, (retry, result, error) => {
++			this.busy = retry !== null;
++			complete(retry, result, error);
++		});
+ 	}
+ }
+ 
++// relay-patch: Relay keeps a message on the PC while it stands in line here, so
++// it is sent even if Relay closes before its turn.
++function keepInLine(payload: SendMessagePayload): void {
++	void http
++		.post(Endpoints.CHANNEL_MESSAGES(payload.channelId), {
++			body: requestBodyOf(payload),
++			query: {relay_in_line: 1},
++			suppressContentBlockedModal: true,
++		})
++		.catch((error) => logger.warn('A message in line was not kept', error));
++}
++
++function requestBodyOf(payload: SendMessagePayload): MessageCreateRequest {
++	return buildMessageCreateRequest({
++		content: payload.content,
++		nonce: payload.nonce,
++		attachments: payload.preparedAttachments,
++		allowedMentions: payload.allowedMentions,
++		messageReference: payload.messageReference,
++		flags: payload.flags,
++		favoriteMemeId: payload.favoriteMemeId,
++		stickers: payload.stickers,
++		poll: payload.poll,
++		tts: payload.tts,
++	});
++}
++
+ class MessageQueue extends Queue<MessageQueuePayload, RestResponse<Message> | undefined> {
+ 	private readonly maxSize: number;
+ 	private readonly abortControllers = new Map<string, AbortController>();
+@@ -337,6 +369,7 @@
+ 				conversation = new ConversationQueue((entry, complete) => this.drain(entry, complete));
+ 				this.conversations.set(message.channelId, conversation);
+ 			}
++			if (conversation.busy) keepInLine(message);
+ 			conversation.enqueue(message, success);
+ 			return;
+ 		}
+@@ -926,18 +959,7 @@
+ 			case 'requestNetwork':
+ 				break;
+ 		}
+-		const requestBody = buildMessageCreateRequest({
+-			content: payload.content,
+-			nonce,
+-			attachments: payload.preparedAttachments,
+-			allowedMentions: payload.allowedMentions,
+-			messageReference: payload.messageReference,
+-			flags: payload.flags,
+-			favoriteMemeId: payload.favoriteMemeId,
+-			stickers: payload.stickers,
+-			poll: payload.poll,
+-			tts: payload.tts,
+-		});
++		const requestBody = requestBodyOf(payload); // relay-patch
+ 		logger.debug(`Sending message to channel ${channelId}`);
+ 		const outcome = await this.attemptMessageSend(channelId, nonce, requestBody, payload.preparedFiles);
+ 		const outcomeDecision = resolveMessageQueueRequestOutcomeDecision({status: outcome.status});

@@ -89,6 +89,14 @@ pub fn unprotect_local_preferences(wire: &[u8]) -> Result<Zeroizing<Vec<u8>>, St
         Err("Local preferences could not be unlocked; the existing file was preserved.".into())
     }
 }
+/// Messages that could not be sent yet (`messaging_outbox`), under the same
+/// protection as the messages this device has read.
+pub fn protect_waiting_messages(bytes: &[u8]) -> Result<Vec<u8>, String> {
+    protected::protect(bytes, "Relay/waiting-messages/v1")
+}
+pub fn unprotect_waiting_messages(wire: &[u8]) -> Result<Zeroizing<Vec<u8>>, String> {
+    protected::unprotect(wire, "Relay/waiting-messages/v1")
+}
 
 #[derive(Clone)]
 pub struct SenderKeys {

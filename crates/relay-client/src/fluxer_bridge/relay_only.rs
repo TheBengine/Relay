@@ -719,6 +719,10 @@ fn leave(core: &mut Core, url: &str, remove: bool) -> Result<(), ApiError> {
         }
     }
     if remove {
+        let id = server_id.clone().or_else(|| {
+            saved.iter().find(|c| same(&c.url)).map(|c| c.server_id.clone())
+        });
+        super::messaging::forget_waiting(core, &url, id.as_deref());
         saved.retain(|c| !same(&c.url));
         let mut result = super::media::prefs_set("communities", &saved);
         let start: Option<String> = super::media::prefs_get("server");

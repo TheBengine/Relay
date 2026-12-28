@@ -12,12 +12,40 @@ use crate::thread_guilds;
 use base::Id;
 use host::http::{self, Abort};
 use host::session::session;
+use serde::de::IgnoredAny;
+use std::future::Future;
 
 const MESSAGE_SEND_RATE_LIMIT_MAX_AUTOMATIC_RETRIES: u32 = 2;
 const MESSAGE_SEND_RATE_LIMIT_MAX_AUTOMATIC_DELAY_MS: f64 = 30.0 * 1000.0;
 
 fn failed(error: SendError) -> Completion {
     Completion::Done(Box::new(Err(error)))
+}
+
+fn request_body(payload: &SendMessagePayload) -> MessageCreateRequest {
+    build_message_create_request(MessageCreatePayload {
+        content: payload.content.clone(),
+        nonce: Some(payload.nonce),
+        attachments: payload.prepared_attachments.clone(),
+        allowed_mentions: payload.allowed_mentions.clone(),
+        message_reference: payload.message_reference.clone(),
+        flags: payload.flags,
+        favorite_meme_id: payload.favorite_meme_id.clone(),
+        stickers: payload.stickers.clone(),
+        poll: payload.poll.clone(),
+        tts: payload.tts,
+    })
+}
+
+/// Relay keeps this message on the PC while it stands in line here, so it is sent even if Relay closes before its turn.
+pub(super) fn keep_in_line(payload: &SendMessagePayload) -> impl Future<Output = ()> + 'static {
+    let request = http::post(endpoints::channel_messages(payload.channel_id)).query("relay_in_line", 1).without_blocked_modal();
+    let request = request.json(&request_body(payload));
+    async move {
+        if let Err(error) = request.send::<IgnoredAny>().await {
+            LOGGER.warn(format!("A message in line was not kept: {error}"));
+        }
+    }
 }
 
 impl MessageQueueStore {
@@ -33,18 +61,7 @@ impl MessageQueueStore {
             self.discard_purged_thread_send(nonce);
             return failed(SendError::Other("Thread is no longer available".into()));
         }
-        let request_body = build_message_create_request(MessageCreatePayload {
-            content: payload.content.clone(),
-            nonce: Some(nonce),
-            attachments: payload.prepared_attachments.clone(),
-            allowed_mentions: payload.allowed_mentions.clone(),
-            message_reference: payload.message_reference.clone(),
-            flags: payload.flags,
-            favorite_meme_id: payload.favorite_meme_id.clone(),
-            stickers: payload.stickers.clone(),
-            poll: payload.poll.clone(),
-            tts: payload.tts,
-        });
+        let request_body = request_body(payload);
         LOGGER.debug(format!("Sending message to channel {channel_id}"));
         let error = match self.send_message_request(channel_id, nonce, &request_body, &payload.prepared_files).await {
             Ok(message) => {

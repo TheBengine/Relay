@@ -16,6 +16,10 @@ use crate::{Ids, Request, Response};
 use relay_protocol::{Bootstrap, MediaAsset, User};
 use serde_json::{json, Value};
 
+/// Query name on `POST /channels/<id>/messages`: the page still holds this
+/// message in line behind another one and will send it later.
+pub const IN_LINE: &str = "relay_in_line";
+
 /// A Relay conversation: a channel (also a thread or forum post) or the
 /// direct conversation with one person, on one server.
 #[derive(Clone, Debug, PartialEq, Eq)]
