@@ -358,7 +358,7 @@ def dragged_while_sharing(steps, server, start, measures):
         steps.click("Relay testvindue")
         time.sleep(1)
         steps.try_click("Go Live")
-        steps.until("the share", lambda: page.evaluate("""Boolean(document.querySelector('[aria-label*="Stop streaming"]')) || document.body.innerText.includes('Stop streaming')"""), 30)
+        steps.until("the share", lambda: page.evaluate("""Boolean(document.querySelector('[aria-label="Configure or end screen share"]'))"""), 30)
         time.sleep(5)
     if "share" in steps.failed:
         for name in ("video-server.log", "server.log"):
