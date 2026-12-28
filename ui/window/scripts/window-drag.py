@@ -96,6 +96,14 @@ def contents_shown():
         hands.user.SystemParametersInfoW(0x25, was.value, None, 0)
 
 
+def drag_shown(title):
+    """The window with this title, dragged as on a person's PC."""
+    ctypes.WinDLL("winmm").timeBeginPeriod(1)
+    hands.user.SetProcessDPIAware()
+    with contents_shown():
+        return drag(window_called(title))
+
+
 def measure(options):
     found = {}
     with running([sys.executable, "-c", PLAIN]):

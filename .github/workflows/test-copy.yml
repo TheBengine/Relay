@@ -237,6 +237,16 @@ jobs:
         if: ${{ !cancelled() }}
         shell: pwsh
         run: python ui/window/scripts/window-drag.py --client "$env:RUNNER_TEMP\web" --relay "relay=$env:RUNNER_TEMP\relay"
+      - name: The window follows the mouse while it shares a screen
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $zip = Join-Path $env:RUNNER_TEMP 'livekit.zip'
+          Invoke-WebRequest https://github.com/livekit/livekit/releases/download/v1.13.10/livekit_1.13.10_windows_amd64.zip -OutFile $zip
+          if ((Get-FileHash $zip).Hash -ne 'fd4b7c2c3c1e4c71adaa4f6a046ad1c0abaaaf1e09fae904b35bf231ffae11d2') { throw 'Another file than expected.' }
+          7z x $zip "-o$env:RUNNER_TEMP\livekit" | Out-Null
+          python ui/window/scripts/try-window.py --parts drag --sfu "$env:RUNNER_TEMP\livekit\livekit-server.exe" --client "$env:RUNNER_TEMP\web" --programs "$env:RUNNER_TEMP\relay" --out "$env:RUNNER_TEMP\shots\share"
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:
