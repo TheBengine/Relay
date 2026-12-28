@@ -16,6 +16,7 @@ import importlib.util
 import json
 import os
 import pathlib
+import secrets
 import subprocess
 import sys
 import tempfile
@@ -28,8 +29,8 @@ RELAY = HERE.parents[2] / "scripts"
 WINDOWS = os.name == "nt"
 
 
-def beside(name):
-    spec = importlib.util.spec_from_file_location(name.replace("-", "_"), RELAY / f"{name}.py")
+def beside(name, folder=RELAY):
+    spec = importlib.util.spec_from_file_location(name.replace("-", "_"), folder / f"{name}.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
@@ -320,6 +321,50 @@ def call(steps, server):
         steps.until("the end of the call", lambda: server.seat() is None and not steps.has("In voice chat"))
 
 
+def video_server(start, program, folder):
+    """LiveKit on this machine only; what relay-server must know of it."""
+    port, tcp, udp = ui.free_port(), ui.free_port(), ui.free_port()
+    secret = secrets.token_hex(32)
+    config = pathlib.Path(folder, "livekit.yaml")
+    config.write_text(f"""port: {port}
+bind_addresses: ["127.0.0.1"]
+rtc:
+  tcp_port: {tcp}
+  udp_port: {udp}
+  use_external_ip: false
+  enable_loopback_candidate: true
+  node_ip: 127.0.0.1
+keys:
+  relay-test: "{secret}"
+""", encoding="utf-8")
+    start("video-server", [str(program), "--config", str(config)])
+    return {"RELAY_RTC_API_URL": f"http://127.0.0.1:{port}", "RELAY_RTC_API_KEY": "relay-test", "RELAY_RTC_API_SECRET": secret}
+
+
+def dragged_while_sharing(steps, server, start, measures):
+    """This PC shares a window in a call, and Relay's own window is dragged about meanwhile."""
+    window_drag = beside("window-drag", HERE)
+    page = steps.page
+    with steps.step("share"):
+        start("shared-window", [sys.executable, str(RELAY / "test-copy/test-window.py")])
+        steps.click(server.voice)
+        steps.until("the call", lambda: steps.has("In voice chat") or (steps.try_click("Skip") and False), 60)
+        steps.click("Share your screen")
+        steps.until("the share picker", lambda: page.evaluate("""Boolean(document.querySelector('[data-flx="relay.share-picker.root"]'))"""))
+        steps.try_click("Windows")
+        time.sleep(1.5)
+        steps.click("Relay testvindue")
+        time.sleep(1)
+        steps.try_click("Go Live")
+        steps.until("the share", lambda: page.evaluate("""Boolean(document.querySelector('[aria-label*="Stop streaming"]')) || document.body.innerText.includes('Stop streaming')"""), 30)
+        time.sleep(5)
+    with steps.step("dragged-while-sharing"):
+        found = measures["dragged_while_sharing"] = window_drag.drag_shown("Relay")
+        came = found["window_steps_a_second"] / found["mouse_steps_a_second"]
+        if came < 0.5:
+            steps.stop(f"the window came along on {came:.0%} of the mouse's steps")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--client", required=True, type=lambda path: pathlib.Path(path).resolve())
@@ -327,7 +372,8 @@ def main():
     parser.add_argument("--out", required=True)
     parser.add_argument("--browser")
     parser.add_argument("--scale", default="", help="1.25 or 1.5: the page as on a screen with that scaling")
-    parser.add_argument("--parts", default="call,hands", help="after the first steps: call, hands (Windows only)")
+    parser.add_argument("--parts", default="call,hands", help="after the first steps: call, hands (Windows only), drag (Windows only, needs --sfu)")
+    parser.add_argument("--sfu", type=lambda path: pathlib.Path(path).resolve(), help="livekit-server, for a call with pictures")
     parser.add_argument("--size", default="1440,900", help="of the browser on Linux; the machine on Windows gives 1024 by 768")
     options = parser.parse_args()
     out = os.path.abspath(options.out)
@@ -337,9 +383,10 @@ def main():
         try:
             port = ui.free_port()
             server = ui.Server(port)
+            video = os.environ | {"RELAY_RTC_URL": f"ws://127.0.0.1:{port}"} | video_server(start, options.sfu, folder) if options.sfu else None
             start("server", [str(options.programs / ("relay-server.exe" if WINDOWS else "relay-server")), "--bind", "127.0.0.1",
                              "--port", str(port), "--udp-port", "0", "--data", os.path.join(folder, "server"),
-                             "--name", ui.COMMUNITY])
+                             "--name", ui.COMMUNITY], video)
             server.seed()
             alex = server.call("POST", "/api/login", payload={"username": "Alex", "password": ui.PASSWORD})["token"]
             server.call("POST", "/api/channels", alex, {"name": "planning", "kind": "text"})
@@ -358,6 +405,8 @@ def main():
                     if "hands" in options.parts and WINDOWS:
                         with steps.step("hands"):
                             __import__("windows_hands").walk(steps, server, folder, EDITOR)
+                    if "drag" in options.parts and WINDOWS:
+                        dragged_while_sharing(steps, server, start, measures)
                 finally:
                     failed = steps.failed
                     with contextlib.suppress(RuntimeError, OSError):

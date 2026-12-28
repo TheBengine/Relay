@@ -237,6 +237,24 @@ jobs:
         if: ${{ !cancelled() }}
         shell: pwsh
         run: python ui/window/scripts/window-drag.py --client "$env:RUNNER_TEMP\web" --relay "relay=$env:RUNNER_TEMP\relay"
+      - name: The window follows the mouse while it shares a screen
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $zip = Join-Path $env:RUNNER_TEMP 'livekit.zip'
+          Invoke-WebRequest https://github.com/livekit/livekit/releases/download/v1.13.10/livekit_1.13.10_windows_amd64.zip -OutFile $zip
+          if ((Get-FileHash $zip).Hash -ne 'fd4b7c2c3c1e4c71adaa4f6a046ad1c0abaaaf1e09fae904b35bf231ffae11d2') { throw 'Another file than expected.' }
+          7z x $zip "-o$env:RUNNER_TEMP\livekit" | Out-Null
+          python ui/window/scripts/try-window.py --parts drag --sfu "$env:RUNNER_TEMP\livekit\livekit-server.exe" --client "$env:RUNNER_TEMP\web" --programs "$env:RUNNER_TEMP\relay" --out "$env:RUNNER_TEMP\shots\share"
+      - name: The same with main (temporary)
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: |
+          python scripts/test-copy.py fetch main --to "$env:RUNNER_TEMP\gotmain"
+          python -c "import json,lzma,pathlib,sys; got,to=map(pathlib.Path,sys.argv[1:]); to.mkdir(); [(to/name).write_bytes(lzma.open(got/entry['asset']).read()) for name,entry in json.loads((got/'index.json').read_text())['files'].items() if name.endswith('.exe')]" "$env:RUNNER_TEMP\gotmain" "$env:RUNNER_TEMP\relaymain"
+          python ui/window/scripts/try-window.py --parts drag --sfu "$env:RUNNER_TEMP\livekit\livekit-server.exe" --client "$env:RUNNER_TEMP\web" --programs "$env:RUNNER_TEMP\relaymain" --out "$env:RUNNER_TEMP\shots\share-main"
+          exit 0
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:

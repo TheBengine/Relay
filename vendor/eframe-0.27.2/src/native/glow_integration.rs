@@ -66,6 +66,19 @@ struct GlowWinitRunning {
 
     // NOTE: one painter shared by all viewports.
     painter: Rc<RefCell<egui_glow::Painter>>,
+
+    /// What the window shows, when it has not been touched since.
+    shown: Option<Picture>,
+}
+
+/// All that decides what a paint would show.
+#[derive(PartialEq)]
+struct Picture {
+    viewport_id: ViewportId,
+    size: [u32; 2],
+    pixels_per_point: f32,
+    clear_color: [f32; 4],
+    shapes: Vec<egui::epaint::ClippedShape>,
 }
 
 /// This struct will contain both persistent and temporary glutin state.
@@ -339,6 +352,7 @@ impl GlowWinitApp {
             painter,
             integration,
             app,
+            shown: None,
         }))
     }
 }
@@ -575,7 +589,8 @@ impl GlowWinitRunning {
             .clear_color(&self.integration.egui_ctx.style().visuals);
 
         let has_many_viewports = self.glutin.borrow().viewports.len() > 1;
-        let clear_before_update = !has_many_viewports; // HACK: for some reason, an early clear doesn't "take" on Mac with multiple viewports.
+        // Not before we know that there is something new to paint (Relay); it is no gain here.
+        let clear_before_update = !has_many_viewports && !cfg!(windows); // HACK: for some reason, an early clear doesn't "take" on Mac with multiple viewports.
 
         if clear_before_update {
             // clear before we call update, so users can paint between clear-color and egui windows:
@@ -622,6 +637,7 @@ impl GlowWinitRunning {
             app,
             glutin,
             painter,
+            shown,
             ..
         } = self;
 
@@ -652,55 +668,76 @@ impl GlowWinitRunning {
 
         egui_winit.handle_platform_output(&window, platform_output);
 
-        let clipped_primitives = integration.egui_ctx.tessellate(shapes, pixels_per_point);
-
-        {
-            // We may need to switch contexts again, because of immediate viewports:
-            frame_timer.pause();
-            change_gl_context(current_gl_context, gl_surface);
-            frame_timer.resume();
-        }
-
+        // A window that wakes only to do some work shows what it showed before. Painting that
+        // again would wait for the screen, and with it whoever moves the window meanwhile.
         let screen_size_in_pixels: [u32; 2] = window.inner_size().into();
-
-        if !clear_before_update {
-            painter.clear(screen_size_in_pixels, clear_color);
-        }
-
-        painter.paint_and_update_textures(
-            screen_size_in_pixels,
+        let on_screen = !window.is_minimized().unwrap_or(false) && window.is_visible() != Some(false);
+        let picture = Picture {
+            viewport_id,
+            size: screen_size_in_pixels,
             pixels_per_point,
-            &clipped_primitives,
-            &textures_delta,
-        );
+            clear_color,
+            shapes,
+        };
+        let same = cfg!(windows)
+            && on_screen
+            && !viewport.screenshot_requested
+            && textures_delta.is_empty()
+            && shown.as_ref() == Some(&picture);
 
-        {
-            let screenshot_requested = std::mem::take(&mut viewport.screenshot_requested);
-            if screenshot_requested {
-                let screenshot = painter.read_screen_rgba(screen_size_in_pixels);
-                egui_winit
-                    .egui_input_mut()
-                    .events
-                    .push(egui::Event::Screenshot {
-                        viewport_id,
-                        image: screenshot.into(),
-                    });
-            }
-            integration.post_rendering(&window);
-        }
+        if !same {
+            let shapes = picture.shapes.clone();
+            // The system may forget the picture of a window that is not on the screen.
+            *shown = on_screen.then_some(picture);
 
-        {
-            // vsync - don't count as frame-time:
-            frame_timer.pause();
-            crate::profile_scope!("swap_buffers");
-            if let Err(err) = gl_surface.swap_buffers(
-                current_gl_context
-                    .as_ref()
-                    .expect("failed to get current context to swap buffers"),
-            ) {
-                log::error!("swap_buffers failed: {err}");
+            let clipped_primitives = integration.egui_ctx.tessellate(shapes, pixels_per_point);
+
+            {
+                // We may need to switch contexts again, because of immediate viewports:
+                frame_timer.pause();
+                change_gl_context(current_gl_context, gl_surface);
+                frame_timer.resume();
             }
-            frame_timer.resume();
+
+            if !clear_before_update {
+                painter.clear(screen_size_in_pixels, clear_color);
+            }
+
+            painter.paint_and_update_textures(
+                screen_size_in_pixels,
+                pixels_per_point,
+                &clipped_primitives,
+                &textures_delta,
+            );
+
+            {
+                let screenshot_requested = std::mem::take(&mut viewport.screenshot_requested);
+                if screenshot_requested {
+                    let screenshot = painter.read_screen_rgba(screen_size_in_pixels);
+                    egui_winit
+                        .egui_input_mut()
+                        .events
+                        .push(egui::Event::Screenshot {
+                            viewport_id,
+                            image: screenshot.into(),
+                        });
+                }
+                integration.post_rendering(&window);
+            }
+
+            {
+                // vsync - don't count as frame-time:
+                frame_timer.pause();
+                crate::profile_scope!("swap_buffers");
+                if let Err(err) = gl_surface.swap_buffers(
+                    current_gl_context
+                        .as_ref()
+                        .expect("failed to get current context to swap buffers"),
+                ) {
+                    log::error!("swap_buffers failed: {err}");
+                }
+                frame_timer.resume();
+            }
         }
 
         // give it time to settle:
@@ -825,6 +862,8 @@ impl GlowWinitRunning {
         }
 
         if event_response.repaint {
+            // The window itself was touched: paint, also when the picture is the same.
+            self.shown = None;
             if repaint_asap {
                 EventResult::RepaintNow(window_id)
             } else {

@@ -15,6 +15,11 @@ A window that is only moved is no longer painted anew (native/epi_integration.rs
 `leaves_picture_as_is`). Each paint waited for the screen on the thread that also
 moves the window, so Relay's window lagged behind the mouse while it was dragged.
 
+On Windows a frame that would show exactly what the window shows is not painted
+(native/glow_integration.rs, `Picture`). Relay's window wakes for every message and
+every call picture for the page, twice each, and each paint waited for the screen.
+Anything that touches the window, and a return to the screen, still paints.
+
 Focused scheduling regressions are in native/run.rs (relay_repaint_tests) and
 native/epi_integration.rs (relay_move_tests).
 The upstream MIT OR Apache-2.0 license still applies to this modified dependency.
