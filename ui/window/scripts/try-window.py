@@ -17,6 +17,7 @@ import json
 import os
 import pathlib
 import secrets
+import socket
 import subprocess
 import sys
 import tempfile
@@ -322,9 +323,13 @@ def call(steps, server):
 
 
 def video_server(start, program, folder):
-    """LiveKit on this machine only; what relay-server must know of it."""
+    """LiveKit for this machine; what relay-server must know of it."""
     port, tcp, udp = ui.free_port(), ui.free_port(), ui.free_port()
     secret = secrets.token_hex(32)
+    # Not 127.0.0.1 for the pictures: on Windows a socket of the whole machine, as the window's, cannot reach it.
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as own:
+        own.connect(("192.0.2.1", 9))  # Nothing is sent.
+        address = own.getsockname()[0]
     config = pathlib.Path(folder, "livekit.yaml")
     config.write_text(f"""port: {port}
 bind_addresses: ["127.0.0.1"]
@@ -332,8 +337,7 @@ rtc:
   tcp_port: {tcp}
   udp_port: {udp}
   use_external_ip: false
-  enable_loopback_candidate: true
-  node_ip: 127.0.0.1
+  node_ip: {address}
 """, encoding="utf-8")
     start("video-server", [str(program), "--config", str(config)], os.environ | {"LIVEKIT_KEYS": f"relay-test: {secret}"})
     return {"RELAY_RTC_API_URL": f"http://127.0.0.1:{port}", "RELAY_RTC_API_KEY": "relay-test", "RELAY_RTC_API_SECRET": secret}
@@ -356,6 +360,11 @@ def dragged_while_sharing(steps, server, start, measures):
         steps.try_click("Go Live")
         steps.until("the share", lambda: page.evaluate("""Boolean(document.querySelector('[aria-label*="Stop streaming"]')) || document.body.innerText.includes('Stop streaming')"""), 30)
         time.sleep(5)
+    if "share" in steps.failed:
+        for name in ("video-server.log", "server.log"):
+            lines = pathlib.Path(start.out, name).read_text(encoding="utf-8", errors="replace").splitlines()
+            print(f"---- {name}", *(line[:400] for line in lines[-25:]), sep="\n")
+        return
     with steps.step("dragged-while-sharing"):
         found = measures["dragged_while_sharing"] = window_drag.drag_shown("Relay")
         came = found["window_steps_a_second"] / found["mouse_steps_a_second"]
