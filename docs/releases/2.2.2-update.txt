@@ -1,0 +1,10 @@
+Relay 2.2.2 repairs robotic voices in calls, waiting messages, and moving the window while you share.
+
+- You stay signed in, and settings and drafts are kept.
+- Speech that arrives late is now played instead of guessed. It works for the person who listens, so everybody in a call should update.
+- A message that waits for encryption keys is kept, also through a restart, and sent when the keys arrive.
+- The window follows the mouse also while you share a screen.
+
+If you host a server, its members are disconnected while Relay restarts.
+
+This update is about 155 MB. Relay can be gone for up to a minute while it installs.
