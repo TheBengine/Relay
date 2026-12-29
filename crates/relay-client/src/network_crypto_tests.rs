@@ -6099,7 +6099,9 @@ fn actual_server_a_guest_gets_more_channels_than_it_has_key_packages() {
         .iter()
         .map(|t| alice.worker.crypto_scope(t).unwrap())
         .collect();
-    let deadline = Instant::now() + Duration::from_secs(60);
+    // The key manager pauses 5, 10, 20 s and so on when the guest is out of key
+    // packages: 43 s in all on an idle machine, one more pause on a busy one.
+    let deadline = Instant::now() + Duration::from_secs(150);
     loop {
         alice.worker.poll_admissions();
         guest.worker.poll_admissions();
