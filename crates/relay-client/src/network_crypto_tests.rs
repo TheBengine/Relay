@@ -5,7 +5,7 @@ use serde_json::json;
 use sha2::{Digest, Sha256};
 use std::{
     fs,
-    net::{TcpListener, TcpStream},
+    net::TcpListener,
     path::Path,
     process::{Child, Stdio},
     thread,
@@ -147,25 +147,40 @@ impl CryptoServer {
         if fs::hard_link(&original, &executable).is_err() {
             fs::copy(&original, &executable).unwrap();
         }
-        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        let address = listener.local_addr().unwrap();
-        drop(listener);
         let mut server = Self {
             root,
             executable,
             child: None,
-            url: format!("http://{address}"),
+            url: String::new(),
             udp_port,
         };
         fs::write(server.root.join("server-identity.json"), serde_json::to_vec_pretty(&json!({
             "original":original,"bytes":fs::metadata(&server.executable).unwrap().len(),
             "scope":"localhost synthetic accounts/files; no audio/camera/screen devices"
         })).unwrap()).unwrap();
-        server.spawn();
-        server
+        // The port is free when it is chosen, but another test's server may
+        // take it before ours does. Then ours ends and gets another port.
+        for _ in 0..5 {
+            let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+            server.url = format!("http://{}", listener.local_addr().unwrap());
+            drop(listener);
+            if server.try_spawn() {
+                return server;
+            }
+        }
+        panic!("owned server exited five times: {}", server.errors());
+    }
+
+    fn errors(&self) -> String {
+        fs::read_to_string(self.root.join("server-errors.log")).unwrap_or_default()
     }
 
     fn spawn(&mut self) {
+        assert!(self.try_spawn(), "owned server exited: {}", self.errors());
+    }
+
+    /// False if the server ended before it listened.
+    fn try_spawn(&mut self) -> bool {
         assert!(self.child.is_none());
         let port = url::Url::parse(&self.url)
             .unwrap()
@@ -198,16 +213,22 @@ impl CryptoServer {
             command.creation_flags(0x0800_0000);
         }
         self.child = Some(command.spawn().unwrap());
+        // Its own word that it listens: an answer on the port alone may come
+        // from another test's server.
         let address = self.url.strip_prefix("http://").unwrap();
+        let listening = format!("Relay HTTP listening on {address}\n");
         let deadline = Instant::now() + Duration::from_secs(10);
-        while TcpStream::connect(address).is_err() {
+        while !fs::read_to_string(self.root.join("server.log"))
+            .is_ok_and(|log| log.replace('\r', "").contains(&listening))
+        {
             assert!(Instant::now() < deadline, "owned server startup timed out");
-            assert!(
-                self.child.as_mut().unwrap().try_wait().unwrap().is_none(),
-                "owned server exited"
-            );
+            if self.child.as_mut().unwrap().try_wait().unwrap().is_some() {
+                self.child = None;
+                return false;
+            }
             thread::sleep(Duration::from_millis(10));
         }
+        true
     }
 
     fn stop(&mut self) {
@@ -6078,7 +6099,9 @@ fn actual_server_a_guest_gets_more_channels_than_it_has_key_packages() {
         .iter()
         .map(|t| alice.worker.crypto_scope(t).unwrap())
         .collect();
-    let deadline = Instant::now() + Duration::from_secs(60);
+    // The key manager pauses 5, 10, 20 s and so on when the guest is out of key
+    // packages: 43 s in all on an idle machine, one more pause on a busy one.
+    let deadline = Instant::now() + Duration::from_secs(150);
     loop {
         alice.worker.poll_admissions();
         guest.worker.poll_admissions();
