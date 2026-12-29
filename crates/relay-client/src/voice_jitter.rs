@@ -15,6 +15,9 @@ pub(crate) mod redundancy;
 // A sub-packet worker slip can use the already queued audio. This is a
 // catch-up ceiling, not extra jitter or device buffering.
 pub(crate) const SHORT_WORKER_STALL: Duration = Duration::from_millis(10);
+/// Waiting for late speech may delay a speaker this much. The automatic buffer
+/// itself stays at its own, lower ceiling and gives the rest back in pauses.
+const MAX_LATE_DELAY_MS: u32 = 120;
 // Queue shortening must only remove near-silence. A peak-only 0.01 gate
 // also removed quiet words and fricatives. Check both peak and energy.
 fn near_silence(samples: &[f32]) -> bool {
@@ -158,6 +161,10 @@ pub(crate) struct Speaker {
     last_packet_played: Option<(u64, u64)>,
     highest_received: u64,
     missing: usize,
+    /// Guessed frames played while nothing newer had arrived. The source
+    /// position did not move: late speech is still played after them, and lost
+    /// speech is left out for them.
+    waited: usize,
     last_held: bool,
     faded_out: bool,
     jitter_ms: u32,
@@ -188,6 +195,7 @@ impl Speaker {
             last_packet_played: None,
             highest_received: 0,
             missing: 0,
+            waited: 0,
             last_held: false,
             faded_out: false,
             jitter_ms: 0,
@@ -206,6 +214,7 @@ impl Speaker {
             self.next_deadline = None;
             self.pending_pcm.clear();
             self.missing = 0;
+            self.waited = 0;
             self.last_held = false;
             self.faded_out = false;
             if let Some((_, packet)) = self.packets.first_key_value() {
@@ -305,6 +314,22 @@ impl Speaker {
         if let Some(policy) = &mut self.adaptation {
             policy.observe(timestamp, restart, now);
         }
+        // A rebuilt encoder continues the source clock; any other restart is a
+        // new talkspurt, which starts with a full buffer.
+        let continues = !restart || self.expected == Some((sequence, timestamp));
+        if self.waited > 0 && !continues && self.last_packet_played.is_some_and(|(_, at)| timestamp > at) {
+            self.expected = None;
+            self.next_deadline = None;
+            self.waited = 0;
+            self.packets.retain(|&queued, _| queued >= sequence);
+        }
+        // Its turn has passed, but it is played all the same.
+        if self.waited > 0 && continues && self.last_played.is_some_and(|played| sequence == played.saturating_add(1)) {
+            self.stats.late += 1;
+            if let Some(policy) = &mut self.adaptation {
+                policy.late_packet(now);
+            }
+        }
         if sequence < self.highest_received {
             self.stats.reordered += 1;
         }
@@ -338,7 +363,9 @@ impl Speaker {
                 .concealed_recently
                 .iter()
                 .position(|&concealed| concealed == copy_sequence)
-                .filter(|_| self.last_played.is_some_and(|played| copy_sequence <= played))
+                .filter(|_| {
+                    self.waited > 0 || self.last_played.is_some_and(|played| copy_sequence <= played)
+                })
             {
                 // The sender's frame was here, just after its deadline: with
                 // packets under 10 ms the copy rides one packet behind, which
@@ -587,6 +614,7 @@ impl Speaker {
             });
             self.next_deadline = Some(now);
             self.missing = 0;
+            self.waited = 0;
             self.queue_floor = QueueFloor::default();
         }
         let deadline = self.next_deadline.unwrap();
@@ -617,6 +645,23 @@ impl Speaker {
                 timestamp = first.timestamp;
                 let _ = self.decoder.reset_state();
             }
+        }
+        // Something newer came instead of what was waited for: that is lost,
+        // and the guesses already played stood in for it.
+        while self.waited > 0
+            && !self.copies.contains_key(&sequence)
+            && self.packets.first_key_value().is_some_and(|(&first, packet)| {
+                first > sequence
+                    && !packet.restart
+                    && packet.timestamp == timestamp.saturating_add((first - sequence).saturating_mul(frame_samples as u64))
+            })
+        {
+            self.waited -= 1;
+            self.actual_delay_us = self.actual_delay_us.saturating_sub(frame_us);
+            self.last_played = Some(sequence);
+            sequence += 1;
+            timestamp = timestamp.saturating_add(frame_samples as u64);
+            self.expected = Some((sequence, timestamp));
         }
         self.queue_floor.observe(self.packets.len(), now);
         // When packets are arriving behind their deadline, buy one codec frame
@@ -667,6 +712,9 @@ impl Speaker {
         let decoded = if let Some(packet) = self.packets.remove(&sequence) {
             decoded_restart = packet.restart;
             self.missing = 0;
+            // Speech right after a guess: do not guess again to grow the buffer.
+            self.last_held = std::mem::take(&mut self.waited) > 0;
+            self.concealed_recently.retain(|&concealed| concealed != sequence);
             if self.faded_out {
                 self.faded_out = false;
                 if !decoded_restart {
@@ -685,6 +733,7 @@ impl Speaker {
             // The sender's own encoded frame from a later packet: it decodes
             // exactly as the lost packet would have, so it is not a guess.
             self.missing = 0;
+            self.waited = 0;
             if self.faded_out {
                 self.faded_out = false;
                 let _ = self.decoder.reset_state();
@@ -730,9 +779,14 @@ impl Speaker {
                     if self.concealed_recently.len() >= 8 {
                         self.concealed_recently.pop_front();
                     }
-                    self.concealed_recently.push_back(sequence);
+                    self.concealed_recently.push_back(sequence.saturating_add(self.waited as u64));
                 }
             }
+            // Nothing newer is here either, so this is late rather than lost.
+            // Throwing it away when it comes would turn every packet of a
+            // slower connection into a guess, which sounds like a robot.
+            let wait = self.packets.is_empty()
+                && self.actual_delay_us + frame_us <= MAX_LATE_DELAY_MS * 1000;
             let result = if let Some(next) = successor {
                 self.decoder.decode_float(&next.bytes, output, true)
             } else {
@@ -743,6 +797,11 @@ impl Speaker {
                 for (i, sample) in output.iter_mut().enumerate() {
                     *sample *= 1.0 - (i as f32 + 1.0) / len;
                 }
+            }
+            if wait {
+                self.waited += 1;
+                self.actual_delay_us += frame_us;
+                return result.is_ok_and(|n| n == frame_samples);
             }
             result
         };
@@ -793,6 +852,8 @@ impl Speaker {
             self.last_packet_played = Some((sequence, timestamp));
             if above_target {
                 self.actual_delay_us = self.actual_delay_us.saturating_sub(frame_us);
+            } else if self.adaptation.is_none() {
+                self.actual_delay_us = self.actual_delay_us.saturating_sub(frame_us).max(jitter_ms * 1000);
             }
             self.queue_floor.removed_one();
             self.stats.quiet_skips += 1;
@@ -1779,7 +1840,7 @@ mod tests {
                     &mut output,
                     20,
                 );
-                assert!(speaker.actual_delay_us <= crate::adaptive_audio::MAX_DELAY_MS * 1000);
+                assert!(speaker.actual_delay_us <= MAX_LATE_DELAY_MS * 1000);
             }
             // Silence can shorten a recovered buffer by whole packets only.
             speaker.adaptation = Some(AdaptiveDelay::default());
@@ -1794,7 +1855,7 @@ mod tests {
                 );
                 speaker.render(now, &mut output, 20);
                 assert!(speaker.actual_delay_us >= crate::adaptive_audio::MIN_DELAY_MS * 1000);
-                assert!(speaker.actual_delay_us <= crate::adaptive_audio::MAX_DELAY_MS * 1000);
+                assert!(speaker.actual_delay_us <= MAX_LATE_DELAY_MS * 1000);
             }
         }
     }
@@ -2388,6 +2449,86 @@ mod tests {
             omitted,
             stats,
         }
+    }
+
+    /// A connection that gets slower in the middle of a sentence. What arrives
+    /// after its turn is played, not thrown away and replaced by a guess.
+    #[test]
+    fn speech_that_arrives_late_is_played_and_not_guessed() {
+        let (frames, _) = talker(3000);
+        let mut worst = 0;
+        for later_ms in [25, 45, 70] {
+            // Every 3 s, 300 ms into the voiced part, the route holds
+            // everything back once and then sends it on at once.
+            let mut previous = 0;
+            let arrivals: Vec<(u64, u64)> = (1..=3000u64)
+                .map(|sequence| {
+                    let sent = (sequence - 1) * 10_000;
+                    let held = if sequence % 300 == 30 { later_ms * 1000 } else { 0 };
+                    previous = previous.max(sent + 20_000 + held);
+                    (sequence, previous)
+                })
+                .collect();
+            for automatic in [true, false] {
+                let played = play(&frames, &arrivals, 10, automatic);
+                let missed = arrivals.len() - played.heard.len() - played.omitted.len();
+                println!("{later_ms} ms, automatic {automatic}: missed {missed} late {} concealed {} held {}", played.stats.late, played.stats.concealed, played.stats.held);
+                worst = worst.max(missed);
+            }
+        }
+        assert_eq!(worst, 0, "{worst} frames arrived and were never heard");
+    }
+
+    /// RELAY_VOICE_TRACE: lines of "timestamp_ms restart arrival_us", one per
+    /// packet of 10 ms in the order sent.
+    #[test]
+    #[ignore = "plays a recorded trace of arrivals"]
+    fn play_a_recorded_trace() {
+        let path = std::env::var("RELAY_VOICE_TRACE").unwrap();
+        let (frames, _) = talker(100);
+        let origin = Instant::now();
+        let mut arrivals: Vec<(u64, u64, bool, u64)> = std::fs::read_to_string(path).unwrap().lines()
+            .enumerate()
+            .filter_map(|(n, line)| {
+                let mut parts = line.split_whitespace().map(|part| part.parse::<u64>().unwrap());
+                let (timestamp, restart, at) = (parts.next()?, parts.next()?, parts.next()?);
+                (at > 0).then_some((n as u64 + 1, timestamp * 48, restart == 1, at))
+            }).collect();
+        arrivals.sort_by_key(|packet| packet.3);
+        let mut speaker = Speaker::new(origin).unwrap();
+        speaker.configure_adaptation(std::env::var_os("RELAY_VOICE_FIXED").is_none());
+        let (mut next, mut targets, mut before) = (0, Vec::new(), JitterStats::default());
+        let (mut delay, mut played) = (0u64, 0u64);
+        let mut sent_at = std::collections::HashMap::new();
+        let (mut received, mut second) = (0u64, 0u64);
+        for tick in (0..=arrivals.last().unwrap().3 + 200_000).step_by(2500) {
+            while let Some(&(sequence, timestamp, restart, at)) = arrivals.get(next).filter(|packet| packet.3 <= tick) {
+                speaker.push_timed(sequence, timestamp, restart, frames[(sequence % 100) as usize].clone(), origin + Duration::from_micros(at));
+                sent_at.insert(sequence, at);
+                next += 1;
+                received += 1;
+            }
+            let last = speaker.last_packet_played;
+            speaker.render_quantum(origin + Duration::from_micros(tick), &mut [0.0; 120], 10);
+            if let Some((sequence, _)) = speaker.last_packet_played.filter(|_| speaker.last_packet_played != last) {
+                delay += tick - sent_at[&sequence];
+                played += 1;
+            }
+            if tick / 5_000_000 > second {
+                second = tick / 5_000_000;
+                let now = speaker.stats;
+                println!("{:>4} s: received {received} late {} concealed {} held {} target {} ms actual {} ms", second * 5,
+                    now.late - before.late, now.concealed - before.concealed, now.held - before.held,
+                    speaker.buffer_target_ms(10), speaker.actual_delay_us / 1000);
+                targets.push(speaker.buffer_target_ms(10));
+                (before, received) = (now, 0);
+            }
+        }
+        let stats = speaker.stats;
+        println!("PLAYED {played} mean wait {:.1} ms gaps {}", delay as f64 / played as f64 / 1000.0, stats.gaps);
+        println!("TOTAL packets {} late {} ({:.1} %) concealed {} held {} quiet_skips {} mean target {}", arrivals.len(), stats.late,
+            stats.late as f64 * 100.0 / arrivals.len() as f64, stats.concealed, stats.held, stats.quiet_skips,
+            targets.iter().sum::<u32>() as usize / targets.len().max(1));
     }
 
     fn median_delay(played: &Played, sequences: std::ops::RangeInclusive<u64>) -> f64 {
